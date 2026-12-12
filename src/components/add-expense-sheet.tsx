@@ -415,6 +415,7 @@ function TransferForm({ onDone }: { onDone: () => void }) {
             setErrors(prev => ({ ...prev, from: undefined, to: undefined }))
           }}
           aria-invalid={errors.from ? true : undefined}
+          aria-describedby={errors.from ? 'transfer-from-error' : undefined}
           className={fieldClass}
         >
           {state.accounts.map(a => (
@@ -423,7 +424,11 @@ function TransferForm({ onDone }: { onDone: () => void }) {
             </option>
           ))}
         </select>
-        {errors.from && <p className={errorClass}>{errors.from}</p>}
+        {errors.from && (
+          <p id="transfer-from-error" className={errorClass}>
+            {errors.from}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">

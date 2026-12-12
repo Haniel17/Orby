@@ -306,16 +306,15 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              aria-label={`Mark ${c.name} paid`}
               onClick={() => confirmPaid(c.id, payFrom)}
               className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Mark paid
+              <span className="sr-only"> for {c.name}</span>
             </button>
             <button
               type="button"
               aria-expanded={changing}
-              aria-label={`${changing ? 'Use default account' : 'Change account'} for ${c.name} this month`}
               onClick={() => {
                 setChanging(v => !v)
                 setPicked(c.accountId)
@@ -323,6 +322,7 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
               className="rounded-pill px-2 py-2 text-sm font-medium text-muted underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {changing ? 'Use default account' : 'Change account for this month'}
+              <span className="sr-only"> ({c.name})</span>
             </button>
           </div>
         </div>
