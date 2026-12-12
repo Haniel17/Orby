@@ -1,0 +1,149 @@
+import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Savings, Transaction } from './types'
+
+const DAY_MS = 86_400_000
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+
+// Whole amounts drop the decimals; amounts with paise/cents keep exactly two.
+function formatMinor(minor: number, locale: string, currency: string): string {
+  const whole = minor % 100 === 0
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(minor / 100)
+}
+
+export function formatINR(paise: number): string {
+  return formatMinor(paise, 'en-IN', 'INR')
+}
+
+export function formatUSD(cents: number): string {
+  return formatMinor(cents, 'en-US', 'USD')
+}
+
+export function accountBalance(a: Account, txns: Transaction[]): number {
+  let balance = a.openingBalance
+  for (const t of txns) {
+    if (t.type === 'income' && t.accountId === a.id) balance += t.amount
+    else if (t.type === 'expense' && t.accountId === a.id) balance -= t.amount
+    else if (t.type === 'transfer') {
+      if (t.accountId === a.id) balance -= t.amount
+      if (t.toAccountId === a.id) balance += t.amount
+    }
+  }
+  return balance
+}
+
+export function wouldOverdraw(a: Account, txns: Transaction[], amount: number): boolean {
+  return amount > accountBalance(a, txns)
+}
+
+export function holdingValue(h: Holding): number {
+  return Math.round(h.quantity * h.price)
+}
+
+// Quarterly compounding over whole years, counted as 365-day years.
+export function maturityValue(fd: FixedDeposit): number {
+  const years = (Date.parse(fd.maturityDate) - Date.parse(fd.startDate)) / DAY_MS / 365
+  return Math.round(fd.principal * (1 + fd.ratePct / 100 / 4) ** (4 * years))
+}
+
+export interface NetWorth {
+  total: number
+  parts: {
+    accounts: number
+    fds: number
+    inStocks: number
+    usStocks: number
+    usStocksUsd: number
+    mutualFunds: number
+    debts: number
+  }
+}
+
+// Fixed deposits count at principal; accrued interest is not added here.
+export function netWorth(i: {
+  accounts: Account[]
+  txns: Transaction[]
+  holdings: Holding[]
+  fds: FixedDeposit[]
+  debts: Debt[]
+  usdInr: number
+}): NetWorth {
+  const ofKind = (kind: Holding['kind']) => sum(i.holdings.filter(h => h.kind === kind).map(holdingValue))
+  const usStocksUsd = ofKind('us-stock')
+  const parts = {
+    accounts: sum(i.accounts.map(a => accountBalance(a, i.txns))),
+    fds: sum(i.fds.map(f => f.principal)),
+    inStocks: ofKind('in-stock'),
+    // cents x (INR per USD) = paise exactly, so only a fractional rate needs rounding.
+    usStocksUsd,
+    usStocks: Math.round(usStocksUsd * i.usdInr),
+    mutualFunds: ofKind('mutual-fund'),
+    debts: sum(i.debts.map(d => d.owed)),
+  }
+  const total = parts.accounts + parts.fds + parts.inStocks + parts.usStocks + parts.mutualFunds - parts.debts
+  return { total, parts }
+}
+
+// Day `day` of a UTC month, clamped to that month's last day. `month` may overflow (12 = next January).
+function dayOf(year: number, month: number, day: number): number {
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return Date.UTC(year, month, Math.min(day, last))
+}
+
+function utcParts(d: Date) {
+  const y = d.getUTCFullYear()
+  const m = d.getUTCMonth()
+  return { y, m, t: Date.UTC(y, m, d.getUTCDate()) }
+}
+
+// Most recent payday on or before today, as UTC midnight ms.
+function periodStart(today: Date, payday: number): number {
+  const { y, m, t } = utcParts(today)
+  const p = dayOf(y, m, payday)
+  return p > t ? dayOf(y, m - 1, payday) : p
+}
+
+// Period key for commitments: YYYY-MM of the most recent payday on or before today.
+export function periodKey(today: Date, payday: number): string {
+  return new Date(periodStart(today, payday)).toISOString().slice(0, 7)
+}
+
+// The first payday strictly after today, as UTC midnight.
+export function nextPayday(today: Date, payday: number): Date {
+  const { y, m, t } = utcParts(today)
+  const p = dayOf(y, m, payday)
+  return new Date(p > t ? p : dayOf(y, m + 1, payday))
+}
+
+export function safeToSpend(i: {
+  accounts: Account[]
+  txns: Transaction[]
+  commitments: FixedCommitment[]
+  debts: Debt[]
+  savings: Savings
+  salary: number
+  today: Date
+  payday: number
+}): number {
+  const { y, m, t } = utcParts(i.today)
+  const end = nextPayday(i.today, i.payday).getTime()
+  const key = periodKey(i.today, i.payday)
+
+  const balance = sum(i.accounts.map(a => accountBalance(a, i.txns)))
+  const unpaid = sum(i.commitments.filter(c => c.paid[key] === undefined).map(c => c.amount))
+  // Debt dues in (today, next payday]. A window is under a month, so this month and the next cover it.
+  let debtDues = 0
+  for (const d of i.debts) {
+    for (const offset of [0, 1]) {
+      const due = dayOf(y, m + offset, d.dueDay)
+      if (due > t && due <= end) debtDues += d.monthlyDue
+    }
+  }
+  const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
+
+  return balance - unpaid - debtDues - setAside
+}

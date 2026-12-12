@@ -1,0 +1,93 @@
+// Money is integer minor units: INR in paise, USD in cents.
+
+export interface Account {
+  id: string
+  name: string
+  nickname: string
+  last4?: string
+  kind: 'bank' | 'cash'
+  openingBalance: number
+}
+
+export type Category =
+  | 'petrol'
+  | 'food'
+  | 'going-out'
+  | 'shopping'
+  | 'travel'
+  | 'rent'
+  | 'subscriptions'
+  | 'salary'
+  | 'extra-income'
+  | 'other'
+
+export interface Transaction {
+  id: string
+  date: string // YYYY-MM-DD
+  amount: number // positive paise
+  type: 'expense' | 'income' | 'transfer'
+  accountId: string
+  toAccountId?: string
+  category: Category
+  note?: string
+  litres?: number
+}
+
+export interface FixedCommitment {
+  id: string
+  name: string
+  group: 'rent' | 'travel' | 'subscriptions'
+  amount: number
+  dueDay: number
+  accountId: string
+  paid: Record<string, string> // YYYY-MM -> accountId
+}
+
+export interface Debt {
+  id: string
+  kind: 'loan' | 'credit-card' | 'emi'
+  name: string
+  owed: number
+  monthlyDue: number
+  dueDay: number
+}
+
+export interface Holding {
+  id: string
+  kind: 'in-stock' | 'us-stock' | 'mutual-fund'
+  symbol: string
+  name: string
+  quantity: number
+  buyPrice: number
+  price: number
+  priceDate: string
+  history: number[] // daily values, minor units
+}
+
+export interface FixedDeposit {
+  id: string
+  bank: string
+  principal: number
+  ratePct: number
+  startDate: string
+  maturityDate: string
+}
+
+export interface Savings {
+  mode: 'amount' | 'percent'
+  value: number // paise when mode is 'amount'; percent of salary when 'percent'
+}
+
+export type SchedulePattern =
+  | { kind: 'weekly'; days: number[]; start: string; end: string } // days: 0 = Sun
+  | { kind: 'rotation'; on: number; off: number; anchor: string; start: string; end: string } // anchor: YYYY-MM-DD, first on-day
+
+export interface PlannerEntry {
+  id: string
+  date: string
+  start?: string
+  end?: string
+  title: string
+  kind: 'task' | 'event' | 'shift' | 'due'
+  done?: boolean
+}

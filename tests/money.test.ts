@@ -1,0 +1,176 @@
+import { describe, it, expect } from 'vitest'
+import {
+  formatINR,
+  formatUSD,
+  accountBalance,
+  wouldOverdraw,
+  holdingValue,
+  maturityValue,
+  netWorth,
+  nextPayday,
+  safeToSpend,
+} from '@/lib/money'
+import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Transaction } from '@/lib/types'
+
+const bank = (id: string, openingBalance: number): Account => ({
+  id,
+  name: 'HDFC Savings',
+  nickname: 'Main',
+  last4: '4821',
+  kind: 'bank',
+  openingBalance,
+})
+
+const holding = (over: Partial<Holding> & Pick<Holding, 'kind' | 'quantity' | 'price'>): Holding => ({
+  id: 'h',
+  symbol: 'SYM',
+  name: 'Name',
+  buyPrice: 0,
+  priceDate: '2026-12-12',
+  history: [],
+  ...over,
+})
+
+describe('formatINR and formatUSD', () => {
+  it('uses Indian digit grouping and drops empty paise', () => {
+    expect(formatINR(148200000)).toBe('₹14,82,000')
+  })
+
+  it('shows exact paise when present', () => {
+    expect(formatINR(4550)).toBe('₹45.50')
+  })
+
+  it('formats USD cents the same way', () => {
+    expect(formatUSD(310000)).toBe('$3,100')
+    expect(formatUSD(1050)).toBe('$10.50')
+  })
+})
+
+describe('accountBalance and wouldOverdraw', () => {
+  it('applies opening balance, expenses, income and transfers', () => {
+    const a = bank('a1', 100000)
+    const txns: Transaction[] = [
+      { id: 't1', date: '2026-12-01', amount: 4550, type: 'expense', accountId: 'a1', category: 'food' },
+      { id: 't2', date: '2026-12-02', amount: 50000, type: 'income', accountId: 'a1', category: 'salary' },
+      { id: 't3', date: '2026-12-03', amount: 10000, type: 'transfer', accountId: 'a1', toAccountId: 'a2', category: 'other' },
+    ]
+    expect(accountBalance(a, txns)).toBe(135450)
+  })
+
+  it('adds transfers received from another account', () => {
+    const txns: Transaction[] = [
+      { id: 't1', date: '2026-12-01', amount: 2000, type: 'transfer', accountId: 'a2', toAccountId: 'a1', category: 'other' },
+    ]
+    expect(accountBalance(bank('a1', 0), txns)).toBe(2000)
+  })
+
+  it('flags a payment larger than the balance, but not one equal to it', () => {
+    const acct = bank('a1', 1000)
+    expect(wouldOverdraw(acct, [], 1001)).toBe(true)
+    expect(wouldOverdraw(acct, [], 1000)).toBe(false)
+  })
+})
+
+describe('holdingValue and maturityValue', () => {
+  it('values a holding as quantity times price', () => {
+    expect(holdingValue(holding({ kind: 'in-stock', quantity: 2, price: 10000 }))).toBe(20000)
+  })
+
+  it('compounds quarterly to the maturity value', () => {
+    expect(
+      maturityValue({ id: 'fd1', bank: 'SBI', principal: 10000000, ratePct: 7, startDate: '2026-01-01', maturityDate: '2027-01-01' } satisfies FixedDeposit),
+    ).toBe(10718590)
+  })
+})
+
+describe('netWorth', () => {
+  it('adds assets, converts US stocks at the rate and subtracts debts', () => {
+    const r = netWorth({
+      accounts: [bank('a1', 100000)],
+      txns: [],
+      holdings: [
+        holding({ id: 'h1', kind: 'in-stock', quantity: 2, price: 10000 }),
+        holding({ id: 'h2', kind: 'us-stock', quantity: 1, price: 1000 }),
+        holding({ id: 'h3', kind: 'mutual-fund', quantity: 1, price: 30000 }),
+      ],
+      fds: [{ id: 'fd1', bank: 'SBI', principal: 50000, ratePct: 7, startDate: '2026-01-01', maturityDate: '2027-01-01' }],
+      debts: [{ id: 'd1', kind: 'credit-card', name: 'Card', owed: 20000, monthlyDue: 2000, dueDay: 15 }],
+      usdInr: 84,
+    })
+    expect(r.total).toBe(100000 + 50000 + 20000 + 84000 + 30000 - 20000)
+    expect(r.parts.usStocksUsd).toBe(1000)
+    expect(r.parts.usStocks).toBe(84000)
+    expect(r.parts.debts).toBe(20000)
+  })
+})
+
+describe('nextPayday', () => {
+  it('returns the next payday in a later month', () => {
+    expect(nextPayday(new Date('2026-12-13'), 1).toISOString().slice(0, 10)).toBe('2027-01-01')
+  })
+
+  it('returns a payday later in the same month', () => {
+    expect(nextPayday(new Date('2026-12-13'), 28).toISOString().slice(0, 10)).toBe('2026-12-28')
+  })
+
+  it('moves to next month when today is the payday', () => {
+    expect(nextPayday(new Date('2026-12-01'), 1).toISOString().slice(0, 10)).toBe('2027-01-01')
+  })
+
+  it('clamps a payday past the month end to the last day', () => {
+    expect(nextPayday(new Date('2026-02-10'), 31).toISOString().slice(0, 10)).toBe('2026-02-28')
+  })
+})
+
+describe('safeToSpend', () => {
+  const today = new Date('2026-12-13')
+  const rent: FixedCommitment = { id: 'c1', name: 'Rent', group: 'rent', amount: 120000, dueDay: 1, accountId: 'a1', paid: {} }
+  const emi: Debt = { id: 'd1', kind: 'emi', name: 'Car loan', owed: 1000000, monthlyDue: 34000, dueDay: 20 }
+  // Due 5th, before today, so it counts as already handled this period.
+  const loan: Debt = { id: 'd2', kind: 'loan', name: 'Old loan', owed: 50000, monthlyDue: 5000, dueDay: 5 }
+
+  it('subtracts unpaid commitments, debt dues before next payday and the amount set aside', () => {
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [rent],
+        debts: [emi, loan],
+        savings: { mode: 'amount', value: 100000 },
+        salary: 300000,
+        today,
+        payday: 1,
+      }),
+    ).toBe(246000)
+  })
+
+  it('does not subtract a commitment already paid for the period', () => {
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [{ ...rent, paid: { '2026-12': 'a1' } }],
+        debts: [emi],
+        savings: { mode: 'amount', value: 100000 },
+        salary: 300000,
+        today,
+        payday: 1,
+      }),
+    ).toBe(366000)
+  })
+
+  it('sets aside a percentage of salary, rounded to whole paise', () => {
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [],
+        debts: [],
+        savings: { mode: 'percent', value: 10 },
+        salary: 300000,
+        today,
+        payday: 1,
+      }),
+    ).toBe(470000)
+  })
+})
