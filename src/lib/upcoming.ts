@@ -43,7 +43,8 @@ export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
     if (due !== undefined) push({ id: c.id, name: c.name, amount: c.amount, kind: 'commitment', due })
   }
 
-  for (const d of state.debts) {
+  // Debts are only tracked when the debts module is on.
+  for (const d of state.modules.debts ? state.debts : []) {
     for (const offset of [0, 1]) {
       const due = dayOf(y, m + offset, d.dueDay)
       if (due >= t && due < end) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due })

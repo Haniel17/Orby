@@ -80,4 +80,26 @@ describe('upcomingDues', () => {
     expect(upcomingDues(withItems(cs), TODAY)).toHaveLength(5)
     expect(upcomingDues(withItems(cs), TODAY, 2).map(d => d.name)).toEqual(['Item 0', 'Item 1'])
   })
+
+  it('ignores debts when the debts module is off', () => {
+    const s = { ...withItems([], [debt({ id: 'd', name: 'Card', dueDay: 15 })]), modules: { debts: false, investments: true } }
+    expect(upcomingDues(s, TODAY)).toEqual([])
+  })
+
+  it('lists an unpaid commitment from a payday-28 period as overdue', () => {
+    // Period is 28 Nov to 28 Dec, so a 5th-of-month due is 5 Dec.
+    const s = { ...withItems([commitment({ id: 'c', name: 'Phone', dueDay: 5 })]), payday: 28 }
+    expect(upcomingDues(s, TODAY)).toEqual([
+      { id: 'c', name: 'Phone', amount: 10000, date: '2026-12-05', daysLeft: -8, kind: 'commitment' },
+    ])
+  })
+
+  it('clamps a month-end payday: 10 Feb with payday 31 starts the period on 31 Jan', () => {
+    const feb10 = new Date('2027-02-10T00:00:00Z')
+    const s = { ...withItems([commitment({ id: 'c', name: 'Rent', dueDay: 31 })], [debt({ id: 'd', name: 'Loan', dueDay: 31 })]), payday: 31 }
+    // Period 31 Jan to 28 Feb: the rent due 31 Jan is in the period; the loan due on 28 Feb is the next period's.
+    expect(upcomingDues(s, feb10)).toEqual([
+      { id: 'c', name: 'Rent', amount: 10000, date: '2027-01-31', daysLeft: -10, kind: 'commitment' },
+    ])
+  })
 })

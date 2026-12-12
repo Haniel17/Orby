@@ -30,18 +30,19 @@ const TOP_CATEGORIES = 4
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 
 function dueLabel(daysLeft: number): string {
-  if (daysLeft < 0) return 'overdue'
+  if (daysLeft < 0) return 'Overdue'
   if (daysLeft === 0) return 'today'
   if (daysLeft === 1) return 'tomorrow'
   return `in ${daysLeft} days`
 }
 
 const tileClass =
-  'flex aspect-square flex-col justify-between rounded-card bg-surface-2 p-3 text-left text-text transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  'flex aspect-square flex-col justify-between rounded-card bg-surface-2 p-2.5 text-left text-text transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 export function HomeDashboard() {
   const { state } = useOrby()
   const today = localToday()
+  const debts = state.modules.debts ? state.debts : []
   const todayStr = iso(today)
   const periodFrom = iso(new Date(periodStart(today, state.payday)))
   const firstName = state.profile.name.trim().split(/\s+/)[0] || 'there'
@@ -51,23 +52,21 @@ export function HomeDashboard() {
   const expenses = thisPeriod.filter(t => t.type === 'expense')
   const spent = expenses.reduce((sum, t) => sum + t.amount, 0)
 
-  // Top categories by spend, the rest rolled into "Other".
+  // Top categories by spend; everything else, including the 'other' category, is one "Other" bar.
   const byCategory = new Map<Category, number>()
   for (const t of expenses) byCategory.set(t.category, (byCategory.get(t.category) ?? 0) + t.amount)
-  const ranked = [...byCategory.entries()].sort((a, b) => b[1] - a[1])
-  const bars: BarItem[] = ranked.slice(0, TOP_CATEGORIES).map(([cat, value], i) => ({
-    label: CATEGORY_LABEL[cat],
-    value,
-    colorClass: PASTELS[i],
-  }))
-  const rest = ranked.slice(TOP_CATEGORIES).reduce((sum, [, v]) => sum + v, 0)
+  const ranked = [...byCategory.entries()].filter(([cat, v]) => v > 0 && cat !== 'other').sort((a, b) => b[1] - a[1])
+  const top = ranked.slice(0, TOP_CATEGORIES)
+  const topCats = new Set(top.map(([cat]) => cat))
+  const rest = [...byCategory.entries()].filter(([cat]) => !topCats.has(cat)).reduce((sum, [, v]) => sum + v, 0)
+  const bars: BarItem[] = top.map(([cat, value], i) => ({ label: CATEGORY_LABEL[cat], value, colorClass: PASTELS[i] }))
   if (rest > 0) bars.push({ label: 'Other', value: rest, colorClass: 'bg-muted' })
 
   const safe = safeToSpend({
     accounts: state.accounts,
     txns: state.txns,
     commitments: state.commitments,
-    debts: state.debts,
+    debts,
     savings: state.savings,
     salary: state.salary,
     today,
@@ -98,18 +97,21 @@ export function HomeDashboard() {
           </div>
           <h1 className="mt-6 font-normal">
             <span className="block text-base">Welcome back,</span>
-            <span className="block text-3xl font-bold break-words">{firstName}</span>
+            <span className="block text-3xl font-bold wrap-break-word">{firstName}</span>
           </h1>
         </header>
 
-        <section aria-labelledby="safe-heading" className="flex items-center justify-between gap-4 rounded-pill bg-surface-2 px-6 py-5">
+        <section
+          aria-labelledby="safe-heading"
+          className="flex min-w-0 flex-col gap-1 rounded-pill bg-surface-2 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+        >
           <div className="min-w-0">
-            <h2 id="safe-heading" className="text-sm font-medium whitespace-nowrap text-muted">
+            <h2 id="safe-heading" className="text-sm font-medium text-muted">
               Safe to spend
             </h2>
-            <p className="text-sm whitespace-nowrap text-muted">until {payday}</p>
+            <p className="text-sm text-muted">until {payday}</p>
           </div>
-          <Amount paise={safe} className="min-w-0 text-right text-2xl font-bold whitespace-nowrap text-text min-[420px]:text-3xl sm:text-4xl" />
+          <Amount paise={safe} className="max-w-full self-end text-right text-2xl font-bold whitespace-nowrap text-text min-[420px]:text-3xl sm:self-auto sm:text-4xl" />
         </section>
 
         <section aria-label="This period" className="rounded-card bg-surface p-5">
@@ -163,11 +165,11 @@ export function HomeDashboard() {
           {planned.length > 0 ? (
             <ul className="mt-3 flex flex-col gap-3">
               {planned.map(p => (
-                <li key={p.id} className="flex items-baseline gap-3">
+                <li key={p.id} className="flex min-w-0 items-baseline gap-3">
                   <span className="w-24 shrink-0 text-sm tabular-nums text-muted">
                     {p.start ? (p.end ? `${p.start}–${p.end}` : p.start) : 'All day'}
                   </span>
-                  <span className="text-sm text-text">{p.title}</span>
+                  <span className="min-w-0 text-sm wrap-break-word text-text">{p.title}</span>
                 </li>
               ))}
             </ul>
