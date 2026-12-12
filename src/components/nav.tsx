@@ -31,7 +31,7 @@ export function AppNav() {
                 href={href}
                 aria-current={active ? 'page' : undefined}
                 className={[
-                  'flex min-h-14 flex-col items-center justify-center gap-1 rounded-pill px-2 py-2 text-xs font-medium transition-colors',
+                  'flex min-h-14 flex-col items-center justify-center gap-1 rounded-pill px-1 py-2 text-xs font-medium transition-colors',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
                   'md:min-h-12 md:px-0 lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-sm',
                   active ? 'bg-accent text-on-accent' : 'text-muted hover:text-text',

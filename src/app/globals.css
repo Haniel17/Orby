@@ -60,6 +60,13 @@ body {
   letter-spacing: 0.08em;
 }
 
+/* Phone bottom bar is narrow (75px per item); tighter tracking keeps the uppercase labels inside it. */
+@media (max-width: 47.99rem) {
+  [data-theme="f1"] .nav-label {
+    letter-spacing: 0.04em;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
