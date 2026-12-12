@@ -2,6 +2,11 @@ import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Savings, Tr
 
 const DAY_MS = 86_400_000
 
+// The user's local calendar date as UTC midnight, so UTC maths matches the local day (IST users after midnight).
+export function localToday(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+}
+
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
 // Whole amounts drop the decimals; amounts with paise/cents keep exactly two.

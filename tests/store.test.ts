@@ -1,8 +1,38 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { loadState, newId, orbyReducer, sampleState } from '@/lib/store'
-import { holdingValue } from '@/lib/money'
+import { holdingValue, localToday } from '@/lib/money'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
+
+describe('localToday', () => {
+  it('returns the local calendar date as UTC midnight', () => {
+    // Built from local components, so the test passes in any machine zone.
+    expect(localToday(new Date(2027, 0, 1, 1, 30)).toISOString()).toBe('2027-01-01T00:00:00.000Z')
+  })
+})
+
+describe('loadState shape checks', () => {
+  it('falls back to sample when a transaction has a non-numeric amount', () => {
+    const s = sampleState(FIXED)
+    const bad = { ...s, profile: { name: 'Other' }, txns: [{ ...s.txns[0], amount: 'lots' }] }
+    const loaded = loadState(JSON.stringify(bad))
+    expect(loaded.profile.name).toBe('Haniel')
+    expect(loaded.txns.some(t => t.amount === ('lots' as unknown))).toBe(false)
+  })
+
+  it('falls back to sample on a holding without history, a bad date, or a bad schedule', () => {
+    const s = sampleState(FIXED)
+    const noHistory = { ...s.holdings[0], history: undefined }
+    const cases = [
+      { ...s, profile: { name: 'Other' }, holdings: [noHistory] },
+      { ...s, profile: { name: 'Other' }, txns: [{ ...s.txns[0], date: '2026/12/01' }] },
+      { ...s, profile: { name: 'Other' }, schedule: { kind: 'monthly' } },
+    ]
+    for (const bad of cases) {
+      expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
+    }
+  })
+})
 
 describe('newId', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -89,6 +119,41 @@ describe('orbyReducer', () => {
       accountId: 'acc-hdfc',
     })
     expect(next).toBe(s)
+  })
+})
+
+describe('orbyReducer money input and other actions', () => {
+  it('ignores an expense whose amount is not a positive whole number of paise', () => {
+    const s = sampleState(FIXED)
+    const base = { type: 'addExpense' as const, id: 'tx-x', date: '2026-12-13', category: 'food' as const, accountId: 'acc-hdfc' }
+    expect(orbyReducer(s, { ...base, amount: 45.5 })).toBe(s)
+    expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
+  })
+
+  it('ignores an income whose amount is not a positive whole number of paise', () => {
+    const s = sampleState(FIXED)
+    const base = { type: 'addIncome' as const, id: 'tx-y', date: '2026-12-13', category: 'extra-income' as const, accountId: 'acc-hdfc' }
+    expect(orbyReducer(s, { ...base, amount: 10.5 })).toBe(s)
+    expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
+  })
+
+  it('adds income to the chosen account', () => {
+    const s = sampleState(FIXED)
+    const next = orbyReducer(s, {
+      type: 'addIncome',
+      id: 'tx-bonus',
+      date: '2026-12-13',
+      amount: 500000,
+      category: 'extra-income',
+      accountId: 'acc-icici',
+    })
+    expect(next.txns).toHaveLength(s.txns.length + 1)
+    expect(next.txns.at(-1)).toMatchObject({ id: 'tx-bonus', type: 'income', amount: 500000, accountId: 'acc-icici' })
+  })
+
+  it('sets one module flag and leaves the other alone', () => {
+    const next = orbyReducer(sampleState(FIXED), { type: 'setModule', key: 'debts', on: false })
+    expect(next.modules).toEqual({ debts: false, investments: true })
   })
 })
 

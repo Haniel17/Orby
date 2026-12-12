@@ -1,4 +1,4 @@
-import { holdingValue, periodKey } from './money'
+import { holdingValue, localToday, periodKey } from './money'
 import type {
   Account,
   Category,
@@ -64,7 +64,7 @@ function seriesEnding(symbol: string, endValue: number): number[] {
   return walk.map((x, i) => (i === 364 ? endValue : Math.round(x * scale)))
 }
 
-export function sampleState(today: Date = new Date()): OrbyState {
+export function sampleState(today: Date = localToday()): OrbyState {
   const y = today.getUTCFullYear()
   const m = today.getUTCMonth()
   const dom = today.getUTCDate()

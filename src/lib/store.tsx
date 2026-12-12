@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
-import { periodKey } from './money'
+import { localToday, periodKey } from './money'
 import { sampleState, type OrbyState } from './sample-data'
 import type { Category } from './types'
 
@@ -9,20 +9,59 @@ export { sampleState }
 export type { OrbyState }
 
 const KEY = 'orby:v1'
-const LIST_KEYS = ['accounts', 'txns', 'commitments', 'debts', 'holdings', 'fds', 'planner'] as const
-const OBJECT_KEYS = ['profile', 'savings', 'usdInr', 'schedule', 'modules', 'lastAccountByCategory'] as const
+
+// Shape checks on the fields screens read; a stored blob failing any of them is discarded.
+type Obj = Record<string, unknown>
+const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null
+const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x)
+const isStr = (x: unknown): boolean => typeof x === 'string'
+const isDate = (x: unknown): boolean => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+const all = (v: unknown, f: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(f)
+
+const isAccount = (a: unknown) => isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance)
+const isTxn = (t: unknown) =>
+  isObj(t) &&
+  isStr(t.id) &&
+  isDate(t.date) &&
+  isNum(t.amount) &&
+  (t.type === 'expense' || t.type === 'income' || t.type === 'transfer') &&
+  isStr(t.accountId) &&
+  isStr(t.category)
+const isCommitment = (c: unknown) =>
+  isObj(c) && isStr(c.id) && isStr(c.name) && isStr(c.group) && isNum(c.amount) && isNum(c.dueDay) && isStr(c.accountId) && isObj(c.paid)
+const isDebt = (d: unknown) => isObj(d) && isStr(d.id) && isStr(d.name) && isNum(d.owed) && isNum(d.monthlyDue) && isNum(d.dueDay)
+const isHolding = (h: unknown) =>
+  isObj(h) && isStr(h.id) && isStr(h.symbol) && isNum(h.quantity) && isNum(h.price) && isDate(h.priceDate) && all(h.history, isNum)
+const isFd = (f: unknown) =>
+  isObj(f) && isStr(f.id) && isNum(f.principal) && isNum(f.ratePct) && isDate(f.startDate) && isDate(f.maturityDate)
+const isPlanner = (p: unknown) => isObj(p) && isStr(p.id) && isDate(p.date) && isStr(p.title)
+const isSchedule = (s: unknown) => isObj(s) && (s.kind === 'weekly' || s.kind === 'rotation') && isStr(s.start) && isStr(s.end)
 
 function isOrbyState(x: unknown): x is OrbyState {
-  if (typeof x !== 'object' || x === null) return false
-  const s = x as Record<string, unknown>
+  if (!isObj(x) || x.version !== 1) return false
   return (
-    s.version === 1 &&
-    typeof s.payday === 'number' &&
-    typeof s.salary === 'number' &&
-    LIST_KEYS.every(k => Array.isArray(s[k])) &&
-    OBJECT_KEYS.every(k => typeof s[k] === 'object' && s[k] !== null)
+    isNum(x.payday) &&
+    isNum(x.salary) &&
+    isObj(x.profile) &&
+    isObj(x.savings) &&
+    isObj(x.usdInr) &&
+    isNum(x.usdInr.rate) &&
+    isDate(x.usdInr.date) &&
+    isSchedule(x.schedule) &&
+    isObj(x.modules) &&
+    isObj(x.lastAccountByCategory) &&
+    all(x.accounts, isAccount) &&
+    all(x.txns, isTxn) &&
+    all(x.commitments, isCommitment) &&
+    all(x.debts, isDebt) &&
+    all(x.holdings, isHolding) &&
+    all(x.fds, isFd) &&
+    all(x.planner, isPlanner)
   )
 }
+
+// Money entered by the user must be a whole, positive number of paise/cents.
+const validMoney = (n: number) => Number.isSafeInteger(n) && n > 0
 
 // Pure: anything unreadable or from another version falls back to sample data.
 export function loadState(raw: string | null): OrbyState {
@@ -48,6 +87,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'hydrate':
       return action.state
     case 'addExpense':
+      if (!validMoney(action.amount)) return state
       return {
         ...state,
         txns: [
@@ -66,6 +106,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
         lastAccountByCategory: { ...state.lastAccountByCategory, [action.category]: action.accountId },
       }
     case 'addIncome':
+      if (!validMoney(action.amount)) return state
       return {
         ...state,
         txns: [
@@ -103,7 +144,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
   }
 }
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = () => localToday().toISOString().slice(0, 10)
 
 // randomUUID needs a secure context, so plain-http LAN testing falls back to a non-crypto id.
 export function newId(): string {
