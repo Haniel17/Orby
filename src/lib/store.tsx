@@ -232,13 +232,19 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     [state],
   )
 
-  // Plain background until the stored state is loaded; children never see a null state.
-  if (api === null) return <div className="min-h-dvh bg-bg" />
+  // Always render children so the static shell reaches the server HTML; the context is null until loaded.
   return <OrbyContext value={api}>{children}</OrbyContext>
+}
+
+// Wrap only the data-dependent content. Renders a plain placeholder until the stored state is loaded.
+export function OrbyGate({ children }: { children: ReactNode }) {
+  const v = useContext(OrbyContext)
+  if (v === null) return <div className="min-h-[60dvh]" aria-busy="true" />
+  return children
 }
 
 export function useOrby(): OrbyApi {
   const v = useContext(OrbyContext)
-  if (!v) throw new Error('useOrby must be used inside OrbyProvider')
+  if (!v) throw new Error('useOrby must be used inside a loaded OrbyGate')
   return v
 }

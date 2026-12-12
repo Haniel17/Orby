@@ -15,12 +15,13 @@ export function initials(name: string): string {
 export function Avatar({ size }: { size: number }) {
   const { name, photo } = useOrby().state.profile
   const style = { width: size, height: size }
+  const label = name.trim() || 'Profile'
 
   if (photo) {
     return (
       <Image
         src={photo}
-        alt={`${name}'s profile picture`}
+        alt={name.trim() ? `${name.trim()}'s profile picture` : 'Profile picture'}
         width={size}
         height={size}
         unoptimized
@@ -33,7 +34,7 @@ export function Avatar({ size }: { size: number }) {
   // pastel-4 is light in every theme, so the initials use a fixed dark ink that reads on it.
   return (
     <span
-      aria-label={name}
+      aria-label={label}
       role="img"
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-pastel-4 font-semibold text-[#1b1530]"
       style={{ ...style, fontSize: Math.round(size * 0.4) }}
