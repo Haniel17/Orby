@@ -78,6 +78,7 @@ export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
   | { type: 'addExpense'; id: string; date: string; amount: number; category: Category; accountId: string; note?: string; litres?: number }
   | { type: 'addIncome'; id: string; date: string; amount: number; category: 'salary' | 'extra-income'; accountId: string }
+  | { type: 'addTransfer'; id: string; date: string; amount: number; fromId: string; toId: string; note?: string }
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string }
   | { type: 'setPhoto'; dataUrl?: string }
   | { type: 'setModule'; key: 'debts' | 'investments'; on: boolean }
@@ -114,6 +115,27 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
           { id: action.id, date: action.date, amount: action.amount, type: 'income', accountId: action.accountId, category: action.category },
         ],
       }
+    case 'addTransfer': {
+      // Between two of the user's own accounts only; a transfer never counts as income or spending.
+      const known = (id: string) => state.accounts.some(a => a.id === id)
+      if (!validMoney(action.amount) || action.fromId === action.toId || !known(action.fromId) || !known(action.toId)) return state
+      return {
+        ...state,
+        txns: [
+          ...state.txns,
+          {
+            id: action.id,
+            date: action.date,
+            amount: action.amount,
+            type: 'transfer',
+            accountId: action.fromId,
+            toAccountId: action.toId,
+            category: 'other',
+            note: action.note,
+          },
+        ],
+      }
+    }
     case 'confirmPaid': {
       const c = state.commitments.find(x => x.id === action.commitmentId)
       const key = periodKey(new Date(`${action.today}T00:00:00Z`), state.payday)
@@ -164,6 +186,7 @@ export interface OrbyApi {
   ready: true
   addExpense(i: { amount: number; category: Category; accountId: string; note?: string; litres?: number; date?: string }): void
   addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string; date?: string }): void
+  addTransfer(i: { amount: number; fromId: string; toId: string; note?: string; date?: string }): void
   confirmPaid(commitmentId: string, accountId: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: 'debts' | 'investments', on: boolean): void
@@ -223,6 +246,16 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
                 amount: i.amount,
                 category: i.category,
                 accountId: i.accountId,
+              }),
+            addTransfer: i =>
+              dispatch({
+                type: 'addTransfer',
+                id: newId(),
+                date: i.date ?? todayISO(),
+                amount: i.amount,
+                fromId: i.fromId,
+                toId: i.toId,
+                note: i.note,
               }),
             confirmPaid: (commitmentId, accountId) =>
               dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),

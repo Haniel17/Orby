@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   Check,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react'
 import { AccountCarousel } from '@/components/account-carousel'
 import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
-import { LineChart, type LineSeries } from '@/components/line-chart'
+import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
 import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import { accountBalance, dayOf, formatINR, localToday, netWorth, periodKey, periodStart, wouldOverdraw } from '@/lib/money'
@@ -77,6 +78,7 @@ export function FinanceScreen() {
   const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <h1 className="sr-only">Finance</h1>
       <Suspense fallback={null}>
         <QuickAddSheet />
       </Suspense>
@@ -98,7 +100,7 @@ export function FinanceScreen() {
 function QuickAddSheet() {
   const router = useRouter()
   const add = useSearchParams().get('add')
-  const kind: EntryKind | null = add === 'expense' || add === 'income' ? add : null
+  const kind: EntryKind | null = add === 'expense' || add === 'income' || add === 'transfer' ? add : null
   return <AddExpenseSheet kind={kind} onClose={() => router.replace('/finance', { scroll: false })} />
 }
 
@@ -189,6 +191,8 @@ function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: 
   const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
   const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
+  // Icon above a wrapping label: labels are never cut off on a phone.
+  const actionClass = 'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-card px-2 py-3 text-center text-sm leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
   return (
     <Card id="accounts" title="Accounts" className="flex flex-col gap-5">
@@ -196,25 +200,21 @@ function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: 
         <p className="text-sm text-muted">Total balance</p>
         <Amount paise={total} className="min-w-0 text-lg font-semibold whitespace-nowrap text-text" />
       </div>
-      {selected && <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />}
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3">
-        <Link
-          href="/finance?add=expense"
-          scroll={false}
-          className="flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-          Add expense
+      <nav aria-label="Quick actions" className="grid grid-cols-3 gap-2">
+        <Link href="/finance?add=expense" scroll={false} className={`${actionClass} bg-accent text-on-accent`}>
+          <ArrowUpRight aria-hidden="true" className="size-5" />
+          <span>Add expense</span>
         </Link>
-        <Link
-          href="/finance?add=income"
-          scroll={false}
-          className="flex items-center justify-center gap-2 rounded-pill bg-surface-2 px-4 py-3 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <ArrowDownLeft aria-hidden="true" className="size-4" />
-          Add income
+        <Link href="/finance?add=income" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
+          <ArrowDownLeft aria-hidden="true" className="size-5" />
+          <span>Add income</span>
+        </Link>
+        <Link href="/finance?add=transfer" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
+          <ArrowLeftRight aria-hidden="true" className="size-5" />
+          <span>Transfer</span>
         </Link>
       </nav>
+      {selected && <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />}
     </Card>
   )
 }
@@ -306,6 +306,7 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              aria-label={`Mark ${c.name} paid`}
               onClick={() => confirmPaid(c.id, payFrom)}
               className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
@@ -314,6 +315,7 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
             <button
               type="button"
               aria-expanded={changing}
+              aria-label={`${changing ? 'Use default account' : 'Change account'} for ${c.name} this month`}
               onClick={() => {
                 setChanging(v => !v)
                 setPicked(c.accountId)
@@ -329,8 +331,16 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
   )
 }
 
+type AnalyticsView = 'all' | 'income' | 'spending'
+const VIEWS: { value: AnalyticsView; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'income', label: 'Income' },
+  { value: 'spending', label: 'Spending' },
+]
+
 function AnalyticsCard() {
   const { state } = useOrby()
+  const [view, setView] = useState<AnalyticsView>('all')
   const today = localToday()
   const todayMs = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   const curStart = periodStart(today, state.payday)
@@ -338,47 +348,78 @@ function AnalyticsCard() {
   const elapsed = Math.round((todayMs - curStart) / DAY_MS)
   const prevLength = Math.round((curStart - prevStart) / DAY_MS)
 
-  // Running expense total for each day of a period, from its first day.
-  const running = (from: number, count: number): number[] => {
+  // Running total for each day of a period, from its first day. Transfers are never counted.
+  const running = (from: number, count: number, type: 'expense' | 'income'): number[] => {
     const daily = Array<number>(count).fill(0)
     for (const t of state.txns) {
-      if (t.type !== 'expense') continue
+      if (t.type !== type) continue
       const i = Math.round((Date.parse(t.date) - from) / DAY_MS)
       if (i >= 0 && i < count) daily[i] += t.amount
     }
     let sum = 0
     return daily.map(v => (sum += v))
   }
-  const current = running(curStart, elapsed + 1)
-  const previous = running(prevStart, prevLength)
-  const spent = current[elapsed] ?? 0
-  const sameDaysBefore = previous[Math.min(elapsed, previous.length - 1)] ?? 0
+  const spendCur = running(curStart, elapsed + 1, 'expense')
+  const spendPrev = running(prevStart, prevLength, 'expense')
+  const incomeCur = running(curStart, elapsed + 1, 'income')
+  const incomePrev = running(prevStart, prevLength, 'income')
+  const spent = spendCur[elapsed] ?? 0
+  const income = incomeCur[elapsed] ?? 0
+
+  const pts = (ys: number[]): LinePoint[] => ys.map((y, i) => ({ x: `Day ${i + 1}`, y }))
+  const series: LineSeries[] =
+    view === 'spending'
+      ? [
+          { label: 'This period', colorClass: 'text-accent', points: pts(spendCur) },
+          { label: 'Last period', colorClass: 'text-muted', points: pts(spendPrev) },
+        ]
+      : view === 'income'
+        ? [
+            { label: 'This period', colorClass: 'text-success', points: pts(incomeCur) },
+            { label: 'Last period', colorClass: 'text-muted', points: pts(incomePrev) },
+          ]
+        : [
+            { label: 'Spending this period', colorClass: 'text-accent', points: pts(spendCur) },
+            { label: 'Spending last period', colorClass: 'text-muted', points: pts(spendPrev) },
+            { label: 'Income this period', colorClass: 'text-success', points: pts(incomeCur) },
+          ]
+
+  const compare = (label: string, cur: number, prev: number[]) => {
+    const prevSame = prev[Math.min(elapsed, prev.length - 1)] ?? 0
+    if (prevSame <= 0) return `No ${label.toLowerCase()} last period to compare with yet.`
+    const pct = Math.round(((cur - prevSame) / prevSame) * 100)
+    return pct === 0
+      ? `${label} is level with the same days last period.`
+      : `${label} is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on the same days last period.`
+  }
+  const summary =
+    view === 'income' ? compare('Income', income, incomePrev) : compare('Spending', spent, spendPrev)
+  const chartLabel =
+    view === 'income'
+      ? 'Income over the current and last period'
+      : view === 'spending'
+        ? 'Spending over the current and last period'
+        : 'Spending and income over the current and last period'
 
   const curISO = iso(curStart)
   const todayISO = iso(todayMs)
-  const income = state.txns
-    .filter(t => t.type === 'income' && t.date >= curISO && t.date <= todayISO)
-    .reduce((sum, t) => sum + t.amount, 0)
-
-  const series: LineSeries[] = [
-    { label: 'This period', colorClass: 'text-accent', points: current.map((y, i) => ({ x: `Day ${i + 1}`, y })) },
-    { label: 'Last period', colorClass: 'text-muted', points: previous.map((y, i) => ({ x: `Day ${i + 1}`, y })) },
-  ]
-
-  let change = 'No spending last period to compare with yet.'
-  if (sameDaysBefore > 0) {
-    const pct = Math.round(((spent - sameDaysBefore) / sameDaysBefore) * 100)
-    change =
-      pct === 0
-        ? 'Spending is level with the same days last period.'
-        : `Spending is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on the same days last period.`
-  }
+  const chip = (active: boolean) =>
+    `rounded-pill px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-text'
+    }`
 
   return (
     <Card id="analytics" title="Analytics" className="flex flex-col gap-5">
       <p className="text-sm text-muted">
         {fmtDay(curISO)} to {fmtDay(todayISO)}
       </p>
+      <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+        {VIEWS.map(v => (
+          <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)} className={chip(view === v.value)}>
+            {v.label}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="min-w-0 rounded-2xl bg-surface-2 p-4">
           <p className="text-xs text-muted">Income</p>
@@ -389,8 +430,8 @@ function AnalyticsCard() {
           <Amount paise={spent} className="block truncate font-semibold whitespace-nowrap text-text" />
         </div>
       </div>
-      <LineChart series={series} ariaLabel="Spending over the current and last period" formatY={y => formatINR(y)} />
-      <p className="text-sm text-muted">{change}</p>
+      <LineChart series={series} ariaLabel={chartLabel} formatY={y => formatINR(y)} />
+      <p className="text-sm text-muted">{summary}</p>
     </Card>
   )
 }
@@ -473,11 +514,14 @@ function TransactionsCard({ selectedId }: { selectedId: string }) {
               <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
               <ul className="mt-1 flex flex-col divide-y divide-border">
                 {g.items.map(t => {
-                  const Icon = CATEGORY_ICON[t.category]
+                  const isTransfer = t.type === 'transfer'
+                  const Icon = isTransfer ? ArrowLeftRight : CATEGORY_ICON[t.category]
                   const incoming = t.type === 'income' || (t.type === 'transfer' && t.toAccountId === selectedId)
                   const sign = t.type === 'transfer' ? (incoming ? '+' : '−') : incoming ? '+' : '−'
                   const colour = t.type === 'transfer' ? 'text-text' : incoming ? 'text-success' : 'text-danger'
-                  const label = t.note ?? CATEGORY_LABEL[t.category]
+                  const base = isTransfer ? 'Transfer' : CATEGORY_LABEL[t.category]
+                  const label = t.note ?? base
+                  const sub = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
                   return (
                     <li key={t.id} className="flex min-w-0 items-center gap-3 py-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
@@ -487,12 +531,14 @@ function TransactionsCard({ selectedId }: { selectedId: string }) {
                         <p className="truncate text-sm font-medium text-text" title={label}>
                           {label}
                         </p>
-                        <p className="truncate text-xs text-muted" title={`${CATEGORY_LABEL[t.category]} · ${nickname(t.accountId)}`}>
-                          {CATEGORY_LABEL[t.category]} · {nickname(t.accountId)}
+                        <p className="truncate text-xs text-muted" title={sub}>
+                          {sub}
                         </p>
                       </div>
                       <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${colour}`}>
-                        <span className="sr-only">{incoming ? 'Received ' : 'Paid '}</span>
+                        <span className="sr-only">
+                          {isTransfer ? (incoming ? 'Moved in ' : 'Moved out ') : incoming ? 'Received ' : 'Paid '}
+                        </span>
                         {sign}
                         <Amount paise={t.amount} />
                       </span>

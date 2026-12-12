@@ -68,7 +68,9 @@ export function LineChart({
           </li>
         ))}
       </ul>
-      <table className="sr-only">
+      {/* sr-only on a wrapper: overflow:hidden is ignored on a table itself, so a wide table would widen the page. */}
+      <div className="sr-only">
+      <table>
         <caption>{ariaLabel}</caption>
         <thead>
           <tr>
@@ -91,6 +93,7 @@ export function LineChart({
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   )
 }

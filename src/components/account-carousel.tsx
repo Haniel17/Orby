@@ -84,7 +84,7 @@ export function AccountCarousel({
               aria-roledescription="slide"
               aria-label={`Card ${i + 1} of ${count}: ${a.nickname}`}
               aria-current={active ? 'true' : undefined}
-              className="flex min-h-44 w-[90%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 rounded-card bg-accent p-4 text-on-accent sm:p-5 transition-transform duration-200 ease-out"
+              className="flex min-h-44 w-[90%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-card bg-accent p-4 text-on-accent sm:p-5 transition-transform duration-200 ease-out"
               style={{ transform: `scale(${active ? 1 : 0.92})` }}
             >
               <div className="flex min-w-0 items-start justify-between gap-3">
@@ -96,7 +96,7 @@ export function AccountCarousel({
               <p className="text-sm">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
               <div className="min-w-0">
                 <p className="text-xs">Balance</p>
-                <Amount paise={a.balance} className="block truncate text-xl font-bold whitespace-nowrap min-[420px]:text-2xl" />
+                <Amount paise={a.balance} className="block font-bold whitespace-nowrap text-[clamp(1.125rem,10cqi,1.5rem)]" />
               </div>
             </div>
           )

@@ -7,7 +7,7 @@ import { accountBalance, formatINR, localToday, parseRupees, wouldOverdraw } fro
 import { useOrby } from '@/lib/store'
 import type { Category } from '@/lib/types'
 
-export type EntryKind = 'expense' | 'income'
+export type EntryKind = 'expense' | 'income' | 'transfer'
 
 type FieldName = 'amount' | 'litres' | 'date' | 'account'
 const FIELD_ORDER: FieldName[] = ['amount', 'litres', 'date', 'account']
@@ -51,12 +51,13 @@ export function AddExpenseSheet({ kind, onClose }: { kind: EntryKind | null; onC
       aria-labelledby="entry-title"
       className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {kind && <EntryForm key={kind} kind={kind} onDone={() => onClose()} />}
+      {kind === 'transfer' && <TransferForm key="transfer" onDone={() => onClose()} />}
+      {(kind === 'expense' || kind === 'income') && <EntryForm key={kind} kind={kind} onDone={() => onClose()} />}
     </dialog>
   )
 }
 
-function EntryForm({ kind, onDone }: { kind: EntryKind; onDone: () => void }) {
+function EntryForm({ kind, onDone }: { kind: 'expense' | 'income'; onDone: () => void }) {
   const { state, addExpense, addIncome } = useOrby()
   const formRef = useRef<HTMLFormElement>(null)
   const categories: Category[] = kind === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES
@@ -294,6 +295,214 @@ function EntryForm({ kind, onDone }: { kind: EntryKind; onDone: () => void }) {
           />
         </div>
       )}
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onDone}
+          className="flex-1 rounded-pill bg-surface-2 px-5 py-3 font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="flex-1 rounded-pill bg-accent px-5 py-3 font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {overdraw ? 'Save anyway' : 'Save'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+type TransferField = 'amount' | 'from' | 'to' | 'date'
+const TRANSFER_ORDER: TransferField[] = ['amount', 'from', 'to', 'date']
+
+// Money moved between two of the user's own accounts. Not income or spending.
+function TransferForm({ onDone }: { onDone: () => void }) {
+  const { state, addTransfer } = useOrby()
+  const formRef = useRef<HTMLFormElement>(null)
+  const today = localToday().toISOString().slice(0, 10)
+  const [fromId, setFromId] = useState(() => state.accounts[0]?.id ?? '')
+  const [toId, setToId] = useState(() => state.accounts[1]?.id ?? state.accounts[0]?.id ?? '')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [date, setDate] = useState(today)
+  const [errors, setErrors] = useState<Partial<Record<TransferField, string>>>({})
+
+  const parsed = parseRupees(amount)
+  const from = state.accounts.find(a => a.id === fromId)
+  const balance = from ? accountBalance(from, state.txns) : 0
+  const overdraw = parsed.ok && from !== undefined && wouldOverdraw(from, state.txns, parsed.paise)
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const next: Partial<Record<TransferField, string>> = {}
+    if (!parsed.ok) next.amount = parsed.error
+    if (!from) next.from = 'Choose the account to move money from.'
+    if (!state.accounts.some(a => a.id === toId)) next.to = 'Choose the account to move money to.'
+    else if (toId === fromId) next.to = 'Choose two different accounts.'
+    if (!date || date > today) next.date = 'Pick today or an earlier date.'
+
+    setErrors(next)
+    const firstInvalid = TRANSFER_ORDER.find(f => next[f] !== undefined)
+    if (firstInvalid) {
+      formRef.current?.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus()
+      return
+    }
+    if (!parsed.ok || !from) return
+    addTransfer({ amount: parsed.paise, fromId, toId, note: note.trim() || undefined, date })
+    onDone()
+  }
+
+  const fieldClass =
+    'w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  const errorClass = 'text-sm text-danger'
+  const option = (a: { id: string; nickname: string; last4?: string }) => `${a.nickname}${a.last4 ? ` (•••• ${a.last4})` : ''}`
+
+  return (
+    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="entry-title" className="text-xl font-semibold">
+          Transfer money
+        </h2>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onDone}
+          className="grid size-11 place-items-center rounded-pill bg-surface-2 text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <X aria-hidden="true" className="size-5" />
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-amount" className="text-sm font-medium">
+          Amount (₹)
+        </label>
+        <input
+          id="transfer-amount"
+          name="amount"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.00"
+          value={amount}
+          onChange={e => {
+            setAmount(e.target.value)
+            setErrors(prev => ({ ...prev, amount: undefined }))
+          }}
+          aria-invalid={errors.amount ? true : undefined}
+          aria-describedby={errors.amount ? 'transfer-amount-error' : undefined}
+          className={`${fieldClass} text-2xl font-semibold tabular-nums`}
+        />
+        {errors.amount && (
+          <p id="transfer-amount-error" className={errorClass}>
+            {errors.amount}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-from" className="text-sm font-medium">
+          From
+        </label>
+        <select
+          id="transfer-from"
+          name="from"
+          value={fromId}
+          onChange={e => {
+            setFromId(e.target.value)
+            setErrors(prev => ({ ...prev, from: undefined, to: undefined }))
+          }}
+          aria-invalid={errors.from ? true : undefined}
+          className={fieldClass}
+        >
+          {state.accounts.map(a => (
+            <option key={a.id} value={a.id}>
+              {option(a)}
+            </option>
+          ))}
+        </select>
+        {errors.from && <p className={errorClass}>{errors.from}</p>}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-to" className="text-sm font-medium">
+          To
+        </label>
+        <select
+          id="transfer-to"
+          name="to"
+          value={toId}
+          onChange={e => {
+            setToId(e.target.value)
+            setErrors(prev => ({ ...prev, to: undefined }))
+          }}
+          aria-invalid={errors.to ? true : undefined}
+          aria-describedby={errors.to ? 'transfer-to-error' : undefined}
+          className={fieldClass}
+        >
+          {state.accounts.map(a => (
+            <option key={a.id} value={a.id}>
+              {option(a)}
+            </option>
+          ))}
+        </select>
+        {errors.to && (
+          <p id="transfer-to-error" className={errorClass}>
+            {errors.to}
+          </p>
+        )}
+      </div>
+
+      {overdraw && from && (
+        <p role="status" className="flex gap-2 rounded-2xl bg-surface-2 p-3 text-sm text-warning">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {from.nickname} has {formatINR(balance)}. This transfer is more than that, so the balance will go below zero.
+          </span>
+        </p>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-date" className="text-sm font-medium">
+          Date
+        </label>
+        <input
+          id="transfer-date"
+          name="date"
+          type="date"
+          max={today}
+          value={date}
+          onChange={e => {
+            setDate(e.target.value)
+            setErrors(prev => ({ ...prev, date: undefined }))
+          }}
+          aria-invalid={errors.date ? true : undefined}
+          aria-describedby={errors.date ? 'transfer-date-error' : undefined}
+          className={fieldClass}
+        />
+        {errors.date && (
+          <p id="transfer-date-error" className={errorClass}>
+            {errors.date}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-note" className="text-sm font-medium">
+          Note (optional)
+        </label>
+        <input
+          id="transfer-note"
+          name="note"
+          autoComplete="off"
+          maxLength={80}
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          className={fieldClass}
+        />
+      </div>
 
       <div className="flex gap-3">
         <button

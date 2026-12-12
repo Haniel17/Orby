@@ -177,7 +177,9 @@ export function parseRupees(input: string): ParsedRupees {
   const text = input.trim().replace(/^₹\s*/, '')
   if (text === '') return fail('Enter an amount.')
   if (text.startsWith('-')) return fail('Enter a positive amount.')
-  if (text.includes(',') && !/^\d{1,3}(,\d{2,3})+(\.\d*)?$/.test(text)) return fail('Check the commas, like 1,23,456 or 123,456.')
+  // Indian (1,23,456) or Western (123,456) grouping only, with optional decimals.
+  if (text.includes(',') && !/^(\d{1,2}(,\d{2})*,\d{3}|\d{1,3}(,\d{3})+)(\.\d*)?$/.test(text))
+    return fail('Check the commas in the amount, like 1,23,456 or 123,456.')
 
   const digits = text.replace(/,/g, '')
   const m = /^(\d*)(?:\.(\d*))?$/.exec(digits)

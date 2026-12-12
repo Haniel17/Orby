@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { loadState, newId, orbyReducer, orbyStoreReducer, sampleState } from '@/lib/store'
-import { holdingValue, localToday } from '@/lib/money'
+import { accountBalance, holdingValue, localToday } from '@/lib/money'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
 
@@ -154,6 +154,37 @@ describe('orbyReducer money input and other actions', () => {
   it('sets one module flag and leaves the other alone', () => {
     const next = orbyReducer(sampleState(FIXED), { type: 'setModule', key: 'debts', on: false })
     expect(next.modules).toEqual({ debts: false, investments: true })
+  })
+})
+
+describe('addTransfer', () => {
+  const base = { type: 'addTransfer' as const, id: 'tx-t', date: '2026-12-13', amount: 200000, fromId: 'acc-hdfc', toId: 'acc-icici' }
+
+  it('moves money between two of the user accounts and records it as a transfer', () => {
+    const s = sampleState(FIXED)
+    const next = orbyReducer(s, base)
+    expect(next.txns.at(-1)).toMatchObject({ type: 'transfer', amount: 200000, accountId: 'acc-hdfc', toAccountId: 'acc-icici' })
+    const from = s.accounts[0]
+    const to = s.accounts[1]
+    expect(accountBalance(from, next.txns)).toBe(accountBalance(from, s.txns) - 200000)
+    expect(accountBalance(to, next.txns)).toBe(accountBalance(to, s.txns) + 200000)
+  })
+
+  it('leaves income and spending totals unchanged', () => {
+    const s = sampleState(FIXED)
+    const next = orbyReducer(s, base)
+    const sumOf = (txns: typeof s.txns, type: 'income' | 'expense') =>
+      txns.filter(t => t.type === type).reduce((n, t) => n + t.amount, 0)
+    expect(sumOf(next.txns, 'income')).toBe(sumOf(s.txns, 'income'))
+    expect(sumOf(next.txns, 'expense')).toBe(sumOf(s.txns, 'expense'))
+  })
+
+  it('refuses a transfer to the same account, a non-positive amount, or an unknown account', () => {
+    const s = sampleState(FIXED)
+    expect(orbyReducer(s, { ...base, toId: 'acc-hdfc' })).toBe(s)
+    expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
+    expect(orbyReducer(s, { ...base, amount: 10.5 })).toBe(s)
+    expect(orbyReducer(s, { ...base, toId: 'acc-nope' })).toBe(s)
   })
 })
 
