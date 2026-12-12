@@ -10,6 +10,7 @@ import {
   nextPayday,
   periodKey,
   safeToSpend,
+  percentShares,
 } from '@/lib/money'
 import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Transaction } from '@/lib/types'
 
@@ -236,5 +237,18 @@ describe('periodKey', () => {
 
   it('clamps the payday to the month end', () => {
     expect(periodKey(new Date('2026-02-28'), 31)).toBe('2026-02')
+  })
+})
+
+describe('percentShares', () => {
+  it('rounds so the shares always sum to 100', () => {
+    expect(percentShares([1, 1, 1])).toEqual([34, 33, 33])
+    expect(percentShares([1, 2])).toEqual([33, 67])
+    expect(percentShares([7, 3])).toEqual([70, 30])
+    expect(percentShares([1, 1, 1, 1, 1, 1, 1]).reduce((a, b) => a + b, 0)).toBe(100)
+  })
+
+  it('returns zeros when nothing is spent', () => {
+    expect(percentShares([0, 0])).toEqual([0, 0])
   })
 })

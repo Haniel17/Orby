@@ -94,7 +94,7 @@ export function netWorth(i: {
 }
 
 // Day `day` of a UTC month, clamped to that month's last day. `month` may overflow (12 = next January).
-function dayOf(year: number, month: number, day: number): number {
+export function dayOf(year: number, month: number, day: number): number {
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
   return Date.UTC(year, month, Math.min(day, last))
 }
@@ -106,7 +106,7 @@ function utcParts(d: Date) {
 }
 
 // Most recent payday on or before today, as UTC midnight ms.
-function periodStart(today: Date, payday: number): number {
+export function periodStart(today: Date, payday: number): number {
   const { y, m, t } = utcParts(today)
   const p = dayOf(y, m, payday)
   return p > t ? dayOf(y, m - 1, payday) : p
@@ -151,4 +151,20 @@ export function safeToSpend(i: {
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
 
   return balance - unpaid - debtDues - setAside
+}
+
+// Whole percentages that sum to exactly 100 (largest remainder). All zero when there is nothing to share.
+export function percentShares(values: number[]): number[] {
+  const total = sum(values)
+  if (total <= 0) return values.map(() => 0)
+  const raw = values.map(v => (v * 100) / total)
+  const shares = raw.map(Math.floor)
+  let left = 100 - sum(shares)
+  const byRemainder = raw.map((r, i) => i).sort((a, b) => raw[b] - Math.floor(raw[b]) - (raw[a] - Math.floor(raw[a])) || a - b)
+  for (const i of byRemainder) {
+    if (left === 0) break
+    shares[i] += 1
+    left -= 1
+  }
+  return shares
 }
