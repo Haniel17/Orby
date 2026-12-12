@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
@@ -10,6 +10,7 @@ import { useOrby } from '@/lib/store'
 import type { OrbyState } from '@/lib/sample-data'
 
 type View = 'day' | 'month'
+type Span = { item: PlanItem; start: number; end: number }
 
 const HOUR_PX = 56
 const DAY_START = 7 * 60
@@ -33,11 +34,20 @@ const countText = (n: number) => (n === 0 ? 'nothing planned' : n === 1 ? '1 ite
 export function PlannerScreen() {
   const { state } = useOrby()
   const [view, setView] = useState<View>('day')
-  const [selected, setSelected] = useState(() => localToday())
-  const [sheet, setSheet] = useState<SheetTarget | null>(null)
-  const todayIso = isoOf(localToday())
+  // Ticks once a minute so the now line moves and the day rolls over at midnight.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  // null means the selected day is today, so it follows the clock past midnight.
+  const [pick, setPick] = useState<Date | null>(null)
+  const today = localToday(now)
+  const todayIso = isoOf(today)
+  const selected = pick ?? today
   const selectedIso = isoOf(selected)
-  const now = new Date()
+  const choose = (d: Date) => setPick(isoOf(d) === todayIso ? null : d)
+  const [sheet, setSheet] = useState<SheetTarget | null>(null)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const items = itemsOn(state, selected)
   const openItem = (item: PlanItem) => {
@@ -56,7 +66,7 @@ export function PlannerScreen() {
           </Link>
         </div>
         <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={() => setSelected(localToday())} className={`min-h-11 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}>
+          <button type="button" onClick={() => setPick(null)} className={`min-h-11 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}>
             Today
           </button>
           <button
@@ -96,7 +106,7 @@ export function PlannerScreen() {
           todayIso={todayIso}
           nowMin={nowMin}
           items={items}
-          onSelect={setSelected}
+          onSelect={choose}
           onOpen={openItem}
         />
       ) : (
@@ -105,10 +115,10 @@ export function PlannerScreen() {
           selected={selected}
           todayIso={todayIso}
           onSelect={d => {
-            setSelected(d)
+            choose(d)
             setView('day')
           }}
-          onMove={setSelected}
+          onMove={choose}
         />
       )}
 
@@ -244,22 +254,29 @@ function WeekStrip({
 }
 
 // Phone timeline: hour labels down the left, overlapping items side by side up to three columns.
+// Busier clusters are listed in full below the hours, so no title is hidden behind a scroll.
 function Timeline({ items, onOpen }: { items: PlanItem[]; onOpen(i: PlanItem): void }) {
   const spans = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
   const first = Math.min(DAY_START, ...spans.map(s => s.start))
   const last = Math.max(DAY_END, ...spans.map(s => s.end))
   const fromH = Math.floor(first / 60)
   const hours = Array.from({ length: Math.ceil(last / 60) - fromH }, (_, i) => fromH + i)
+  const { over } = splitClusters(items, 3)
 
   return (
-    <div className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
-      {hours.map(h => (
-        <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }}>
-          <span className="absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums">{pad(h)}:00</span>
-        </div>
+    <>
+      <div className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
+        {hours.map(h => (
+          <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }}>
+            <span className="absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums">{pad(h)}:00</span>
+          </div>
+        ))}
+        <Blocks items={items} fromH={fromH} maxLanes={3} onOpen={onOpen} />
+      </div>
+      {over.map((group, i) => (
+        <OverlapGroup key={i} label="Overlapping" group={group} onOpen={onOpen} />
       ))}
-      <Blocks items={items} fromH={fromH} maxLanes={3} onOpen={onOpen} />
-    </div>
+    </>
   )
 }
 
@@ -298,77 +315,84 @@ function WeekGrid({
   const cols8 = 'grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] gap-1'
 
   return (
-    <section aria-label="Week" className="flex flex-col gap-3 rounded-card bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-label="Previous week" onClick={() => onWeek(-7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
-          <ChevronLeft aria-hidden="true" className="size-5" />
-        </button>
-        <p className="text-sm font-semibold text-text">
-          {rangeFmt.format(week[0])} – {rangeFmt.format(week[6])}
-        </p>
-        <button type="button" aria-label="Next week" onClick={() => onWeek(7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
-          <ChevronRight aria-hidden="true" className="size-5" />
-        </button>
-      </div>
-
-      <div className={cols8}>
-        <span aria-hidden="true" />
-        {cols.map((c, i) => {
-          const isSelected = c.iso === selectedIso
-          const n = c.untimed.length + c.timed.length
-          return (
-            <button
-              key={c.iso}
-              type="button"
-              aria-pressed={isSelected}
-              aria-current={c.iso === todayIso ? 'date' : undefined}
-              aria-label={`${dayLabelFmt.format(c.d)}, ${countText(n)}`}
-              onClick={() => onSelect(c.d)}
-              className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl text-xs ${focusRing} ${isSelected ? selectedCue : 'bg-surface-2 text-text'} ${c.iso === todayIso && !isSelected ? 'ring-1 ring-text' : ''}`}
-            >
-              <span className="font-medium">{WEEKDAYS[i]}</span>
-              <span className="text-sm font-semibold tabular-nums">{c.d.getUTCDate()}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      {cols.some(c => c.untimed.length > 0) && (
-        <div className={`${cols8} items-start`}>
-          <span className="pt-1 text-xs text-muted">All day</span>
-          {cols.map(c => (
-            <ul key={c.iso} className="flex min-w-0 flex-col gap-1">
-              {c.untimed.map(i => (
-                <li key={i.key} className="min-w-0">
-                  <AllDayChip item={i} onOpen={() => onOpen(i)} />
-                </li>
-              ))}
-            </ul>
-          ))}
+    <>
+      <section aria-label="Week" className="flex flex-col gap-3 rounded-card bg-surface p-4">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Previous week" onClick={() => onWeek(-7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+            <ChevronLeft aria-hidden="true" className="size-5" />
+          </button>
+          <p className="text-sm font-semibold text-text">
+            {rangeFmt.format(week[0])} – {rangeFmt.format(week[6])}
+          </p>
+          <button type="button" aria-label="Next week" onClick={() => onWeek(7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+            <ChevronRight aria-hidden="true" className="size-5" />
+          </button>
         </div>
-      )}
 
-      <div className={cols8} style={{ height: hours.length * HOUR_PX }}>
-        <div className="relative">
-          {hours.map(h => (
-            <span key={h} className="absolute -top-2.5 right-1 text-xs text-muted tabular-nums" style={{ top: (h - fromH) * HOUR_PX }}>
-              {pad(h)}:00
-            </span>
-          ))}
+        <div className={cols8}>
+          <span aria-hidden="true" />
+          {cols.map((c, i) => {
+            const isSelected = c.iso === selectedIso
+            const n = c.untimed.length + c.timed.length
+            return (
+              <button
+                key={c.iso}
+                type="button"
+                aria-pressed={isSelected}
+                aria-current={c.iso === todayIso ? 'date' : undefined}
+                aria-label={`${dayLabelFmt.format(c.d)}, ${countText(n)}`}
+                onClick={() => onSelect(c.d)}
+                className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl text-xs ${focusRing} ${isSelected ? selectedCue : 'bg-surface-2 text-text'} ${c.iso === todayIso && !isSelected ? 'ring-1 ring-text' : ''}`}
+              >
+                <span className="font-medium">{WEEKDAYS[i]}</span>
+                <span className="text-sm font-semibold tabular-nums">{c.d.getUTCDate()}</span>
+              </button>
+            )
+          })}
         </div>
-        {cols.map(c => (
-          <div key={c.iso} className="relative min-w-0 rounded-xl bg-surface-2">
-            {hours.map(h => (
-              <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }} />
+
+        {cols.some(c => c.untimed.length > 0) && (
+          <div className={`${cols8} items-start`}>
+            <span className="pt-1 text-xs text-muted">All day</span>
+            {cols.map(c => (
+              <ul key={c.iso} className="flex min-w-0 flex-col gap-1">
+                {c.untimed.map(i => (
+                  <li key={i.key} className="min-w-0">
+                    <AllDayChip item={i} onOpen={() => onOpen(i)} />
+                  </li>
+                ))}
+              </ul>
             ))}
-            <Blocks items={c.timed} fromH={fromH} maxLanes={2} onOpen={onOpen} />
-            {showNow && c.iso === todayIso && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-text" style={{ top: nowTop }} />
-            )}
           </div>
-        ))}
-      </div>
-    </section>
+        )}
+
+        <div className={cols8} style={{ height: hours.length * HOUR_PX }}>
+          <div className="relative">
+            {hours.map(h => (
+              <span key={h} className="absolute -top-2.5 right-1 text-xs text-muted tabular-nums" style={{ top: (h - fromH) * HOUR_PX }}>
+                {pad(h)}:00
+              </span>
+            ))}
+          </div>
+          {cols.map(c => (
+            <div key={c.iso} className="relative min-w-0 rounded-xl bg-surface-2">
+              {hours.map(h => (
+                <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }} />
+              ))}
+              <Blocks items={c.timed} fromH={fromH} maxLanes={2} onOpen={onOpen} />
+              {showNow && c.iso === todayIso && (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-text" style={{ top: nowTop }} />
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+      {cols.flatMap((c, i) =>
+        splitClusters(c.timed, 2).over.map((group, j) => (
+          <OverlapGroup key={`${c.iso}-${j}`} label={`${WEEKDAYS[i]} ${c.d.getUTCDate()}`} group={group} onOpen={onOpen} />
+        )),
+      )}
+    </>
   )
 }
 
@@ -382,51 +406,60 @@ function AllDayChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
   )
 }
 
-// Positions timed items inside a column of hours that starts at fromH. Clusters of overlapping items
-// sit side by side up to maxLanes columns; a busier cluster becomes a scrollable stacked list over its time span.
-function Blocks({ items, fromH, maxLanes, onOpen }: { items: PlanItem[]; fromH: number; maxLanes: number; onOpen(i: PlanItem): void }) {
-  const spans = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
+// Groups timed items into overlap clusters. Clusters wider than maxLanes go to `over`, the rest to `fit`.
+function splitClusters(items: PlanItem[], maxLanes: number) {
+  const spans: Span[] = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
   const lanes = layoutDay(spans.map(s => ({ id: s.item.key, start: s.start, end: s.end })))
-  const clusters = new Map<number, typeof spans>()
+  const clusters = new Map<number, Span[]>()
   for (const s of spans) {
     const c = lanes.get(s.item.key)?.cluster ?? 0
     clusters.set(c, [...(clusters.get(c) ?? []), s])
   }
+  const fit: Span[] = []
+  const over: Span[][] = []
+  for (const group of clusters.values()) {
+    if ((lanes.get(group[0].item.key)?.lanes ?? 1) > maxLanes) over.push(group)
+    else fit.push(...group)
+  }
+  return { fit, over, lanes }
+}
+
+// Positions the clusters that fit inside a column of hours starting at fromH, side by side.
+function Blocks({ items, fromH, maxLanes, onOpen }: { items: PlanItem[]; fromH: number; maxLanes: number; onOpen(i: PlanItem): void }) {
+  const { fit, lanes } = splitClusters(items, maxLanes)
   const yOf = (min: number) => ((min - fromH * 60) / 60) * HOUR_PX
 
   return (
     <>
-      {[...clusters.values()].map(group => {
-        const info = lanes.get(group[0].item.key) ?? { lane: 0, lanes: 1, cluster: 0 }
-        if (info.lanes > maxLanes) {
-          const top = yOf(Math.min(...group.map(g => g.start)))
-          const bottom = yOf(Math.max(...group.map(g => g.end)))
-          return (
-            <div
-              key={`stack-${group[0].item.key}`}
-              role="group"
-              aria-label={`${group.length} overlapping items`}
-              className="absolute inset-x-0.5 z-[1] flex flex-col gap-1 overflow-y-auto rounded-2xl bg-surface-2 p-1"
-              style={{ top: top + 1, height: Math.max(bottom - top - 3, 56) }}
-            >
-              {group.map(s => (
-                <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="relative min-h-11 shrink-0" />
-              ))}
-            </div>
-          )
+      {fit.map(s => {
+        const lane = lanes.get(s.item.key) ?? { lane: 0, lanes: 1, cluster: 0 }
+        const style: CSSProperties = {
+          top: yOf(s.start) + 1,
+          height: Math.max(40, ((s.end - s.start) / 60) * HOUR_PX - 3),
+          left: `calc(${(lane.lane / lane.lanes) * 100}% + 2px)`,
+          width: `calc(${100 / lane.lanes}% - 4px)`,
         }
-        return group.map(s => {
-          const lane = lanes.get(s.item.key) ?? { lane: 0, lanes: 1, cluster: 0 }
-          const style: CSSProperties = {
-            top: yOf(s.start) + 1,
-            height: Math.max(40, ((s.end - s.start) / 60) * HOUR_PX - 3),
-            left: `calc(${(lane.lane / lane.lanes) * 100}% + 2px)`,
-            width: `calc(${100 / lane.lanes}% - 4px)`,
-          }
-          return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} />
-        })
+        return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} />
       })}
     </>
+  )
+}
+
+// A full, unscrolled list of one overlapping cluster. Every card keeps its own time and title.
+function OverlapGroup({ label, group, onOpen }: { label: string; group: Span[]; onOpen(i: PlanItem): void }) {
+  return (
+    <section aria-label={`${label}: ${group.length} overlapping items`} className="mt-3 flex flex-col gap-2 rounded-card bg-surface-2 p-3">
+      <p className="text-xs font-semibold text-muted">
+        {label}: {group.length} overlapping
+      </p>
+      <ul className="flex flex-col gap-2">
+        {group.map(s => (
+          <li key={s.item.key} className="min-w-0">
+            <BlockCard item={s.item} onOpen={onOpen} className="min-h-11 w-full" />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
