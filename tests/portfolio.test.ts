@@ -12,10 +12,10 @@ import {
   sumSeries,
   summarize,
   topContributors,
-  usdToPaise,
   type Contributor,
   type Point,
 } from '@/lib/portfolio'
+import { usdToPaise } from '@/lib/money'
 import type { FixedDeposit, Holding } from '@/lib/types'
 
 const holding = (over: Partial<Holding> & Pick<Holding, 'kind' | 'quantity' | 'buyPrice' | 'price'>): Holding => ({

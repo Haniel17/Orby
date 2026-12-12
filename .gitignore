@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Superpowers workflow state (local only)
 .superpowers/
+
+# Design tool cache (local only)
+.impeccable/

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppNav } from '@/components/nav'
+import { RecoveryNotice } from '@/components/recovery-notice'
 import { SaveStatus } from '@/components/save-status'
 import { OrbyGate } from '@/lib/store'
 
@@ -19,6 +20,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </header>
         <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
           <OrbyGate>
+            <RecoveryNotice />
             <SaveStatus />
             {children}
           </OrbyGate>

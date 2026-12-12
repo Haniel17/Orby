@@ -26,9 +26,9 @@ import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
 import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
-import { accountBalance, dayOf, formatINR, localToday, netWorth, periodKey, periodStart, wouldOverdraw } from '@/lib/money'
+import { accountBalance, dayOf, formatINR, localToday, netWorth, netWorthInputs, periodKey, periodStart, wouldOverdraw } from '@/lib/money'
 import { useOrby } from '@/lib/store'
-import type { Category, FixedCommitment, Transaction } from '@/lib/types'
+import type { Category, Debt, FixedCommitment, Transaction } from '@/lib/types'
 import { commitmentDue } from '@/lib/upcoming'
 
 const DAY_MS = 86_400_000
@@ -120,30 +120,29 @@ function NetWorthCard() {
   const { state } = useOrby()
   const [open, setOpen] = useState(false)
   const today = localToday()
-  const debts = state.modules.debts ? state.debts : []
   const nw = netWorth({
     accounts: state.accounts,
     txns: state.txns,
-    holdings: state.holdings,
-    fds: state.fds,
-    debts,
+    ...netWorthInputs(state),
     usdInr: state.usdInr.rate,
   })
   const p = nw.parts
-  const rows: { label: string; value: ReactNode; danger?: boolean }[] = [
-    { label: 'Accounts', value: <Amount paise={p.accounts} /> },
-    { label: 'Fixed deposits', value: <Amount paise={p.fds} /> },
-    { label: 'Indian stocks', value: <Amount paise={p.inStocks} /> },
-    {
-      label: 'US stocks',
-      value: (
-        <>
-          <Amount cents={p.usStocksUsd} /> · <Amount paise={p.usStocks} />
-        </>
-      ),
-    },
-    { label: 'Mutual funds', value: <Amount paise={p.mutualFunds} /> },
-  ]
+  const rows: { label: string; value: ReactNode; danger?: boolean }[] = [{ label: 'Accounts', value: <Amount paise={p.accounts} /> }]
+  if (state.modules.investments) {
+    rows.push(
+      { label: 'Fixed deposits', value: <Amount paise={p.fds} /> },
+      { label: 'Indian stocks', value: <Amount paise={p.inStocks} /> },
+      {
+        label: 'US stocks',
+        value: (
+          <>
+            <Amount cents={p.usStocksUsd} /> · <Amount paise={p.usStocks} />
+          </>
+        ),
+      },
+      { label: 'Mutual funds', value: <Amount paise={p.mutualFunds} /> },
+    )
+  }
   if (state.modules.debts) rows.push({ label: 'Debts', value: <>− <Amount paise={p.debts} /></>, danger: true })
 
   return (
@@ -253,7 +252,7 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
   const chosen = state.accounts.find(a => a.id === payFrom)
   const paidFrom = c.paid[periodKey(today, state.payday)]
   const due = commitmentDue(c, today, state.payday)
-  const daysLeft = due === undefined ? 0 : Math.round((due - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS)
+  const daysLeft = Math.round((due - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS)
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
   const short = chosen !== undefined && wouldOverdraw(chosen, state.txns, c.amount)
 
@@ -440,13 +439,6 @@ function DebtsCard() {
   const { state } = useOrby()
   if (!state.modules.debts) return null
   const today = localToday()
-  const y = today.getUTCFullYear()
-  const m = today.getUTCMonth()
-  const todayMs = Date.UTC(y, m, today.getUTCDate())
-  const nextDue = (dueDay: number) => {
-    const d = dayOf(y, m, dueDay)
-    return d >= todayMs ? d : dayOf(y, m + 1, dueDay)
-  }
 
   return (
     <Card id="debts" title="Debts">
@@ -455,25 +447,105 @@ function DebtsCard() {
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-border">
           {state.debts.map(d => (
-            <li key={d.id} className="flex min-w-0 items-start justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-text" title={d.name}>
-                  {d.name}
-                </p>
-                <p className="text-xs text-muted">
-                  {DEBT_KIND[d.kind]} · next due {dayFormat.format(new Date(nextDue(d.dueDay)))} ·{' '}
-                  <Amount paise={d.monthlyDue} />
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-xs text-muted">Owed</p>
-                <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
-              </div>
-            </li>
+            <DebtRow key={d.id} d={d} today={today} />
           ))}
         </ul>
       )}
     </Card>
+  )
+}
+
+// Same pattern as a commitment: pay this period from the default account, or change it for this month.
+function DebtRow({ d, today }: { d: Debt; today: Date }) {
+  const { state, payDebt } = useOrby()
+  const [changing, setChanging] = useState(false)
+  const [picked, setPicked] = useState('')
+  const defaultAccount = state.accounts.find(a => a.id === d.accountId)
+  const showPicker = changing || defaultAccount === undefined
+  const payFrom = showPicker ? picked : (defaultAccount?.id ?? '')
+  const chosen = state.accounts.find(a => a.id === payFrom)
+  const paidFrom = d.paid?.[periodKey(today, state.payday)]
+  const paidAccount = state.accounts.find(a => a.id === paidFrom)
+
+  const y = today.getUTCFullYear()
+  const m = today.getUTCMonth()
+  const todayMs = Date.UTC(y, m, today.getUTCDate())
+  const due = dayOf(y, m, d.dueDay)
+  const nextDue = due >= todayMs ? due : dayOf(y, m + 1, d.dueDay)
+
+  return (
+    <li className="flex min-w-0 flex-col gap-3 py-3">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-text" title={d.name}>
+            {d.name}
+          </p>
+          <p className="text-xs text-muted">
+            {DEBT_KIND[d.kind]} · next due {dayFormat.format(new Date(nextDue))} · <Amount paise={d.monthlyDue} />
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-xs text-muted">Owed</p>
+          <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
+        </div>
+      </div>
+
+      {paidFrom !== undefined ? (
+        <p className="flex items-center gap-1 text-xs font-medium text-success">
+          <Check aria-hidden="true" className="size-3.5" />
+          Paid from {paidAccount?.nickname ?? 'an account'} this month.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {showPicker && (
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
+              Pay {d.name} from this month
+              <select
+                value={payFrom}
+                onChange={e => setPicked(e.target.value)}
+                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm text-text"
+              >
+                {defaultAccount === undefined && <option value="">Choose an account</option>}
+                {state.accounts.map(a => (
+                  <option key={a.id} value={a.id}>
+                    {a.nickname}
+                    {a.last4 ? ` (•••• ${a.last4})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {chosen !== undefined && wouldOverdraw(chosen, state.txns, d.monthlyDue) && (
+            <p className="text-xs text-warning">{chosen.nickname} may not cover this payment.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={chosen === undefined}
+              onClick={() => payDebt(d.id, payFrom)}
+              className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Mark paid
+              <span className="sr-only"> for {d.name}</span>
+            </button>
+            {defaultAccount !== undefined && (
+              <button
+                type="button"
+                aria-expanded={changing}
+                onClick={() => {
+                  setChanging(v => !v)
+                  setPicked(defaultAccount.id)
+                }}
+                className="rounded-pill px-2 py-2 text-sm font-medium text-muted underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                {changing ? 'Use default account' : 'Change account for this month'}
+                <span className="sr-only"> ({d.name})</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
   )
 }
 

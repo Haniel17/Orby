@@ -12,7 +12,10 @@ import {
   safeToSpend,
   percentShares,
   parseRupees,
+  netWorthInputs,
+  usdToPaise,
 } from '@/lib/money'
+import { summarize } from '@/lib/portfolio'
 import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Transaction } from '@/lib/types'
 
 const bank = (id: string, openingBalance: number): Account => ({
@@ -104,6 +107,37 @@ describe('netWorth', () => {
     expect(r.parts.usStocksUsd).toBe(1000)
     expect(r.parts.usStocks).toBe(84000)
     expect(r.parts.debts).toBe(20000)
+  })
+})
+
+describe('net worth agrees with the portfolio to the paisa', () => {
+  it('converts each US holding separately, so two 1-cent holdings at 84.25 total the same in both', () => {
+    const holdings = [
+      holding({ id: 'a', kind: 'us-stock', quantity: 1, price: 1 }),
+      holding({ id: 'b', kind: 'us-stock', quantity: 1, price: 1 }),
+    ]
+    const nw = netWorth({ accounts: [], txns: [], holdings, fds: [], debts: [], usdInr: 84.25 })
+    const portfolio = summarize({ holdings, fds: [], usdInr: 84.25 })
+    expect(nw.parts.usStocks).toBe(portfolio.byType['us-stock'].value)
+    expect(nw.total).toBe(portfolio.value)
+    expect(usdToPaise(1, 84.25)).toBe(84)
+  })
+})
+
+describe('netWorthInputs (module gates)', () => {
+  it('drops holdings and FDs when investments are off, and debts when debts are off', () => {
+    const s = {
+      modules: { debts: true, investments: false },
+      holdings: [holding({ id: 'h', kind: 'in-stock', quantity: 1, price: 500 })],
+      fds: [{ id: 'fd', bank: 'SBI', principal: 1000, ratePct: 7, startDate: '2026-01-01', maturityDate: '2027-01-01' }],
+      debts: [{ id: 'd', kind: 'loan' as const, name: 'Loan', owed: 300, monthlyDue: 10, dueDay: 5 }],
+    }
+    const on = netWorth({ accounts: [bank('a1', 2000)], txns: [], usdInr: 84, ...netWorthInputs({ ...s, modules: { debts: true, investments: true } }) })
+    const off = netWorth({ accounts: [bank('a1', 2000)], txns: [], usdInr: 84, ...netWorthInputs(s) })
+    expect(on.total).toBe(2000 + 1000 + 500 - 300)
+    expect(off.total).toBe(2000 - 300)
+    const noDebts = netWorth({ accounts: [bank('a1', 2000)], txns: [], usdInr: 84, ...netWorthInputs({ ...s, modules: { debts: false, investments: false } }) })
+    expect(noDebts.total).toBe(2000)
   })
 })
 
@@ -224,6 +258,23 @@ describe('safeToSpend', () => {
         payday: 28,
       }),
     ).toBe(466000)
+  })
+})
+
+describe('safeToSpend and paid debts', () => {
+  it('does not reserve a debt already paid for this period', () => {
+    const emi: Debt = { id: 'd1', kind: 'emi', name: 'Car loan', owed: 1000000, monthlyDue: 34000, dueDay: 20, paid: { '2026-12': 'a1' } }
+    const r = safeToSpend({
+      accounts: [bank('a1', 500000)],
+      txns: [],
+      commitments: [],
+      debts: [emi],
+      savings: { mode: 'amount', value: 0 },
+      salary: 0,
+      today: new Date('2026-12-13'),
+      payday: 1,
+    })
+    expect(r).toBe(500000)
   })
 })
 

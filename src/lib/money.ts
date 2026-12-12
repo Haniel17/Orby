@@ -49,7 +49,14 @@ export function holdingValue(h: Holding): number {
   return Math.round(h.quantity * h.price)
 }
 
-// Quarterly compounding over whole years, counted as 365-day years.
+// Cents x INR per USD = paise. The rate is held as an integer at four decimals (rates with more are rounded to
+// four), so the product is an integer until one final divide; a half paise rounds up.
+export function usdToPaise(cents: number, usdInr: number): number {
+  const rate4 = Math.round(usdInr * 10000)
+  return Math.round((cents * rate4) / 10000)
+}
+
+// Quarterly compounding over the exact span in 365-day years, so a part-year term is compounded for its fraction.
 export function maturityValue(fd: FixedDeposit): number {
   const years = (Date.parse(fd.maturityDate) - Date.parse(fd.startDate)) / DAY_MS / 365
   return Math.round(fd.principal * (1 + fd.ratePct / 100 / 4) ** (4 * years))
@@ -68,6 +75,20 @@ export interface NetWorth {
   }
 }
 
+// Module gates for net worth: a turned-off module keeps its data but its numbers are not counted.
+export function netWorthInputs(s: {
+  modules: { debts: boolean; investments: boolean }
+  holdings: Holding[]
+  fds: FixedDeposit[]
+  debts: Debt[]
+}) {
+  return {
+    holdings: s.modules.investments ? s.holdings : [],
+    fds: s.modules.investments ? s.fds : [],
+    debts: s.modules.debts ? s.debts : [],
+  }
+}
+
 // Fixed deposits count at principal; accrued interest is not added here.
 export function netWorth(i: {
   accounts: Account[]
@@ -83,9 +104,9 @@ export function netWorth(i: {
     accounts: sum(i.accounts.map(a => accountBalance(a, i.txns))),
     fds: sum(i.fds.map(f => f.principal)),
     inStocks: ofKind('in-stock'),
-    // cents x (INR per USD) = paise exactly, so only a fractional rate needs rounding.
     usStocksUsd,
-    usStocks: Math.round(usStocksUsd * i.usdInr),
+    // Converted holding by holding, as the portfolio does, so the two totals agree to the paisa.
+    usStocks: sum(i.holdings.filter(h => h.kind === 'us-stock').map(h => usdToPaise(holdingValue(h), i.usdInr))),
     mutualFunds: ofKind('mutual-fund'),
     debts: sum(i.debts.map(d => d.owed)),
   }
@@ -143,6 +164,8 @@ export function safeToSpend(i: {
   // Debt dues in [today, next payday); a due on the next payday belongs to the next period. A window is under a month, so this month and the next cover it.
   let debtDues = 0
   for (const d of i.debts) {
+    // Paid for this period: its cash has already left an account, so nothing is reserved again.
+    if (d.paid?.[key] !== undefined) continue
     for (const offset of [0, 1]) {
       const due = dayOf(y, m + offset, d.dueDay)
       if (due >= t && due < end) debtDues += d.monthlyDue

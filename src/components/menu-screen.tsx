@@ -170,7 +170,7 @@ function ModuleSwitches() {
   const { state, setModule } = useOrby()
   const rows = [
     { key: 'debts' as const, label: 'Debts', hint: 'Counts debts in net worth, safe to spend and Coming up.' },
-    { key: 'investments' as const, label: 'Investments', hint: 'Shows the Invest tab and its numbers.' },
+    { key: 'investments' as const, label: 'Investments', hint: 'Shows the Invest tab, and counts holdings and fixed deposits in net worth.' },
   ]
   return (
     <div className="flex flex-col divide-y divide-border">

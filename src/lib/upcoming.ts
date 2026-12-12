@@ -13,13 +13,16 @@ export interface Due {
   kind: 'commitment' | 'debt'
 }
 
-// The due date of a commitment inside the current period, as UTC midnight ms.
-export function commitmentDue(c: FixedCommitment, today: Date, payday: number): number | undefined {
+// The commitment's due date for the current period, as UTC midnight ms: its due day in the period's start month
+// (clamped to that month's length), or in the next month when that day has already passed. Always a real date, so
+// Coming up, Finance and safe to spend all count the same commitments.
+export function commitmentDue(c: FixedCommitment, today: Date, payday: number): number {
   const start = periodStart(today, payday)
-  const end = nextPayday(today, payday).getTime()
   const startDate = new Date(start)
-  // The period can span two calendar months, so try the start month and the next two.
-  return [0, 1, 2].map(o => dayOf(startDate.getUTCFullYear(), startDate.getUTCMonth() + o, c.dueDay)).find(d => d >= start && d < end)
+  const y = startDate.getUTCFullYear()
+  const m = startDate.getUTCMonth()
+  const sameMonth = dayOf(y, m, c.dueDay)
+  return sameMonth >= start ? sameMonth : dayOf(y, m + 1, c.dueDay)
 }
 
 // `today` is UTC midnight for the local day (see localToday). Unpaid commitments for the current period
@@ -44,12 +47,12 @@ export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
 
   for (const c of state.commitments) {
     if (c.paid[key] !== undefined) continue
-    const due = commitmentDue(c, today, state.payday)
-    if (due !== undefined) push({ id: c.id, name: c.name, amount: c.amount, kind: 'commitment', due })
+    push({ id: c.id, name: c.name, amount: c.amount, kind: 'commitment', due: commitmentDue(c, today, state.payday) })
   }
 
-  // Debts are only tracked when the debts module is on.
+  // Debts are only tracked when the debts module is on, and a debt paid for this period is no longer due.
   for (const d of state.modules.debts ? state.debts : []) {
+    if (d.paid?.[key] !== undefined) continue
     for (const offset of [0, 1]) {
       const due = dayOf(y, m + offset, d.dueDay)
       if (due >= t && due < end) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due })

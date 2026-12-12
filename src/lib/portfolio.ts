@@ -1,4 +1,4 @@
-import { dayOf, holdingValue } from './money'
+import { dayOf, holdingValue, usdToPaise } from './money'
 import type { FixedDeposit, Holding } from './types'
 
 const DAY_MS = 86_400_000
@@ -18,13 +18,6 @@ export function gainLoss(value: number, invested: number): Gain {
   if (invested <= 0) return { amount, pct: null }
   const tenths = Math.round((Math.abs(amount) * 1000) / invested)
   return { amount, pct: (amount < 0 ? -tenths : tenths) / 10 }
-}
-
-// Cents x INR per USD = paise. The rate is held as an integer at four decimals (rates with more are rounded to
-// four), so the product is an integer until one final divide; a half paise rounds up.
-export function usdToPaise(cents: number, usdInr: number): number {
-  const rate4 = Math.round(usdInr * 10000)
-  return Math.round((cents * rate4) / 10000)
 }
 
 // Cost in the holding's own currency (paise or cents).

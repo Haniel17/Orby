@@ -50,6 +50,8 @@ export interface Debt {
   owed: number
   monthlyDue: number
   dueDay: number
+  accountId?: string // the account the payment normally comes from; optional
+  paid?: Record<string, string> // YYYY-MM -> accountId, for the period the payment was made in
 }
 
 export interface Holding {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { loadState, newId, orbyReducer, orbyStoreReducer, sampleState } from '@/lib/store'
+import { keepUnreadableBackup, loadState, newId, orbyReducer, orbyStoreReducer, readState, sampleState } from '@/lib/store'
 import { accountBalance, holdingValue, localToday } from '@/lib/money'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
@@ -31,6 +31,90 @@ describe('loadState shape checks', () => {
     for (const bad of cases) {
       expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
     }
+  })
+})
+
+// A valid base with name 'Other', so a fallback to sample shows 'Haniel' and an accepted edit shows its own value.
+// The patches write shapes the type forbids on purpose, so this one place opts out of the type.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const edited = (patch: (x: any) => void) => {
+  const x = structuredClone(sampleState(FIXED))
+  x.profile.name = 'Other'
+  patch(x)
+  return loadState(JSON.stringify(x))
+}
+
+describe('loadState checks added in the final review', () => {
+  it('rejects a profile name that is not text', () => {
+    expect(edited(x => (x.profile.name = 42)).profile.name).toBe('Haniel')
+    expect(edited(() => {}).profile.name).toBe('Other')
+  })
+
+  it('rejects a photo that is not an image data URL, and keeps a valid one', () => {
+    expect(edited(x => (x.profile.photo = 'https://example.com/a.png')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.profile.photo = 'data:image/png;base64,AAAA')).profile.photo).toBe('data:image/png;base64,AAAA')
+  })
+
+  it('rejects a savings mode that is not amount or percent', () => {
+    expect(edited(x => (x.savings.mode = 'fortnight')).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a savings value that is negative or not a whole number', () => {
+    expect(edited(x => (x.savings.value = -5)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.savings.value = 1.5)).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a holding kind outside its enum', () => {
+    expect(edited(x => (x.holdings[0].kind = 'crypto')).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a debt kind outside its enum', () => {
+    expect(edited(x => (x.debts[0].kind = 'mortgage')).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a transaction category outside its enum', () => {
+    expect(edited(x => (x.txns[0].category = 'drinks')).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a module flag that is not a boolean', () => {
+    expect(edited(x => (x.modules.debts = 'yes')).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a payday outside 1 to 31', () => {
+    expect(edited(x => (x.payday = 0)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.payday = 32)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.payday = 1.5)).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a commitment due day outside 1 to 31', () => {
+    expect(edited(x => (x.commitments[0].dueDay = 0)).profile.name).toBe('Haniel')
+  })
+
+  it('rejects a debt paid map with non-text values, and accepts one keyed by period', () => {
+    expect(edited(x => (x.debts[0].paid = { '2026-12': 7 })).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].paid = { '2026-12': 'acc-hdfc' })).debts[0].paid).toEqual({ '2026-12': 'acc-hdfc' })
+  })
+
+  it('defaults a debt without a paid map to an empty one', () => {
+    expect(edited(x => delete x.debts[0].paid).debts[0].paid).toEqual({})
+  })
+})
+
+describe('readState and the unreadable-data backup', () => {
+  it('reports recovered only when saved data is unreadable or invalid', () => {
+    expect(readState(null).recovered).toBe(false)
+    expect(readState('{bad').recovered).toBe(true)
+    expect(readState(JSON.stringify({ version: 1, accounts: 'x' })).recovered).toBe(true)
+    expect(readState(JSON.stringify(sampleState(FIXED))).recovered).toBe(false)
+  })
+
+  it('keeps the raw text under a backup key, and never overwrites an existing backup', () => {
+    const store = new Map<string, string>()
+    const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    keepUnreadableBackup(fake, '{bad')
+    expect(store.get('orby:v1.backup')).toBe('{bad')
+    keepUnreadableBackup(fake, '{worse')
+    expect(store.get('orby:v1.backup')).toBe('{bad')
   })
 })
 
@@ -78,6 +162,7 @@ describe('orbyReducer', () => {
       type: 'addExpense',
       id: 'tx-new',
       date: '2026-12-13',
+      today: '2026-12-13',
       amount: 45050,
       category: 'petrol',
       accountId: 'acc-cash',
@@ -125,14 +210,14 @@ describe('orbyReducer', () => {
 describe('orbyReducer money input and other actions', () => {
   it('ignores an expense whose amount is not a positive whole number of paise', () => {
     const s = sampleState(FIXED)
-    const base = { type: 'addExpense' as const, id: 'tx-x', date: '2026-12-13', category: 'food' as const, accountId: 'acc-hdfc' }
+    const base = { type: 'addExpense' as const, id: 'tx-x', date: '2026-12-13', today: '2026-12-13', category: 'food' as const, accountId: 'acc-hdfc' }
     expect(orbyReducer(s, { ...base, amount: 45.5 })).toBe(s)
     expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
   })
 
   it('ignores an income whose amount is not a positive whole number of paise', () => {
     const s = sampleState(FIXED)
-    const base = { type: 'addIncome' as const, id: 'tx-y', date: '2026-12-13', category: 'extra-income' as const, accountId: 'acc-hdfc' }
+    const base = { type: 'addIncome' as const, id: 'tx-y', date: '2026-12-13', today: '2026-12-13', category: 'extra-income' as const, accountId: 'acc-hdfc' }
     expect(orbyReducer(s, { ...base, amount: 10.5 })).toBe(s)
     expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
   })
@@ -143,6 +228,7 @@ describe('orbyReducer money input and other actions', () => {
       type: 'addIncome',
       id: 'tx-bonus',
       date: '2026-12-13',
+      today: '2026-12-13',
       amount: 500000,
       category: 'extra-income',
       accountId: 'acc-icici',
@@ -157,8 +243,43 @@ describe('orbyReducer money input and other actions', () => {
   })
 })
 
+describe('money dates are real and not in the future', () => {
+  const s = sampleState(FIXED)
+  const today = '2026-12-13'
+
+  it('refuses a malformed or future date on expenses, income and transfers, and accepts today', () => {
+    const exp = { type: 'addExpense' as const, id: 'x', amount: 1000, category: 'food' as const, accountId: 'acc-hdfc', today }
+    const inc = { type: 'addIncome' as const, id: 'x', amount: 1000, category: 'extra-income' as const, accountId: 'acc-hdfc', today }
+    const tr = { type: 'addTransfer' as const, id: 'x', amount: 1000, fromId: 'acc-hdfc', toId: 'acc-icici', today }
+    for (const date of ['2026/12/13', '13-12-2026', '', '2026-12-14', '2027-01-01']) {
+      expect(orbyReducer(s, { ...exp, date })).toBe(s)
+      expect(orbyReducer(s, { ...inc, date })).toBe(s)
+      expect(orbyReducer(s, { ...tr, date })).toBe(s)
+    }
+    expect(orbyReducer(s, { ...exp, date: today }).txns).toHaveLength(s.txns.length + 1)
+  })
+})
+
+describe('payDebt', () => {
+  const s = sampleState(FIXED)
+  const pay = { type: 'payDebt' as const, id: 'tx-cc', today: '2026-12-13', debtId: 'debt-cc' }
+
+  it('records the monthly due as an expense from the chosen account and marks it paid for the period', () => {
+    const next = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
+    expect(next.debts.find(d => d.id === 'debt-cc')?.paid).toEqual({ '2026-12': 'acc-icici' })
+    expect(next.txns.at(-1)).toMatchObject({ id: 'tx-cc', type: 'expense', amount: 185000, accountId: 'acc-icici', category: 'other', note: 'Credit card' })
+  })
+
+  it('does nothing when the debt is already paid this period, or the account or debt is unknown', () => {
+    const once = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
+    expect(orbyReducer(once, { ...pay, id: 'tx-dup', accountId: 'acc-hdfc' })).toBe(once)
+    expect(orbyReducer(s, { ...pay, accountId: 'acc-nope' })).toBe(s)
+    expect(orbyReducer(s, { ...pay, debtId: 'debt-nope', accountId: 'acc-icici' })).toBe(s)
+  })
+})
+
 describe('addTransfer', () => {
-  const base = { type: 'addTransfer' as const, id: 'tx-t', date: '2026-12-13', amount: 200000, fromId: 'acc-hdfc', toId: 'acc-icici' }
+  const base = { type: 'addTransfer' as const, id: 'tx-t', date: '2026-12-13', today: '2026-12-13', amount: 200000, fromId: 'acc-hdfc', toId: 'acc-icici' }
 
   it('moves money between two of the user accounts and records it as a transfer', () => {
     const s = sampleState(FIXED)

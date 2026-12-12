@@ -1,9 +1,32 @@
 import { describe, it, expect } from 'vitest'
-import { upcomingDues } from '@/lib/upcoming'
+import { commitmentDue, upcomingDues } from '@/lib/upcoming'
+import { safeToSpend } from '@/lib/money'
 import { sampleState, type OrbyState } from '@/lib/sample-data'
 import type { Debt, FixedCommitment } from '@/lib/types'
 
 const TODAY = new Date('2026-12-13T00:00:00Z')
+
+describe('month-end due dates', () => {
+  // Payday 31 on 31 Mar: the period runs 31 Mar to 30 Apr (April has no 31st). A 30th-of-month due has a real date.
+  const mar31 = new Date('2026-03-31T00:00:00Z')
+  const rent: FixedCommitment = { id: 'c', name: 'Rent', group: 'rent', amount: 180000, dueDay: 30, accountId: 'acc-hdfc', paid: {} }
+
+  it('gives a due day past the period start a real date within the month', () => {
+    expect(commitmentDue(rent, mar31, 31)).toBe(Date.UTC(2026, 3, 30))
+  })
+
+  it('lists it in Coming up with a day count, the same as safe to spend deducts it', () => {
+    const s = { ...withItems([rent]), payday: 31 }
+    expect(upcomingDues(s, mar31)).toEqual([{ id: 'c', name: 'Rent', amount: 180000, date: '2026-04-30', daysLeft: 30, kind: 'commitment' }])
+    const base = { accounts: [{ id: 'acc-hdfc', name: 'HDFC', nickname: 'Main', kind: 'bank' as const, openingBalance: 500000 }], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today: mar31, payday: 31 }
+    expect(safeToSpend({ ...base, commitments: [rent] })).toBe(500000 - 180000)
+  })
+
+  it('leaves out a debt already paid for this period', () => {
+    const s = withItems([], [debt({ id: 'd', name: 'Card', dueDay: 15, paid: { '2026-12': 'acc-hdfc' } })])
+    expect(upcomingDues(s, TODAY)).toEqual([])
+  })
+})
 
 const commitment = (over: Partial<FixedCommitment> & Pick<FixedCommitment, 'id' | 'name' | 'dueDay'>): FixedCommitment => ({
   group: 'subscriptions',

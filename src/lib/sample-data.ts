@@ -113,8 +113,8 @@ export function sampleState(today: Date = localToday()): OrbyState {
       { id: 'com-gym', name: 'Gym', group: 'subscriptions', amount: 150000, dueDay: 10, accountId: 'acc-hdfc', paid: {} },
     ],
     debts: [
-      { id: 'debt-car', kind: 'emi', name: 'Car loan', owed: 38000000, monthlyDue: 1200000, dueDay: 15 },
-      { id: 'debt-cc', kind: 'credit-card', name: 'Credit card', owed: 1845000, monthlyDue: 185000, dueDay: 22 },
+      { id: 'debt-car', kind: 'emi', name: 'Car loan', owed: 38000000, monthlyDue: 1200000, dueDay: 15, accountId: 'acc-hdfc', paid: {} },
+      { id: 'debt-cc', kind: 'credit-card', name: 'Credit card', owed: 1845000, monthlyDue: 185000, dueDay: 22, accountId: 'acc-icici', paid: {} },
     ],
     holdings: [
       hold({ id: 'h-reliance', kind: 'in-stock', symbol: 'RELIANCE', name: 'Reliance Industries', quantity: 10, buyPrice: 245000, price: 289040 }),

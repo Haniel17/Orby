@@ -6,27 +6,16 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight, Menu } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { Amount } from '@/components/money'
+import { CATEGORY_LABEL } from '@/lib/categories'
 import { localToday, nextPayday, periodStart, safeToSpend } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import { shiftsBetween } from '@/lib/schedule'
 import type { Category } from '@/lib/types'
 import { upcomingDues } from '@/lib/upcoming'
 
-const CATEGORY_LABEL: Record<Category, string> = {
-  petrol: 'Petrol',
-  food: 'Food',
-  'going-out': 'Going out',
-  shopping: 'Shopping',
-  travel: 'Travel',
-  rent: 'Rent',
-  subscriptions: 'Subscriptions',
-  salary: 'Salary',
-  'extra-income': 'Extra income',
-  other: 'Other',
-}
-
 const PASTELS = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
 const TOP_CATEGORIES = 4
+const COMING_SHOWN = 5
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -81,7 +70,9 @@ export function HomeDashboard() {
   const planned = state.planner
     .filter(p => p.date === todayStr)
     .sort((a, b) => (a.start ?? '99:99').localeCompare(b.start ?? '99:99'))
-  const coming = upcomingDues(state, today)
+  const allComing = upcomingDues(state, today, Number.POSITIVE_INFINITY)
+  const coming = allComing.slice(0, COMING_SHOWN)
+  const comingMore = allComing.length - coming.length
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
@@ -201,6 +192,16 @@ export function HomeDashboard() {
                   <Amount paise={d.amount} className="shrink-0 font-semibold text-text" />
                 </li>
               ))}
+              {comingMore > 0 && (
+                <li className="pt-3">
+                  <Link
+                    href="/finance"
+                    className="text-sm font-semibold text-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    and {comingMore} more
+                  </Link>
+                </li>
+              )}
             </ul>
           ) : (
             <p className="mt-3 text-sm text-muted">Nothing due before payday.</p>
