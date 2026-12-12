@@ -12,24 +12,48 @@ export interface LineSeries {
 const W = 320
 const H = 120
 
+// Axis range. 'zero' is 0 up to the largest value; 'auto' fits min..max with 10% padding. Non-finite values are ignored.
+export function yBounds(values: number[], domain: 'zero' | 'auto'): [number, number] {
+  const ys = values.filter(Number.isFinite)
+  if (domain === 'zero') return [0, Math.max(1, ...ys)]
+  if (ys.length === 0) return [0, 1]
+  const min = Math.min(...ys)
+  const max = Math.max(...ys)
+  const pad = max > min ? (max - min) * 0.1 : Math.max(Math.abs(max) * 0.1, 1)
+  return [min - pad, max + pad]
+}
+
 // Plain SVG, no chart library. Axis labels, the legend and a screen-reader table are HTML so text
 // stays readable when the SVG stretches to the card width.
+// yDomain 'zero' starts the axis at 0 (default). 'auto' fits the data with 10% padding, for series that
+// sit far above zero. Non-finite values are skipped rather than drawn.
 export function LineChart({
   series,
   ariaLabel,
   formatY = String,
+  yDomain = 'zero',
 }: {
   series: LineSeries[]
   ariaLabel: string
   formatY?: (y: number) => string
+  yDomain?: 'zero' | 'auto'
 }) {
   const longest = series.reduce<LinePoint[]>((a, s) => (s.points.length > a.length ? s.points : a), [])
   const n = longest.length
-  const top = Math.max(1, ...series.flatMap(s => s.points.map(p => p.y)))
+  const [lo, hi] = yBounds(
+    series.flatMap(s => s.points.map(p => p.y)),
+    yDomain,
+  )
   const px = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * W)
-  const py = (y: number) => H - (y / top) * H
-  const pathFor = (s: LineSeries) =>
-    s.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(i).toFixed(2)} ${py(p.y).toFixed(2)}`).join(' ')
+  const py = (y: number) => H - ((y - lo) / (hi - lo)) * H
+  const pathFor = (s: LineSeries) => {
+    let d = ''
+    s.points.forEach((p, i) => {
+      if (!Number.isFinite(p.y)) return
+      d += `${d === '' ? 'M' : ' L'}${px(i).toFixed(2)} ${py(p.y).toFixed(2)}`
+    })
+    return d
+  }
 
   return (
     <figure className="min-w-0">

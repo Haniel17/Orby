@@ -7,26 +7,25 @@ import { formatINR, formatUSD, holdingValue, localToday, maturityValue, percentS
 import {
   ASSET_TYPES,
   RANGES,
+  chartSeries,
+  contributions,
   costOf,
   daysToMaturity,
-  fdPoints,
   gainLoss,
-  historyPoints,
   holdingInr,
   inRange,
-  sumSeries,
   summarize,
+  topContributors,
   type AssetType,
   type Gain,
   type PortfolioSummary,
   type Range,
+  type TabId,
 } from '@/lib/portfolio'
 import { useOrby } from '@/lib/store'
 import type { FixedDeposit, Holding } from '@/lib/types'
 
-type Tab = 'all' | AssetType
-
-const TABS: { value: Tab; label: string; empty: string }[] = [
+const TABS: { value: TabId; label: string; empty: string }[] = [
   { value: 'all', label: 'All', empty: 'No investments yet.' },
   { value: 'in-stock', label: 'Indian stocks', empty: 'No Indian stocks yet.' },
   { value: 'us-stock', label: 'US stocks', empty: 'No US stocks yet.' },
@@ -55,6 +54,7 @@ const shortFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'shor
 const qtyFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 })
 const fmtDate = (iso: string) => dateFmt.format(new Date(`${iso}T00:00:00Z`))
 const shortDate = (iso: string) => shortFmt.format(new Date(`${iso}T00:00:00Z`))
+const rupeesPerUsd = (rate: number) => formatINR(Math.round(rate * 100))
 
 const chip = (active: boolean) =>
   `rounded-pill px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
@@ -63,12 +63,13 @@ const chip = (active: boolean) =>
 
 export function InvestmentsScreen() {
   const { state } = useOrby()
-  const [tab, setTab] = useState<Tab>('all')
+  const [tab, setTab] = useState<TabId>('all')
   const [range, setRange] = useState<Range>('ALL')
   const asOf = localToday().toISOString().slice(0, 10)
   const usdInr = state.usdInr.rate
   const summary = summarize({ holdings: state.holdings, fds: state.fds, usdInr })
   const priceDate = state.holdings.reduce((latest, h) => (h.priceDate > latest ? h.priceDate : latest), '')
+  const series = chartSeries({ holdings: state.holdings, fds: state.fds, usdInr, asOf, tab })
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
@@ -82,16 +83,11 @@ export function InvestmentsScreen() {
           <p className="mt-3 text-sm text-muted">Gain on stocks and funds</p>
           <GainLine gain={summary.gain} format={formatINR} />
           <p className="mt-3 text-xs text-muted">
-            {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {formatINR(Math.round(usdInr * 100))} as of{' '}
-            {fmtDate(state.usdInr.date)}. Fixed deposits counted at principal.
+            {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {rupeesPerUsd(usdInr)} as of {fmtDate(state.usdInr.date)}.
+            Fixed deposits counted at principal.
           </p>
         </section>
-        <ChartCard
-          series={sumSeries([...state.holdings.map(h => historyPoints(h, usdInr)), ...state.fds.map(f => fdPoints(f, asOf))])}
-          range={range}
-          onRange={setRange}
-          asOf={asOf}
-        />
+        <ChartCard tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />
       </div>
       <div className="flex min-w-0 flex-col gap-6">
         <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} fds={state.fds} usdInr={usdInr} asOf={asOf} summary={summary} />
@@ -101,6 +97,7 @@ export function InvestmentsScreen() {
           </h2>
           <AllocationList summary={summary} />
         </section>
+        <ContributorsCard holdings={state.holdings} usdInr={usdInr} />
       </div>
     </div>
   )
@@ -121,11 +118,13 @@ function GainLine({ gain, format }: { gain: Gain; format: (minor: number) => str
 }
 
 function ChartCard({
+  tab,
   series,
   range,
   onRange,
   asOf,
 }: {
+  tab: TabId
   series: { date: string; value: number }[]
   range: Range
   onRange: (r: Range) => void
@@ -133,6 +132,7 @@ function ChartCard({
 }) {
   const shown = inRange(series, range, asOf)
   const points: LinePoint[] = shown.map(p => ({ x: shortDate(p.date), y: p.value }))
+  const what = tab === 'all' ? 'Total value' : TABS.find(t => t.value === tab)?.label ?? 'Value'
   return (
     <section aria-labelledby="chart-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">
       <h2 id="chart-heading" className="text-lg font-semibold text-text">
@@ -147,9 +147,10 @@ function ChartCard({
       </div>
       {points.length >= 2 ? (
         <LineChart
-          series={[{ label: 'Total value', points, colorClass: 'text-accent' }]}
-          ariaLabel={`Total value, ${RANGE_NAME[range]}`}
+          series={[{ label: what, points, colorClass: 'text-accent' }]}
+          ariaLabel={`${what}, ${RANGE_NAME[range]}`}
           formatY={y => formatINR(y)}
+          yDomain="auto"
         />
       ) : (
         <p className="text-sm text-muted">Not enough history for this range yet.</p>
@@ -167,8 +168,8 @@ function HoldingsCard({
   asOf,
   summary,
 }: {
-  tab: Tab
-  onTab: (t: Tab) => void
+  tab: TabId
+  onTab: (t: TabId) => void
   holdings: Holding[]
   fds: FixedDeposit[]
   usdInr: number
@@ -197,7 +198,9 @@ function HoldingsCard({
         <p className="text-sm text-muted">Total</p>
         <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
       </div>
-      {tab === 'us-stock' && <p className="text-xs text-muted">US stocks are shown in dollars, with rupees beside them at 1 USD = {formatINR(Math.round(usdInr * 100))}.</p>}
+      {tab === 'us-stock' && (
+        <p className="text-xs text-muted">US stocks are shown in dollars, with rupees beside them at 1 USD = {rupeesPerUsd(usdInr)}.</p>
+      )}
       {empty ? (
         <p className="py-6 text-center text-sm text-muted">{current.empty}</p>
       ) : (
@@ -244,7 +247,6 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
 
 function FdRow({ f, asOf }: { f: FixedDeposit; asOf: string }) {
   const days = daysToMaturity(f, asOf)
-  const left = days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} to maturity` : days === 0 ? 'Matures today' : 'Matured'
   return (
     <li className="flex min-w-0 items-start justify-between gap-3 py-3">
       <div className="min-w-0">
@@ -252,10 +254,17 @@ function FdRow({ f, asOf }: { f: FixedDeposit; asOf: string }) {
           {f.bank} fixed deposit
         </p>
         <p className="text-sm text-muted">
-          {f.ratePct}% a year · matures {fmtDate(f.maturityDate)}
+          {f.ratePct}% a year · started {fmtDate(f.startDate)}
+          {days >= 0 && ` · matures ${fmtDate(f.maturityDate)}`}
         </p>
-        <p className="text-sm text-muted">{left}</p>
-        <p className="text-xs text-muted">Maturity value {formatINR(maturityValue(f))} (estimate, not in the total)</p>
+        {days < 0 ? (
+          <p className="text-sm text-muted">Matured on {fmtDate(f.maturityDate)}</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">{days === 0 ? 'Matures today' : `${days} ${days === 1 ? 'day' : 'days'} to maturity`}</p>
+            <p className="text-xs text-muted">Maturity value {formatINR(maturityValue(f))} (estimate, not in the total)</p>
+          </>
+        )}
       </div>
       <Amount paise={f.principal} className="shrink-0 font-semibold whitespace-nowrap text-text" />
     </li>
@@ -280,5 +289,48 @@ function AllocationList({ summary }: { summary: PortfolioSummary }) {
       </ul>
       <p className="mt-4 text-xs text-muted">Shares of total value. Fixed deposits are at principal.</p>
     </>
+  )
+}
+
+function ContributorsCard({ holdings, usdInr }: { holdings: Holding[]; usdInr: number }) {
+  const top = topContributors(contributions(holdings, usdInr), 5)
+  const biggest = Math.max(1, ...top.map(c => Math.abs(c.gain.amount)))
+  return (
+    <section aria-labelledby="contributors-heading" className="min-w-0 rounded-card bg-surface p-5">
+      <h2 id="contributors-heading" className="text-lg font-semibold text-text">
+        Top contributors
+      </h2>
+      <p className="mt-1 text-xs text-muted">Gain or loss in rupees, largest first.</p>
+      {top.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted">No stocks or funds yet.</p>
+      ) : (
+        <ul className="mt-4 flex flex-col gap-4">
+          {top.map(c => {
+            const { amount, pct } = c.gain
+            const sign = amount > 0 ? '+' : amount < 0 ? '−' : ''
+            const tone = amount > 0 ? 'text-success' : amount < 0 ? 'text-danger' : 'text-muted'
+            const fill = amount > 0 ? 'bg-success' : amount < 0 ? 'bg-danger' : 'bg-muted'
+            const pctText = pct === null ? '' : ` (${sign}${Math.abs(pct).toFixed(1)}%)`
+            return (
+              <li key={c.id} className="min-w-0">
+                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-text" title={c.name}>
+                    {c.name}
+                  </p>
+                  <p className={`shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums ${tone}`}>
+                    {sign}
+                    {formatINR(Math.abs(amount))}
+                    {pctText}
+                  </p>
+                </div>
+                <div className="mt-1.5 h-2 rounded-pill bg-surface-2">
+                  <span aria-hidden="true" className={`block h-full rounded-pill ${fill}`} style={{ width: `${(Math.abs(amount) / biggest) * 100}%` }} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }

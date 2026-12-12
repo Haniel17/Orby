@@ -5,6 +5,7 @@ const DAY_MS = 86_400_000
 
 export type AssetType = 'in-stock' | 'us-stock' | 'mutual-fund' | 'fd'
 export const ASSET_TYPES: AssetType[] = ['in-stock', 'us-stock', 'mutual-fund', 'fd']
+export type TabId = 'all' | AssetType
 
 export interface Gain {
   amount: number // same minor units as the inputs; negative for a loss
@@ -19,9 +20,11 @@ export function gainLoss(value: number, invested: number): Gain {
   return { amount, pct: (amount < 0 ? -tenths : tenths) / 10 }
 }
 
-// US cents x INR per USD = paise. Rounded once here, so totals never drift.
+// Cents x paise per cent (INR per USD, to paise) = paise. The rate is held as integer paise so the product stays
+// integer until one final divide; half a paise rounds up.
 export function usdToPaise(cents: number, usdInr: number): number {
-  return Math.round(cents * usdInr)
+  const ratePaise = Math.round(usdInr * 100)
+  return Math.round((cents * ratePaise) / 100)
 }
 
 // Cost in the holding's own currency (paise or cents).
@@ -77,6 +80,28 @@ export function summarize(i: { holdings: Holding[]; fds: FixedDeposit[]; usdInr:
   }
 }
 
+export interface Contributor {
+  id: string
+  name: string
+  type: AssetType
+  gain: Gain // paise
+}
+
+// Each holding's gain in rupees (US holdings converted), for ranking.
+export function contributions(holdings: Holding[], usdInr: number): Contributor[] {
+  return holdings.map(h => {
+    const m = holdingInr(h, usdInr)
+    return { id: h.id, name: h.name, type: h.kind, gain: gainLoss(m.value, m.invested) }
+  })
+}
+
+// Largest absolute gain first, losses included; ties broken by id so the order is stable.
+export function topContributors(items: Contributor[], n: number): Contributor[] {
+  return [...items]
+    .sort((a, b) => Math.abs(b.gain.amount) - Math.abs(a.gain.amount) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, n)
+}
+
 export interface Point {
   date: string // YYYY-MM-DD
   value: number // paise
@@ -85,9 +110,17 @@ export interface Point {
 const isoOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 // holding.history is daily and its last entry is priceDate, so entry i is (length - 1 - i) days before it.
-export function historyPoints(h: Holding, usdInr: number): Point[] {
-  const end = Date.parse(`${h.priceDate}T00:00:00Z`)
+// With no history at all, the current value is drawn flat from priceDate to the as-of date.
+export function historyPoints(h: Holding, usdInr: number, asOf: string): Point[] {
   const n = h.history.length
+  if (n === 0) {
+    const value = holdingInr(h, usdInr).value
+    return [
+      { date: h.priceDate, value },
+      { date: asOf, value },
+    ]
+  }
+  const end = Date.parse(`${h.priceDate}T00:00:00Z`)
   return h.history.map((v, i) => ({
     date: isoOf(end - (n - 1 - i) * DAY_MS),
     value: h.kind === 'us-stock' ? usdToPaise(v, usdInr) : v,
@@ -102,14 +135,14 @@ export function fdPoints(fd: FixedDeposit, asOf: string): Point[] {
   ]
 }
 
-// Adds date-sorted series from the first date every non-empty series has, so a series that has not started
-// does not count as 0 and drag the total down. After that a series keeps its last known value.
+// Adds date-sorted series over every date from the earliest one. A series counts its first known value before
+// its first point (a shortcut: a holding looks held before its first price; upgrade with real purchase dates),
+// then its last known value after each point. An empty series counts as 0.
 export function sumSeries(series: Point[][]): Point[] {
   const live = series.filter(s => s.length > 0)
   if (live.length === 0) return []
-  const start = live.reduce((latest, s) => (s[0].date > latest ? s[0].date : latest), '')
-  const dates = [...new Set(live.flat().map(p => p.date))].filter(d => d >= start).sort()
-  const cursors = live.map(() => ({ next: 0, value: 0 }))
+  const dates = [...new Set(live.flat().map(p => p.date))].sort()
+  const cursors = live.map(points => ({ next: 0, value: points[0].value }))
   return dates.map(date => {
     let total = 0
     live.forEach((points, k) => {
@@ -122,6 +155,19 @@ export function sumSeries(series: Point[][]): Point[] {
     })
     return { date, value: total }
   })
+}
+
+// The chart for one tab: that tab's holdings and, on All and Fixed deposits, the FDs. Its last point is the tab total.
+export function chartSeries(i: {
+  holdings: Holding[]
+  fds: FixedDeposit[]
+  usdInr: number
+  asOf: string
+  tab: TabId
+}): Point[] {
+  const holdings = i.holdings.filter(h => i.tab === 'all' || h.kind === i.tab)
+  const fds = i.tab === 'all' || i.tab === 'fd' ? i.fds : []
+  return sumSeries([...holdings.map(h => historyPoints(h, i.usdInr, i.asOf)), ...fds.map(f => fdPoints(f, i.asOf))])
 }
 
 export type Range = '1M' | '3M' | '1Y' | 'ALL'

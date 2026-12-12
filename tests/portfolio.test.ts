@@ -1,15 +1,18 @@
 import { describe, it, expect } from 'vitest'
 import {
+  chartSeries,
+  contributions,
   costOf,
   daysToMaturity,
-  fdPoints,
   gainLoss,
   historyPoints,
   holdingInr,
   inRange,
   sumSeries,
   summarize,
+  topContributors,
   usdToPaise,
+  type Contributor,
   type Point,
 } from '@/lib/portfolio'
 import type { FixedDeposit, Holding } from '@/lib/types'
@@ -42,6 +45,17 @@ describe('usdToPaise', () => {
   it('is exact for a whole-rate conversion', () => {
     expect(usdToPaise(100, 80)).toBe(8000)
   })
+
+  it('rounds a product that ends in exactly half a paise up', () => {
+    // 2 cents x 84.25 = 168.50 paise -> 169; 6 cents x 84.25 = 505.50 paise -> 506
+    expect(usdToPaise(2, 84.25)).toBe(169)
+    expect(usdToPaise(6, 84.25)).toBe(506)
+  })
+
+  it('rounds a product below half a paise down', () => {
+    // 1 cent x 84.25 = 84.25 paise -> 84
+    expect(usdToPaise(1, 84.25)).toBe(84)
+  })
 })
 
 describe('gainLoss', () => {
@@ -68,7 +82,6 @@ describe('holdingInr and costOf', () => {
   })
 
   it('converts US holdings to paise at the current rate, rounded once', () => {
-    // 5 x $231.85 = 115925 cents, converted once at 84.25
     const h = holding({ kind: 'us-stock', quantity: 5, buyPrice: 18240, price: 23185 })
     expect(holdingInr(h, 84.25)).toEqual({
       value: usdToPaise(5 * 23185, 84.25),
@@ -77,9 +90,7 @@ describe('holdingInr and costOf', () => {
   })
 
   it('rounds fractional mutual fund units to whole paise', () => {
-    // 152.3412 units x 7815 paise, rounded to whole paise
     const h = holding({ kind: 'mutual-fund', quantity: 152.3412, buyPrice: 6240, price: 7815 })
-    expect(Number.isInteger(holdingInr(h, 84.25).value)).toBe(true)
     expect(holdingInr(h, 84.25).value).toBe(Math.round(152.3412 * 7815))
   })
 })
@@ -126,6 +137,34 @@ describe('summarize', () => {
   })
 })
 
+describe('contributions and topContributors', () => {
+  const holdings = [
+    holding({ id: 'a', name: 'Alpha', kind: 'in-stock', quantity: 1, buyPrice: 10000, price: 10100 }), // +100
+    holding({ id: 'b', name: 'Beta', kind: 'in-stock', quantity: 1, buyPrice: 10000, price: 9700 }), // -300
+    holding({ id: 'c', name: 'Gamma', kind: 'mutual-fund', quantity: 1, buyPrice: 5000, price: 5050 }), // +50
+    holding({ id: 'd', name: 'Delta', kind: 'us-stock', quantity: 1, buyPrice: 0, price: 100 }), // invested 0
+  ]
+
+  it('gives each holding its gain in paise, with US holdings converted', () => {
+    const c = contributions(holdings, 84.25)
+    expect(c.find(x => x.id === 'b')).toEqual({ id: 'b', name: 'Beta', type: 'in-stock', gain: { amount: -300, pct: -3 } })
+    expect(c.find(x => x.id === 'd')?.gain).toEqual({ amount: usdToPaise(100, 84.25), pct: null })
+  })
+
+  it('ranks by absolute gain, largest first, losses included', () => {
+    const top = topContributors(contributions(holdings, 84.25), 2)
+    expect(top.map(x => x.id)).toEqual(['d', 'b'])
+  })
+
+  it('breaks ties by id so the order is stable', () => {
+    const tied: Contributor[] = [
+      { id: 'z', name: 'Z', type: 'in-stock', gain: { amount: 50, pct: 1 } },
+      { id: 'a', name: 'A', type: 'in-stock', gain: { amount: -50, pct: -1 } },
+    ]
+    expect(topContributors(tied, 5).map(x => x.id)).toEqual(['a', 'z'])
+  })
+})
+
 describe('historyPoints', () => {
   it('dates a daily history so the last value falls on priceDate', () => {
     const h = holding({
@@ -136,7 +175,7 @@ describe('historyPoints', () => {
       priceDate: '2026-12-13',
       history: [100, 110, 130],
     })
-    expect(historyPoints(h, 84.25)).toEqual([
+    expect(historyPoints(h, 84.25, '2026-12-13')).toEqual([
       { date: '2026-12-11', value: 100 },
       { date: '2026-12-12', value: 110 },
       { date: '2026-12-13', value: 130 },
@@ -145,12 +184,20 @@ describe('historyPoints', () => {
 
   it('converts US history from cents to paise', () => {
     const h = holding({ kind: 'us-stock', quantity: 1, buyPrice: 100, price: 200, history: [10000, 20000] })
-    expect(historyPoints(h, 80).map(p => p.value)).toEqual([800000, 1600000])
+    expect(historyPoints(h, 80, '2026-12-13').map(p => p.value)).toEqual([800000, 1600000])
+  })
+
+  it('draws a holding with no history flat at its current value from priceDate to as-of', () => {
+    const h = holding({ kind: 'in-stock', quantity: 2, buyPrice: 100, price: 150, priceDate: '2026-12-10', history: [] })
+    expect(historyPoints(h, 84.25, '2026-12-13')).toEqual([
+      { date: '2026-12-10', value: 300 },
+      { date: '2026-12-13', value: 300 },
+    ])
   })
 })
 
 describe('sumSeries', () => {
-  it('starts where every series has begun, then carries the last known value forward', () => {
+  it('starts at the earliest date and back-fills a series with its first known value before it starts', () => {
     const a: Point[] = [
       { date: '2026-12-01', value: 100 },
       { date: '2026-12-03', value: 300 },
@@ -159,14 +206,14 @@ describe('sumSeries', () => {
       { date: '2026-12-02', value: 50 },
       { date: '2026-12-03', value: 60 },
     ]
-    // Before 12-02 b has no value yet, so the total starts on 12-02 instead of dipping by b's share.
     expect(sumSeries([a, b])).toEqual([
-      { date: '2026-12-02', value: 150 }, // a carried forward
+      { date: '2026-12-01', value: 150 }, // b back-filled with 50
+      { date: '2026-12-02', value: 150 },
       { date: '2026-12-03', value: 360 },
     ])
   })
 
-  it('never produces NaN when a series is empty', () => {
+  it('ignores empty series and never produces NaN', () => {
     const out = sumSeries([[], [{ date: '2026-12-01', value: 5 }]])
     expect(out).toEqual([{ date: '2026-12-01', value: 5 }])
     expect(out.every(p => Number.isFinite(p.value))).toBe(true)
@@ -177,12 +224,30 @@ describe('sumSeries', () => {
   })
 })
 
-describe('fdPoints', () => {
-  it('holds principal flat from the start date to the as-of date', () => {
-    expect(fdPoints(fd({ startDate: '2026-07-01' }), '2026-12-13')).toEqual([
-      { date: '2026-07-01', value: 10000000 },
-      { date: '2026-12-13', value: 10000000 },
-    ])
+describe('chartSeries', () => {
+  const asOf = '2026-12-13'
+  const holdings = [
+    holding({ id: 'a', kind: 'in-stock', quantity: 1, buyPrice: 100, price: 130, priceDate: asOf, history: [100, 110, 130] }),
+    holding({ id: 'b', kind: 'us-stock', quantity: 1, buyPrice: 100, price: 20000, priceDate: '2026-12-10', history: [10000, 20000] }),
+    holding({ id: 'c', kind: 'mutual-fund', quantity: 2, buyPrice: 100, price: 150, priceDate: asOf, history: [] }),
+  ]
+  const fds = [fd({ principal: 500, startDate: '2026-12-01', maturityDate: '2027-12-01' })]
+  const summary = summarize({ holdings, fds, usdInr: 84.25 })
+
+  it('plots everything on the All tab, ending at the headline total', () => {
+    const pts = chartSeries({ holdings, fds, usdInr: 84.25, asOf, tab: 'all' })
+    expect(pts[pts.length - 1]).toEqual({ date: asOf, value: summary.value })
+  })
+
+  it.each(['in-stock', 'us-stock', 'mutual-fund', 'fd'] as const)('plots only %s on its tab, ending at that tab total', tab => {
+    const pts = chartSeries({ holdings, fds, usdInr: 84.25, asOf, tab })
+    expect(pts[pts.length - 1].value).toBe(summary.byType[tab].value)
+  })
+
+  it('starts at the earliest date and back-fills shorter histories, so none of them clip the start', () => {
+    const pts = chartSeries({ holdings, fds, usdInr: 84.25, asOf, tab: 'all' })
+    // FD starts 1 Dec. Each holding counts its first known value back to then: a 100, b $100 at 84.25, c 300, FD 500.
+    expect(pts[0]).toEqual({ date: '2026-12-01', value: 100 + usdToPaise(10000, 84.25) + 300 + 500 })
   })
 })
 
@@ -216,5 +281,18 @@ describe('inRange', () => {
       { date: '2026-02-28', value: 2 },
     ]
     expect(inRange(p, '1M', '2026-03-31').map(x => x.value)).toEqual([2])
+  })
+
+  it('handles a 29 February as-of date for 3M and 1Y', () => {
+    // 2028 is a leap year. 3 months back is 29 Nov 2027; 1 year back has no 29 Feb 2027, so it clamps to 28 Feb 2027.
+    const p: Point[] = [
+      { date: '2027-02-27', value: 1 },
+      { date: '2027-02-28', value: 2 },
+      { date: '2027-11-28', value: 3 },
+      { date: '2027-11-29', value: 4 },
+      { date: '2028-02-29', value: 5 },
+    ]
+    expect(inRange(p, '3M', '2028-02-29').map(x => x.value)).toEqual([4, 5])
+    expect(inRange(p, '1Y', '2028-02-29').map(x => x.value)).toEqual([2, 3, 4, 5])
   })
 })
