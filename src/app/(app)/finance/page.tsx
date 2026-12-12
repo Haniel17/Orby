@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
+import { FinanceScreen } from '@/components/finance-screen'
 
 export const metadata: Metadata = { title: 'Finance · Orby' }
 
 export default function FinancePage() {
-  return <h1 className="text-2xl font-semibold text-text">Finance</h1>
+  return <FinanceScreen />
 }

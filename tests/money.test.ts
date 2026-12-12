@@ -11,6 +11,7 @@ import {
   periodKey,
   safeToSpend,
   percentShares,
+  parseRupees,
 } from '@/lib/money'
 import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Transaction } from '@/lib/types'
 
@@ -250,5 +251,37 @@ describe('percentShares', () => {
 
   it('returns zeros when nothing is spent', () => {
     expect(percentShares([0, 0])).toEqual([0, 0])
+  })
+})
+
+describe('parseRupees', () => {
+  const ok = (paise: number) => ({ ok: true, paise })
+
+  it('converts rupee text to whole paise without float drift', () => {
+    expect(parseRupees('450')).toEqual(ok(45000))
+    expect(parseRupees('45.5')).toEqual(ok(4550))
+    expect(parseRupees('45.50')).toEqual(ok(4550))
+    expect(parseRupees('0.1')).toEqual(ok(10))
+    expect(parseRupees('0.29')).toEqual(ok(29))
+    expect(parseRupees('1,23,456.78')).toEqual(ok(12345678))
+    expect(parseRupees('1,234')).toEqual(ok(123400))
+    expect(parseRupees(' ₹ 45.50 ')).toEqual(ok(4550))
+  })
+
+  it('explains in plain English why an amount is refused', () => {
+    const err = (s: string) => {
+      const r = parseRupees(s)
+      if (r.ok) throw new Error(`expected error for ${s}`)
+      return r.error
+    }
+    expect(err('')).toBe('Enter an amount.')
+    expect(err('0')).toBe('Enter an amount above zero.')
+    expect(err('0.00')).toBe('Enter an amount above zero.')
+    expect(err('-5')).toBe('Enter a positive amount.')
+    expect(err('4.555')).toBe('Use at most two decimal places, like 45.50.')
+    expect(err('abc')).toBe('Enter the amount as a number, like 450 or 45.50.')
+    expect(err('.')).toBe('Enter the amount as a number, like 450 or 45.50.')
+    expect(err('1,2,3')).toBe('Check the commas, like 1,23,456 or 123,456.')
+    expect(err('9999999999999999')).toBe('That amount is too large.')
   })
 })

@@ -163,7 +163,7 @@ export interface OrbyApi {
   state: OrbyState
   ready: true
   addExpense(i: { amount: number; category: Category; accountId: string; note?: string; litres?: number; date?: string }): void
-  addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string }): void
+  addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string; date?: string }): void
   confirmPaid(commitmentId: string, accountId: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: 'debts' | 'investments', on: boolean): void
@@ -219,7 +219,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
               dispatch({
                 type: 'addIncome',
                 id: newId(),
-                date: todayISO(),
+                date: i.date ?? todayISO(),
                 amount: i.amount,
                 category: i.category,
                 accountId: i.accountId,

@@ -1,0 +1,519 @@
+'use client'
+
+import { Suspense, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Banknote,
+  Check,
+  ChevronDown,
+  Coins,
+  Fuel,
+  House,
+  Repeat,
+  ShoppingBag,
+  Tag,
+  Train,
+  Utensils,
+  Wine,
+  type LucideIcon,
+} from 'lucide-react'
+import { AccountCarousel } from '@/components/account-carousel'
+import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
+import { LineChart, type LineSeries } from '@/components/line-chart'
+import { Amount } from '@/components/money'
+import { CATEGORY_LABEL } from '@/lib/categories'
+import { accountBalance, dayOf, formatINR, localToday, netWorth, periodKey, periodStart, wouldOverdraw } from '@/lib/money'
+import { useOrby } from '@/lib/store'
+import type { Category, FixedCommitment, Transaction } from '@/lib/types'
+import { commitmentDue } from '@/lib/upcoming'
+
+const DAY_MS = 86_400_000
+const PAGE_SIZE = 30
+
+const GROUPS: { group: FixedCommitment['group']; label: string }[] = [
+  { group: 'rent', label: 'Rent' },
+  { group: 'travel', label: 'Travel' },
+  { group: 'subscriptions', label: 'Subscriptions' },
+]
+
+const DEBT_KIND: Record<'loan' | 'credit-card' | 'emi', string> = { loan: 'Loan', 'credit-card': 'Credit card', emi: 'EMI' }
+
+const CATEGORY_ICON: Record<Category, LucideIcon> = {
+  petrol: Fuel,
+  food: Utensils,
+  'going-out': Wine,
+  shopping: ShoppingBag,
+  travel: Train,
+  rent: House,
+  subscriptions: Repeat,
+  salary: Banknote,
+  'extra-income': Coins,
+  other: Tag,
+}
+
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+const dayFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const fmtDay = (isoDate: string) => dayFormat.format(new Date(`${isoDate}T00:00:00Z`))
+
+function ordinal(n: number): string {
+  const suffix = ['th', 'st', 'nd', 'rd']
+  const v = n % 100
+  return `${n}${suffix[(v - 20) % 10] || suffix[v] || suffix[0]}`
+}
+
+function dueText(days: number): string {
+  if (days < 0) return 'Overdue'
+  if (days === 0) return 'Due today'
+  return `Due in ${days} ${days === 1 ? 'day' : 'days'}`
+}
+
+export function FinanceScreen() {
+  const { state } = useOrby()
+  // The selected card drives both the carousel and the transactions list.
+  const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
+  return (
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <Suspense fallback={null}>
+        <QuickAddSheet />
+      </Suspense>
+      <div className="flex min-w-0 flex-col gap-6">
+        <NetWorthCard />
+        <AccountsCard selectedId={selectedId} onSelect={setSelectedId} />
+        <CommitmentsCard />
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">
+        <AnalyticsCard />
+        <DebtsCard />
+        <TransactionsCard key={selectedId} selectedId={selectedId} />
+      </div>
+    </div>
+  )
+}
+
+// The sheet is driven by the URL: /finance?add=expense or ?add=income. Reading the query needs a Suspense boundary.
+function QuickAddSheet() {
+  const router = useRouter()
+  const add = useSearchParams().get('add')
+  const kind: EntryKind | null = add === 'expense' || add === 'income' ? add : null
+  return <AddExpenseSheet kind={kind} onClose={() => router.replace('/finance', { scroll: false })} />
+}
+
+function Card({ id, title, children, className = '' }: { id?: string; title: string; children: ReactNode; className?: string }) {
+  const headingId = `${id ?? title.toLowerCase().replace(/\s+/g, '-')}-heading`
+  return (
+    <section id={id} aria-labelledby={headingId} className={`min-w-0 scroll-mt-6 rounded-card bg-surface p-5 ${className}`}>
+      <h2 id={headingId} className="text-lg font-semibold text-text">
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function NetWorthCard() {
+  const { state } = useOrby()
+  const [open, setOpen] = useState(false)
+  const today = localToday()
+  const debts = state.modules.debts ? state.debts : []
+  const nw = netWorth({
+    accounts: state.accounts,
+    txns: state.txns,
+    holdings: state.holdings,
+    fds: state.fds,
+    debts,
+    usdInr: state.usdInr.rate,
+  })
+  const p = nw.parts
+  const rows: { label: string; value: ReactNode; danger?: boolean }[] = [
+    { label: 'Accounts', value: <Amount paise={p.accounts} /> },
+    { label: 'Fixed deposits', value: <Amount paise={p.fds} /> },
+    { label: 'Indian stocks', value: <Amount paise={p.inStocks} /> },
+    {
+      label: 'US stocks',
+      value: (
+        <>
+          <Amount cents={p.usStocksUsd} /> · <Amount paise={p.usStocks} />
+        </>
+      ),
+    },
+    { label: 'Mutual funds', value: <Amount paise={p.mutualFunds} /> },
+  ]
+  if (state.modules.debts) rows.push({ label: 'Debts', value: <>− <Amount paise={p.debts} /></>, danger: true })
+
+  return (
+    <section aria-labelledby="net-worth-heading" className="min-w-0 overflow-hidden rounded-card">
+      <div className="bg-gradient-to-b from-header-from to-header-to p-5 text-on-header">
+        <h2 id="net-worth-heading" className="text-sm font-medium">
+          Net worth
+        </h2>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <Amount paise={nw.total} className="min-w-0 text-3xl font-bold whitespace-nowrap" />
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="net-worth-breakdown"
+            onClick={() => setOpen(v => !v)}
+            className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span className="sr-only">{open ? 'Hide breakdown' : 'Show breakdown'}</span>
+            <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+        <p className="mt-2 text-xs">
+          USD rate {state.usdInr.rate.toFixed(2)} · {longDate.format(new Date(`${state.usdInr.date}T00:00:00Z`))}
+        </p>
+      </div>
+      <div id="net-worth-breakdown" hidden={!open} className="bg-surface p-5 text-text">
+        <ul className="flex flex-col divide-y divide-border">
+          {rows.map(r => (
+            <li key={r.label} className="flex min-w-0 items-center justify-between gap-4 py-2.5 text-sm">
+              <span className="text-muted">{r.label}</span>
+              <span className={`text-right font-semibold tabular-nums ${r.danger ? 'text-danger' : ''}`}>{r.value}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-muted">
+          Fixed deposits at principal. US stocks converted at the rate above. As of {longDate.format(today)}.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+  const { state } = useOrby()
+  const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
+  const total = accounts.reduce((sum, a) => sum + a.balance, 0)
+  const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
+
+  return (
+    <Card id="accounts" title="Accounts" className="flex flex-col gap-5">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <p className="text-sm text-muted">Total balance</p>
+        <Amount paise={total} className="min-w-0 text-lg font-semibold whitespace-nowrap text-text" />
+      </div>
+      {selected && <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />}
+      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3">
+        <Link
+          href="/finance?add=expense"
+          scroll={false}
+          className="flex items-center justify-center gap-2 rounded-pill bg-accent px-4 py-3 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <ArrowUpRight aria-hidden="true" className="size-4" />
+          Add expense
+        </Link>
+        <Link
+          href="/finance?add=income"
+          scroll={false}
+          className="flex items-center justify-center gap-2 rounded-pill bg-surface-2 px-4 py-3 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <ArrowDownLeft aria-hidden="true" className="size-4" />
+          Add income
+        </Link>
+      </nav>
+    </Card>
+  )
+}
+
+function CommitmentsCard() {
+  const { state } = useOrby()
+  const today = localToday()
+  return (
+    <Card id="fixed" title="Fixed this month">
+      <div className="mt-4 flex flex-col gap-5">
+        {GROUPS.map(({ group, label }) => {
+          const items = state.commitments.filter(c => c.group === group)
+          if (items.length === 0) return null
+          return (
+            <div key={group}>
+              <h3 className="text-sm font-semibold text-muted">{label}</h3>
+              <ul className="mt-2 flex flex-col divide-y divide-border">
+                {items.map(c => (
+                  <CommitmentRow key={c.id} c={c} today={today} />
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
+  const { state, confirmPaid } = useOrby()
+  const [changing, setChanging] = useState(false)
+  const [picked, setPicked] = useState(c.accountId)
+  const payFrom = changing ? picked : c.accountId
+  const account = state.accounts.find(a => a.id === c.accountId)
+  const chosen = state.accounts.find(a => a.id === payFrom)
+  const paidFrom = c.paid[periodKey(today, state.payday)]
+  const due = commitmentDue(c, today, state.payday)
+  const daysLeft = due === undefined ? 0 : Math.round((due - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS)
+  const paidAccount = state.accounts.find(a => a.id === paidFrom)
+  const short = chosen !== undefined && wouldOverdraw(chosen, state.txns, c.amount)
+
+  return (
+    <li className="flex min-w-0 flex-col gap-3 py-4">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-text" title={c.name}>
+            {c.name}
+          </p>
+          <p className="text-xs text-muted">
+            Due {ordinal(c.dueDay)} · pays from <span title={account?.nickname}>{account?.nickname ?? 'an account'}</span>
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <Amount paise={c.amount} className="block font-semibold whitespace-nowrap text-text" />
+          {paidFrom !== undefined ? (
+            <p className="flex items-center justify-end gap-1 text-xs font-medium text-success">
+              <Check aria-hidden="true" className="size-3.5" />
+              Paid
+            </p>
+          ) : (
+            <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+          )}
+        </div>
+      </div>
+
+      {paidFrom !== undefined ? (
+        <p className="text-xs text-muted">Paid from {paidAccount?.nickname ?? 'an account'} this month.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {changing && (
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
+              Pay {c.name} from this month
+              <select
+                value={payFrom}
+                onChange={e => setPicked(e.target.value)}
+                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm text-text"
+              >
+                {state.accounts.map(a => (
+                  <option key={a.id} value={a.id}>
+                    {a.nickname}
+                    {a.last4 ? ` (•••• ${a.last4})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {short && <p className="text-xs text-warning">{chosen?.nickname} may not cover this payment.</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => confirmPaid(c.id, payFrom)}
+              className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Mark paid
+            </button>
+            <button
+              type="button"
+              aria-expanded={changing}
+              onClick={() => {
+                setChanging(v => !v)
+                setPicked(c.accountId)
+              }}
+              className="rounded-pill px-2 py-2 text-sm font-medium text-muted underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {changing ? 'Use default account' : 'Change account for this month'}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function AnalyticsCard() {
+  const { state } = useOrby()
+  const today = localToday()
+  const todayMs = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  const curStart = periodStart(today, state.payday)
+  const prevStart = periodStart(new Date(curStart - DAY_MS), state.payday)
+  const elapsed = Math.round((todayMs - curStart) / DAY_MS)
+  const prevLength = Math.round((curStart - prevStart) / DAY_MS)
+
+  // Running expense total for each day of a period, from its first day.
+  const running = (from: number, count: number): number[] => {
+    const daily = Array<number>(count).fill(0)
+    for (const t of state.txns) {
+      if (t.type !== 'expense') continue
+      const i = Math.round((Date.parse(t.date) - from) / DAY_MS)
+      if (i >= 0 && i < count) daily[i] += t.amount
+    }
+    let sum = 0
+    return daily.map(v => (sum += v))
+  }
+  const current = running(curStart, elapsed + 1)
+  const previous = running(prevStart, prevLength)
+  const spent = current[elapsed] ?? 0
+  const sameDaysBefore = previous[Math.min(elapsed, previous.length - 1)] ?? 0
+
+  const curISO = iso(curStart)
+  const todayISO = iso(todayMs)
+  const income = state.txns
+    .filter(t => t.type === 'income' && t.date >= curISO && t.date <= todayISO)
+    .reduce((sum, t) => sum + t.amount, 0)
+
+  const series: LineSeries[] = [
+    { label: 'This period', colorClass: 'text-accent', points: current.map((y, i) => ({ x: `Day ${i + 1}`, y })) },
+    { label: 'Last period', colorClass: 'text-muted', points: previous.map((y, i) => ({ x: `Day ${i + 1}`, y })) },
+  ]
+
+  let change = 'No spending last period to compare with yet.'
+  if (sameDaysBefore > 0) {
+    const pct = Math.round(((spent - sameDaysBefore) / sameDaysBefore) * 100)
+    change =
+      pct === 0
+        ? 'Spending is level with the same days last period.'
+        : `Spending is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on the same days last period.`
+  }
+
+  return (
+    <Card id="analytics" title="Analytics" className="flex flex-col gap-5">
+      <p className="text-sm text-muted">
+        {fmtDay(curISO)} to {fmtDay(todayISO)}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="min-w-0 rounded-2xl bg-surface-2 p-4">
+          <p className="text-xs text-muted">Income</p>
+          <Amount paise={income} className="block truncate font-semibold whitespace-nowrap text-success" />
+        </div>
+        <div className="min-w-0 rounded-2xl bg-surface-2 p-4">
+          <p className="text-xs text-muted">Spent</p>
+          <Amount paise={spent} className="block truncate font-semibold whitespace-nowrap text-text" />
+        </div>
+      </div>
+      <LineChart series={series} ariaLabel="Spending over the current and last period" formatY={y => formatINR(y)} />
+      <p className="text-sm text-muted">{change}</p>
+    </Card>
+  )
+}
+
+function DebtsCard() {
+  const { state } = useOrby()
+  if (!state.modules.debts) return null
+  const today = localToday()
+  const y = today.getUTCFullYear()
+  const m = today.getUTCMonth()
+  const todayMs = Date.UTC(y, m, today.getUTCDate())
+  const nextDue = (dueDay: number) => {
+    const d = dayOf(y, m, dueDay)
+    return d >= todayMs ? d : dayOf(y, m + 1, dueDay)
+  }
+
+  return (
+    <Card id="debts" title="Debts">
+      {state.debts.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">No debts added.</p>
+      ) : (
+        <ul className="mt-3 flex flex-col divide-y divide-border">
+          {state.debts.map(d => (
+            <li key={d.id} className="flex min-w-0 items-start justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-text" title={d.name}>
+                  {d.name}
+                </p>
+                <p className="text-xs text-muted">
+                  {DEBT_KIND[d.kind]} · next due {dayFormat.format(new Date(nextDue(d.dueDay)))} ·{' '}
+                  <Amount paise={d.monthlyDue} />
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-xs text-muted">Owed</p>
+                <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function TransactionsCard({ selectedId }: { selectedId: string }) {
+  const { state } = useOrby()
+  const [shown, setShown] = useState(PAGE_SIZE)
+  const today = localToday()
+  const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
+  const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
+  const selected = state.accounts.find(a => a.id === selectedId)
+  const nickname = (id?: string) => state.accounts.find(a => a.id === id)?.nickname ?? 'Account'
+
+  // Newest first; for the same day, the most recently added first.
+  const all = state.txns
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.accountId === selectedId || t.toAccountId === selectedId)
+    .sort((a, b) => b.t.date.localeCompare(a.t.date) || b.i - a.i)
+    .map(x => x.t)
+  const visible = all.slice(0, shown)
+  const groups: { date: string; items: Transaction[] }[] = []
+  for (const t of visible) {
+    const last = groups.at(-1)
+    if (last && last.date === t.date) last.items.push(t)
+    else groups.push({ date: t.date, items: [t] })
+  }
+  const dayLabel = (d: string) => (d === todayISO ? 'Today' : d === yesterdayISO ? 'Yesterday' : fmtDay(d))
+
+  return (
+    <Card id="transactions" title="Transactions" className="flex flex-col gap-4">
+      <p className="text-sm text-muted">Newest first, for {selected?.nickname ?? 'this account'}. Choose a card in Accounts to change it.</p>
+
+      {groups.length === 0 ? (
+        <p className="text-sm text-muted">No transactions for {selected?.nickname ?? 'this account'} yet.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {groups.map(g => (
+            <div key={g.date}>
+              <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
+              <ul className="mt-1 flex flex-col divide-y divide-border">
+                {g.items.map(t => {
+                  const Icon = CATEGORY_ICON[t.category]
+                  const incoming = t.type === 'income' || (t.type === 'transfer' && t.toAccountId === selectedId)
+                  const sign = t.type === 'transfer' ? (incoming ? '+' : '−') : incoming ? '+' : '−'
+                  const colour = t.type === 'transfer' ? 'text-text' : incoming ? 'text-success' : 'text-danger'
+                  const label = t.note ?? CATEGORY_LABEL[t.category]
+                  return (
+                    <li key={t.id} className="flex min-w-0 items-center gap-3 py-3">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+                        <Icon aria-hidden="true" className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-text" title={label}>
+                          {label}
+                        </p>
+                        <p className="truncate text-xs text-muted" title={`${CATEGORY_LABEL[t.category]} · ${nickname(t.accountId)}`}>
+                          {CATEGORY_LABEL[t.category]} · {nickname(t.accountId)}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${colour}`}>
+                        <span className="sr-only">{incoming ? 'Received ' : 'Paid '}</span>
+                        {sign}
+                        <Amount paise={t.amount} />
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {all.length > shown && (
+        <button
+          type="button"
+          onClick={() => setShown(n => n + PAGE_SIZE)}
+          className="self-center rounded-pill bg-surface-2 px-5 py-2.5 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Show more
+        </button>
+      )}
+    </Card>
+  )
+}

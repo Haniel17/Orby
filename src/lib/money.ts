@@ -168,3 +168,25 @@ export function percentShares(values: number[]): number[] {
   }
   return shares
 }
+
+export type ParsedRupees = { ok: true; paise: number } | { ok: false; error: string }
+
+// Typed rupee text to whole paise by string maths, so 45.50 never goes through a float.
+export function parseRupees(input: string): ParsedRupees {
+  const fail = (error: string): ParsedRupees => ({ ok: false, error })
+  const text = input.trim().replace(/^₹\s*/, '')
+  if (text === '') return fail('Enter an amount.')
+  if (text.startsWith('-')) return fail('Enter a positive amount.')
+  if (text.includes(',') && !/^\d{1,3}(,\d{2,3})+(\.\d*)?$/.test(text)) return fail('Check the commas, like 1,23,456 or 123,456.')
+
+  const digits = text.replace(/,/g, '')
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(digits)
+  if (!m || (m[1] === '' && (m[2] ?? '') === '')) return fail('Enter the amount as a number, like 450 or 45.50.')
+  const frac = m[2] ?? ''
+  if (frac.length > 2) return fail('Use at most two decimal places, like 45.50.')
+
+  const paise = Number(m[1] || '0') * 100 + Number(frac.padEnd(2, '0'))
+  if (!Number.isSafeInteger(paise)) return fail('That amount is too large.')
+  if (paise === 0) return fail('Enter an amount above zero.')
+  return { ok: true, paise }
+}
