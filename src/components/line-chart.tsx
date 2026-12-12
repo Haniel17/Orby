@@ -46,6 +46,7 @@ export function LineChart({
   )
   const px = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * W)
   const py = (y: number) => H - ((y - lo) / (hi - lo)) * H
+  // Non-finite points are skipped, so the line bridges over them rather than breaking.
   const pathFor = (s: LineSeries) => {
     let d = ''
     s.points.forEach((p, i) => {

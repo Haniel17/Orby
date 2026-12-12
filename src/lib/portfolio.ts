@@ -20,11 +20,11 @@ export function gainLoss(value: number, invested: number): Gain {
   return { amount, pct: (amount < 0 ? -tenths : tenths) / 10 }
 }
 
-// Cents x paise per cent (INR per USD, to paise) = paise. The rate is held as integer paise so the product stays
-// integer until one final divide; half a paise rounds up.
+// Cents x INR per USD = paise. The rate is held as an integer at four decimals (rates with more are rounded to
+// four), so the product is an integer until one final divide; a half paise rounds up.
 export function usdToPaise(cents: number, usdInr: number): number {
-  const ratePaise = Math.round(usdInr * 100)
-  return Math.round((cents * ratePaise) / 100)
+  const rate4 = Math.round(usdInr * 10000)
+  return Math.round((cents * rate4) / 10000)
 }
 
 // Cost in the holding's own currency (paise or cents).
@@ -135,14 +135,13 @@ export function fdPoints(fd: FixedDeposit, asOf: string): Point[] {
   ]
 }
 
-// Adds date-sorted series over every date from the earliest one. A series counts its first known value before
-// its first point (a shortcut: a holding looks held before its first price; upgrade with real purchase dates),
-// then its last known value after each point. An empty series counts as 0.
+// Adds date-sorted series over every date from the earliest one. A series contributes 0 before its first point
+// (no invented pre-purchase value), then its last known value after each point. An empty series counts as 0.
 export function sumSeries(series: Point[][]): Point[] {
   const live = series.filter(s => s.length > 0)
   if (live.length === 0) return []
   const dates = [...new Set(live.flat().map(p => p.date))].sort()
-  const cursors = live.map(points => ({ next: 0, value: points[0].value }))
+  const cursors = live.map(() => ({ next: 0, value: 0 }))
   return dates.map(date => {
     let total = 0
     live.forEach((points, k) => {

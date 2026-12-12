@@ -4,6 +4,7 @@ import {
   contributions,
   costOf,
   daysToMaturity,
+  fdPoints,
   gainLoss,
   historyPoints,
   holdingInr,
@@ -55,6 +56,18 @@ describe('usdToPaise', () => {
   it('rounds a product below half a paise down', () => {
     // 1 cent x 84.25 = 84.25 paise -> 84
     expect(usdToPaise(1, 84.25)).toBe(84)
+  })
+
+  it('keeps a four-decimal rate exact', () => {
+    // 10000 cents x 84.2537 = 842537 paise exactly
+    expect(usdToPaise(10000, 84.2537)).toBe(842537)
+    // 1 cent x 84.2537 = 84.2537 paise -> 84
+    expect(usdToPaise(1, 84.2537)).toBe(84)
+  })
+
+  it('keeps a half-paise tie exact at a non-two-decimal rate', () => {
+    // 20 cents x 84.275 = 1685.5 paise -> 1686 (a tie, rounded up)
+    expect(usdToPaise(20, 84.275)).toBe(1686)
   })
 })
 
@@ -196,8 +209,17 @@ describe('historyPoints', () => {
   })
 })
 
+describe('fdPoints', () => {
+  it('holds principal flat from the start date to the as-of date', () => {
+    expect(fdPoints(fd({ startDate: '2026-07-01' }), '2026-12-13')).toEqual([
+      { date: '2026-07-01', value: 10000000 },
+      { date: '2026-12-13', value: 10000000 },
+    ])
+  })
+})
+
 describe('sumSeries', () => {
-  it('starts at the earliest date and back-fills a series with its first known value before it starts', () => {
+  it('counts a series as 0 before its first point, with no back-fill', () => {
     const a: Point[] = [
       { date: '2026-12-01', value: 100 },
       { date: '2026-12-03', value: 300 },
@@ -207,7 +229,7 @@ describe('sumSeries', () => {
       { date: '2026-12-03', value: 60 },
     ]
     expect(sumSeries([a, b])).toEqual([
-      { date: '2026-12-01', value: 150 }, // b back-filled with 50
+      { date: '2026-12-01', value: 100 }, // b has not started: 0
       { date: '2026-12-02', value: 150 },
       { date: '2026-12-03', value: 360 },
     ])
@@ -244,10 +266,10 @@ describe('chartSeries', () => {
     expect(pts[pts.length - 1].value).toBe(summary.byType[tab].value)
   })
 
-  it('starts at the earliest date and back-fills shorter histories, so none of them clip the start', () => {
+  it('starts at the earliest date with only the series that have begun, and no pre-purchase value', () => {
     const pts = chartSeries({ holdings, fds, usdInr: 84.25, asOf, tab: 'all' })
-    // FD starts 1 Dec. Each holding counts its first known value back to then: a 100, b $100 at 84.25, c 300, FD 500.
-    expect(pts[0]).toEqual({ date: '2026-12-01', value: 100 + usdToPaise(10000, 84.25) + 300 + 500 })
+    // FD starts 1 Dec; the holdings have no point until 9 or 11 Dec, so they contribute 0 before then.
+    expect(pts[0]).toEqual({ date: '2026-12-01', value: 500 })
   })
 })
 
