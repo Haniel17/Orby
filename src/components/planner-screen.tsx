@@ -5,12 +5,11 @@ import Link from 'next/link'
 import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
 import { dayOf, localToday } from '@/lib/money'
-import { addDays, isoOf, itemsOn, layoutDay, minuteSpan, mondayOf, monthWeeks, type PlanItem } from '@/lib/planner'
+import { addDays, isoOf, itemsOn, minuteSpan, mondayOf, monthWeeks, splitClusters, type PlanItem, type Span } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
 import type { OrbyState } from '@/lib/sample-data'
 
 type View = 'day' | 'month'
-type Span = { item: PlanItem; start: number; end: number }
 
 const HOUR_PX = 56
 const DAY_START = 7 * 60
@@ -30,6 +29,14 @@ const selectedCue = 'bg-accent font-semibold text-on-accent ring-2 ring-inset ri
 const pad = (n: number) => String(n).padStart(2, '0')
 const timeText = (i: PlanItem) => (i.start === undefined ? '' : i.end ? `${i.start}–${i.end}` : i.start)
 const countText = (n: number) => (n === 0 ? 'nothing planned' : n === 1 ? '1 item' : `${n} items`)
+const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+const minOf = (group: Span[]) => Math.min(...group.map(s => s.start))
+// The chip scrolls to its overlap list and moves focus there, so the list is reachable from the column.
+const focusOverlap = (id: string) => {
+  const el = document.getElementById(id)
+  el?.scrollIntoView({ block: 'center' })
+  el?.focus({ preventScroll: true })
+}
 
 export function PlannerScreen() {
   const { state } = useOrby()
@@ -274,7 +281,7 @@ function Timeline({ items, onOpen }: { items: PlanItem[]; onOpen(i: PlanItem): v
         <Blocks items={items} fromH={fromH} maxLanes={3} onOpen={onOpen} />
       </div>
       {over.map((group, i) => (
-        <OverlapGroup key={i} label="Overlapping" group={group} onOpen={onOpen} />
+        <OverlapGroup key={i} id={`phone-overlap-${i}`} group={group} onOpen={onOpen} />
       ))}
     </>
   )
@@ -313,6 +320,7 @@ function WeekGrid({
   const nowTop = ((nowMin - fromH * 60) / 60) * HOUR_PX
   const showNow = nowMin >= fromH * 60 && nowMin < Math.ceil(last / 60) * 60
   const cols8 = 'grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] gap-1'
+  const overs = cols.map(c => splitClusters(c.timed, 2).over)
 
   return (
     <>
@@ -374,12 +382,23 @@ function WeekGrid({
               </span>
             ))}
           </div>
-          {cols.map(c => (
+          {cols.map((c, i) => (
             <div key={c.iso} className="relative min-w-0 rounded-xl bg-surface-2">
               {hours.map(h => (
                 <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }} />
               ))}
               <Blocks items={c.timed} fromH={fromH} maxLanes={2} onOpen={onOpen} />
+              {overs[i].map((group, j) => (
+                <button
+                  key={j}
+                  type="button"
+                  onClick={() => focusOverlap(`week-overlap-${c.iso}-${j}`)}
+                  className={`absolute inset-x-1 z-20 truncate rounded-pill border border-border bg-surface px-2 py-0.5 text-left text-[0.65rem] font-semibold text-text ${focusRing}`}
+                  style={{ top: ((minOf(group) - fromH * 60) / 60) * HOUR_PX + 2 }}
+                >
+                  +{group.length} listed below
+                </button>
+              ))}
               {showNow && c.iso === todayIso && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-text" style={{ top: nowTop }} />
               )}
@@ -388,8 +407,8 @@ function WeekGrid({
         </div>
       </section>
       {cols.flatMap((c, i) =>
-        splitClusters(c.timed, 2).over.map((group, j) => (
-          <OverlapGroup key={`${c.iso}-${j}`} label={`${WEEKDAYS[i]} ${c.d.getUTCDate()}`} group={group} onOpen={onOpen} />
+        overs[i].map((group, j) => (
+          <OverlapGroup key={`${c.iso}-${j}`} id={`week-overlap-${c.iso}-${j}`} day={`${WEEKDAYS[i]} ${c.d.getUTCDate()}`} group={group} onOpen={onOpen} />
         )),
       )}
     </>
@@ -404,24 +423,6 @@ function AllDayChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
       {item.title}
     </button>
   )
-}
-
-// Groups timed items into overlap clusters. Clusters wider than maxLanes go to `over`, the rest to `fit`.
-function splitClusters(items: PlanItem[], maxLanes: number) {
-  const spans: Span[] = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
-  const lanes = layoutDay(spans.map(s => ({ id: s.item.key, start: s.start, end: s.end })))
-  const clusters = new Map<number, Span[]>()
-  for (const s of spans) {
-    const c = lanes.get(s.item.key)?.cluster ?? 0
-    clusters.set(c, [...(clusters.get(c) ?? []), s])
-  }
-  const fit: Span[] = []
-  const over: Span[][] = []
-  for (const group of clusters.values()) {
-    if ((lanes.get(group[0].item.key)?.lanes ?? 1) > maxLanes) over.push(group)
-    else fit.push(...group)
-  }
-  return { fit, over, lanes }
 }
 
 // Positions the clusters that fit inside a column of hours starting at fromH, side by side.
@@ -445,17 +446,19 @@ function Blocks({ items, fromH, maxLanes, onOpen }: { items: PlanItem[]; fromH: 
   )
 }
 
-// A full, unscrolled list of one overlapping cluster. Every card keeps its own time and title.
-function OverlapGroup({ label, group, onOpen }: { label: string; group: Span[]; onOpen(i: PlanItem): void }) {
+// A full, unscrolled list of one overlapping cluster. Every card keeps its own time and full title.
+function OverlapGroup({ id, day, group, onOpen }: { id: string; day?: string; group: Span[]; onOpen(i: PlanItem): void }) {
+  const headingId = `${id}-heading`
+  const to = Math.max(...group.map(s => s.end))
   return (
-    <section aria-label={`${label}: ${group.length} overlapping items`} className="mt-3 flex flex-col gap-2 rounded-card bg-surface-2 p-3">
-      <p className="text-xs font-semibold text-muted">
-        {label}: {group.length} overlapping
-      </p>
+    <section id={id} aria-labelledby={headingId} tabIndex={-1} className="mt-3 flex flex-col gap-2 rounded-card bg-surface-2 p-3">
+      <h2 id={headingId} className="text-sm font-semibold text-text">
+        {day ? `${day}, ` : ''}Overlapping at {hm(minOf(group))}–{hm(to)} · {group.length} items
+      </h2>
       <ul className="flex flex-col gap-2">
         {group.map(s => (
           <li key={s.item.key} className="min-w-0">
-            <BlockCard item={s.item} onOpen={onOpen} className="min-h-11 w-full" />
+            <BlockCard item={s.item} onOpen={onOpen} className="min-h-11 w-full" full />
           </li>
         ))}
       </ul>
@@ -463,11 +466,23 @@ function OverlapGroup({ label, group, onOpen }: { label: string; group: Span[]; 
   )
 }
 
-function BlockCard({ item, onOpen, className = '', style }: { item: PlanItem; onOpen(i: PlanItem): void; className?: string; style?: CSSProperties }) {
+function BlockCard({
+  item,
+  onOpen,
+  className = '',
+  style,
+  full = false,
+}: {
+  item: PlanItem
+  onOpen(i: PlanItem): void
+  className?: string
+  style?: CSSProperties
+  full?: boolean
+}) {
   const body = (
     <>
       <span className="block text-[0.7rem] font-semibold tabular-nums">{timeText(item)}</span>
-      <span className="block min-w-0 text-sm leading-snug font-medium break-words line-clamp-3">{item.title}</span>
+      <span className={`block min-w-0 text-sm leading-snug font-medium break-words ${full ? '' : 'line-clamp-3'}`}>{item.title}</span>
     </>
   )
   const cls = `overflow-hidden rounded-2xl px-2.5 py-1.5 text-left text-on-pastel ${KIND_FILL[item.kind]} ${className}`

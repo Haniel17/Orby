@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkPlannerInput, itemsOn, layoutDay, monthWeeks, addDays } from '@/lib/planner'
+import { checkPlannerInput, itemsOn, layoutDay, monthWeeks, addDays, splitClusters, type PlanItem } from '@/lib/planner'
 import { sampleState } from '@/lib/store'
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
@@ -79,6 +79,30 @@ describe('layoutDay', () => {
   it('reports more than three columns when four items overlap at once', () => {
     const four = [1, 2, 3, 4].map(i => ({ id: `e${i}`, start: 600, end: 660 }))
     expect(layoutDay(four).get('e1')?.lanes).toBe(4)
+  })
+})
+
+describe('splitClusters', () => {
+  const ev = (key: string, start: string, end: string): PlanItem => ({ key, kind: 'event', title: key, start, end, entryId: key })
+
+  it('sends a cluster wider than the lane cap to over and keeps the rest in fit', () => {
+    const items = [
+      ev('a', '10:00', '10:30'),
+      ev('b', '10:00', '10:30'),
+      ev('c', '10:00', '10:30'),
+      ev('d', '10:00', '10:30'),
+      ev('solo', '12:00', '13:00'),
+    ]
+    const { fit, over } = splitClusters(items, 3)
+    expect(over).toHaveLength(1)
+    expect(over[0].map(s => s.item.key).sort()).toEqual(['a', 'b', 'c', 'd'])
+    expect(fit.map(s => s.item.key)).toEqual(['solo'])
+  })
+
+  it('keeps a cluster that fits the cap in fit with its minute span', () => {
+    const { fit, over } = splitClusters([ev('x', '09:00', '09:30'), ev('y', '09:00', '10:00')], 2)
+    expect(over).toEqual([])
+    expect(fit.find(s => s.item.key === 'y')).toMatchObject({ start: 540, end: 600 })
   })
 })
 

@@ -137,3 +137,23 @@ export function itemsOn(state: OrbyState, date: Date): PlanItem[] {
   // Untimed first (empty key sorts before any HH:MM), then by start time and title.
   return items.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '') || a.title.localeCompare(b.title))
 }
+
+export type Span = { item: PlanItem; start: number; end: number }
+
+// Groups timed items into overlap clusters. Clusters wider than maxLanes go to `over`, the rest to `fit`.
+export function splitClusters(items: PlanItem[], maxLanes: number) {
+  const spans: Span[] = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
+  const lanes = layoutDay(spans.map(s => ({ id: s.item.key, start: s.start, end: s.end })))
+  const clusters = new Map<number, Span[]>()
+  for (const s of spans) {
+    const c = lanes.get(s.item.key)?.cluster ?? 0
+    clusters.set(c, [...(clusters.get(c) ?? []), s])
+  }
+  const fit: Span[] = []
+  const over: Span[][] = []
+  for (const group of clusters.values()) {
+    if ((lanes.get(group[0].item.key)?.lanes ?? 1) > maxLanes) over.push(group)
+    else fit.push(...group)
+  }
+  return { fit, over, lanes }
+}
