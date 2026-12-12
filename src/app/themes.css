@@ -21,6 +21,7 @@
   --header-from: #e9e6c9;
   --header-to: #c9c3e8;
   --on-header: #1b1530;
+  --on-pastel: #1b1530;
   --font-sans: var(--font-manrope);
 }
 
@@ -45,6 +46,7 @@
   --header-from: #fbe0ea;
   --header-to: #e6dcf7;
   --on-header: #2e1f45;
+  --on-pastel: #2e1f45;
   --font-sans: var(--font-quicksand);
 }
 
@@ -69,6 +71,7 @@
   --header-from: #e4eaf3;
   --header-to: #c9d6e8;
   --on-header: #1b2433;
+  --on-pastel: #1b2433;
   --font-sans: var(--font-ibm-plex-sans);
 }
 
@@ -80,7 +83,7 @@
   --muted: #9a9aa2;
   --accent: #e10600;
   --on-accent: #ffffff;
-  --pastel-1: #b138dd;
+  --pastel-1: #b84de8;
   --pastel-2: #00d26a;
   --pastel-3: #ffd800;
   --pastel-4: #f2f2f2;
@@ -93,6 +96,7 @@
   --header-from: #1f1f24;
   --header-to: #0b0b0d;
   --on-header: #f2f2f2;
+  --on-pastel: #0b0b0d;
   --font-sans: var(--font-chakra-petch);
 }
 
@@ -117,6 +121,7 @@
   --header-from: #1a2748;
   --header-to: #0a1128;
   --on-header: #e8ecf8;
+  --on-pastel: #0a1128;
   --font-sans: var(--font-manrope);
 }
 
@@ -141,6 +146,7 @@
   --header-from: #d7f1f3;
   --header-to: #b5e2e7;
   --on-header: #0e3a44;
+  --on-pastel: #0e3a44;
   --font-sans: var(--font-manrope);
 }
 
@@ -165,5 +171,6 @@
   --header-from: #ffe0c2;
   --header-to: #ffc6a0;
   --on-header: #3d2314;
+  --on-pastel: #3d2314;
   --font-sans: var(--font-nunito);
 }

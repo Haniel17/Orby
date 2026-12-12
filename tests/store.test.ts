@@ -242,3 +242,75 @@ describe('orbyStoreReducer', () => {
     expect(next?.modules.debts).toBe(false)
   })
 })
+
+describe('planner entries', () => {
+  const s = sampleState(FIXED)
+  const entry = { date: '2026-12-20', title: '  Dentist  ', kind: 'event' as const, start: '13:00', end: '14:00' }
+
+  it('adds an entry with a trimmed title and keeps its times', () => {
+    const next = orbyReducer(s, { type: 'addPlannerEntry', id: 'pl-new', entry })
+    expect(next.planner.at(-1)).toMatchObject({ id: 'pl-new', date: '2026-12-20', title: 'Dentist', start: '13:00', end: '14:00' })
+    expect(next.planner).toHaveLength(s.planner.length + 1)
+  })
+
+  it('refuses an entry with no title, a bad date, or an end before the start', () => {
+    expect(orbyReducer(s, { type: 'addPlannerEntry', id: 'x', entry: { ...entry, title: ' ' } })).toBe(s)
+    expect(orbyReducer(s, { type: 'addPlannerEntry', id: 'x', entry: { ...entry, date: '2026-02-30' } })).toBe(s)
+    expect(orbyReducer(s, { type: 'addPlannerEntry', id: 'x', entry: { ...entry, end: '12:00' } })).toBe(s)
+  })
+
+  it('updates an entry in place and can drop its times', () => {
+    const next = orbyReducer(s, { type: 'updatePlannerEntry', id: 'pl-dentist', entry: { date: '2026-12-21', title: 'Dentist', kind: 'event' } })
+    const changed = next.planner.find(e => e.id === 'pl-dentist')
+    expect(changed).toMatchObject({ date: '2026-12-21', title: 'Dentist' })
+    expect(changed?.start).toBeUndefined()
+    expect(next.planner.filter(e => e.id !== 'pl-dentist')).toEqual(s.planner.filter(e => e.id !== 'pl-dentist'))
+  })
+
+  it('leaves state alone when updating an unknown entry or with invalid input', () => {
+    expect(orbyReducer(s, { type: 'updatePlannerEntry', id: 'nope', entry })).toBe(s)
+    expect(orbyReducer(s, { type: 'updatePlannerEntry', id: 'pl-dentist', entry: { ...entry, title: '' } })).toBe(s)
+  })
+
+  it('removes an entry by id and ignores unknown ids', () => {
+    const next = orbyReducer(s, { type: 'removePlannerEntry', id: 'pl-gym' })
+    expect(next.planner.some(e => e.id === 'pl-gym')).toBe(false)
+    expect(orbyReducer(s, { type: 'removePlannerEntry', id: 'nope' })).toBe(s)
+  })
+})
+
+describe('setSchedule and setName', () => {
+  const s = sampleState(FIXED)
+
+  it('saves a valid rotation and refuses an invalid schedule', () => {
+    const rot = { kind: 'rotation' as const, on: 4, off: 2, anchor: '2026-12-01', start: '07:00', end: '15:00' }
+    expect(orbyReducer(s, { type: 'setSchedule', schedule: rot }).schedule).toEqual(rot)
+    expect(orbyReducer(s, { type: 'setSchedule', schedule: { ...rot, on: 0 } })).toBe(s)
+  })
+
+  it('trims the name and refuses an empty or over-long one', () => {
+    expect(orbyReducer(s, { type: 'setName', name: '  Asha  ' }).profile.name).toBe('Asha')
+    expect(orbyReducer(s, { type: 'setName', name: '   ' })).toBe(s)
+    expect(orbyReducer(s, { type: 'setName', name: 'x'.repeat(61) })).toBe(s)
+  })
+})
+
+describe('setPhoto validation', () => {
+  it('accepts a JPEG, PNG or WebP data URL and removal, and refuses anything else', () => {
+    const s = sampleState(FIXED)
+    expect(orbyReducer(s, { type: 'setPhoto', dataUrl: 'data:image/webp;base64,AAAA' }).profile.photo).toBe('data:image/webp;base64,AAAA')
+    expect(orbyReducer(s, { type: 'setPhoto', dataUrl: undefined }).profile.photo).toBeUndefined()
+    expect(orbyReducer(s, { type: 'setPhoto', dataUrl: 'https://example.com/a.png' })).toBe(s)
+    expect(orbyReducer(s, { type: 'setPhoto', dataUrl: 'data:text/html;base64,AAAA' })).toBe(s)
+  })
+})
+
+describe('loadState validates the planner and schedule it will read', () => {
+  it('falls back to sample when a weekly schedule has no day list or a planner time is not text', () => {
+    const s = sampleState(FIXED)
+    const badDays = { ...s, profile: { name: 'Other' }, schedule: { kind: 'weekly', days: 'mon', start: '09:00', end: '18:00' } }
+    const badTime = { ...s, profile: { name: 'Other' }, planner: [{ ...s.planner[0], start: 9 }] }
+    const badRotation = { ...s, profile: { name: 'Other' }, schedule: { kind: 'rotation', on: 4, off: 2, anchor: 'soon', start: '07:00', end: '15:00' } }
+    for (const bad of [badDays, badTime, badRotation]) expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
+  })
+})

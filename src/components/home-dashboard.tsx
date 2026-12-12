@@ -8,6 +8,7 @@ import { CategoryBars, type BarItem } from '@/components/bars'
 import { Amount } from '@/components/money'
 import { localToday, nextPayday, periodStart, safeToSpend } from '@/lib/money'
 import { useOrby } from '@/lib/store'
+import { shiftsBetween } from '@/lib/schedule'
 import type { Category } from '@/lib/types'
 import { upcomingDues } from '@/lib/upcoming'
 
@@ -76,6 +77,7 @@ export function HomeDashboard() {
     nextPayday(today, state.payday),
   )
 
+  const shifts = shiftsBetween(state.schedule, today, today)
   const planned = state.planner
     .filter(p => p.date === todayStr)
     .sort((a, b) => (a.start ?? '99:99').localeCompare(b.start ?? '99:99'))
@@ -162,8 +164,14 @@ export function HomeDashboard() {
           <h2 id="today-heading" className="text-lg font-semibold text-text">
             Today
           </h2>
-          {planned.length > 0 ? (
+          {planned.length > 0 || shifts.length > 0 ? (
             <ul className="mt-3 flex flex-col gap-3">
+              {shifts.map(s => (
+                <li key={`shift-${s.date}`} className="flex min-w-0 items-baseline gap-3">
+                  <span className="w-24 shrink-0 text-sm tabular-nums text-muted">{`${s.start}–${s.end}`}</span>
+                  <span className="min-w-0 text-sm wrap-break-word text-text">Work shift</span>
+                </li>
+              ))}
               {planned.map(p => (
                 <li key={p.id} className="flex min-w-0 items-baseline gap-3">
                   <span className="w-24 shrink-0 text-sm tabular-nums text-muted">

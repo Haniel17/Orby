@@ -21,6 +21,7 @@
   --color-header-from: var(--header-from);
   --color-header-to: var(--header-to);
   --color-on-header: var(--on-header);
+  --color-on-pastel: var(--on-pastel);
 }
 
 /* Radius utilities read the theme variables directly; a theme key of the same name would be self-referential. */

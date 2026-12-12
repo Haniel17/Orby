@@ -1,0 +1,113 @@
+import { describe, it, expect } from 'vitest'
+import { checkPlannerInput, itemsOn, layoutDay, monthWeeks, addDays } from '@/lib/planner'
+import { sampleState } from '@/lib/store'
+
+const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
+const base = { date: '2026-12-14', title: 'Dentist', kind: 'event' as const }
+
+describe('checkPlannerInput', () => {
+  it('accepts a titled entry on a date, with or without times', () => {
+    expect(checkPlannerInput(base)).toBeNull()
+    expect(checkPlannerInput({ ...base, start: '13:00', end: '14:00' })).toBeNull()
+  })
+
+  it('requires a title after trimming and caps it at 120 characters', () => {
+    expect(checkPlannerInput({ ...base, title: '   ' })?.field).toBe('title')
+    expect(checkPlannerInput({ ...base, title: 'a'.repeat(120) })).toBeNull()
+    expect(checkPlannerInput({ ...base, title: 'a'.repeat(121) })?.field).toBe('title')
+  })
+
+  it('refuses dates that are not real calendar days', () => {
+    expect(checkPlannerInput({ ...base, date: '2026-02-30' })?.field).toBe('date')
+    expect(checkPlannerInput({ ...base, date: '14/12/2026' })?.field).toBe('date')
+  })
+
+  it('needs a start before an end, and the end after the start', () => {
+    expect(checkPlannerInput({ ...base, end: '14:00' })?.field).toBe('end')
+    expect(checkPlannerInput({ ...base, start: '14:00', end: '13:00' })?.field).toBe('end')
+    expect(checkPlannerInput({ ...base, start: '14:00', end: '14:00' })?.field).toBe('end')
+    expect(checkPlannerInput({ ...base, start: '9am' })?.field).toBe('start')
+  })
+})
+
+describe('layoutDay', () => {
+  it('gives an entry its own lane when nothing overlaps it', () => {
+    const l = layoutDay([{ id: 'a', start: 540, end: 600 }])
+    expect(l.get('a')).toEqual({ lane: 0, lanes: 1 })
+  })
+
+  it('puts overlapping entries side by side', () => {
+    const l = layoutDay([
+      { id: 'a', start: 540, end: 660 },
+      { id: 'b', start: 600, end: 720 },
+    ])
+    expect(l.get('a')).toEqual({ lane: 0, lanes: 2 })
+    expect(l.get('b')).toEqual({ lane: 1, lanes: 2 })
+  })
+
+  it('counts the widest overlap in a cluster and treats touching entries as separate', () => {
+    const l = layoutDay([
+      { id: 'a', start: 540, end: 600 },
+      { id: 'b', start: 540, end: 600 },
+      { id: 'c', start: 570, end: 630 },
+      { id: 'd', start: 600, end: 660 },
+    ])
+    expect(l.get('a')?.lanes).toBe(3)
+    expect(l.get('c')?.lanes).toBe(3)
+    // d starts exactly when a and b end, so it reuses a lane and is not a third column at that point.
+    expect(l.get('d')?.lanes).toBe(3)
+    const apart = layoutDay([
+      { id: 'x', start: 540, end: 600 },
+      { id: 'y', start: 600, end: 660 },
+    ])
+    expect(apart.get('y')).toEqual({ lane: 0, lanes: 1 })
+  })
+})
+
+describe('monthWeeks', () => {
+  it('lays out December 2026 Monday-first, with blanks before the 1st and after the 31st', () => {
+    // 1 December 2026 is a Tuesday, so the first row has one blank.
+    const weeks = monthWeeks(utc('2026-12-13'))
+    expect(weeks).toHaveLength(5)
+    expect(weeks.every(w => w.length === 7)).toBe(true)
+    expect(weeks[0][0]).toBeNull()
+    expect(weeks[0][1]?.toISOString().slice(0, 10)).toBe('2026-12-01')
+    expect(weeks[4].slice(4)).toEqual([null, null, null])
+    expect(weeks[4][3]?.toISOString().slice(0, 10)).toBe('2026-12-31')
+  })
+})
+
+describe('addDays', () => {
+  it('moves across month and year ends in UTC', () => {
+    expect(addDays(utc('2026-12-31'), 1).toISOString().slice(0, 10)).toBe('2027-01-01')
+    expect(addDays(utc('2026-12-01'), -7).toISOString().slice(0, 10)).toBe('2026-11-24')
+  })
+})
+
+describe('itemsOn', () => {
+  const FIXED = new Date('2026-12-13T10:00:00Z')
+
+  it('lists entries, the work shift and dues for the day, and carries an overnight shift into the next morning', () => {
+    const s = sampleState(FIXED)
+    const state = {
+      ...s,
+      schedule: { kind: 'weekly' as const, days: [1], start: '22:00', end: '06:00' },
+      planner: [{ id: 'e1', date: '2026-12-14', title: 'Dentist', kind: 'event' as const, start: '13:00', end: '14:00' }],
+      commitments: [{ ...s.commitments[0], dueDay: 14 }],
+      debts: [{ ...s.debts[0], dueDay: 15 }],
+    }
+    const monday = itemsOn(state, utc('2026-12-14'))
+    expect(monday.map(i => i.kind)).toEqual(['due', 'event', 'shift'])
+    expect(monday.find(i => i.kind === 'shift')).toMatchObject({ start: '22:00', end: '06:00' })
+
+    const tuesday = itemsOn(state, utc('2026-12-15'))
+    expect(tuesday.filter(i => i.kind === 'due').map(i => i.title)).toEqual(['Car loan due'])
+    expect(tuesday.find(i => i.start === '00:00' && i.kind === 'shift')).toMatchObject({ end: '06:00' })
+  })
+
+  it('hides debt dues when the debts module is off', () => {
+    const s = sampleState(FIXED)
+    const state = { ...s, modules: { ...s.modules, debts: false }, debts: [{ ...s.debts[0], dueDay: 15 }], commitments: [] }
+    expect(itemsOn(state, utc('2026-12-15')).filter(i => i.kind === 'due')).toEqual([])
+  })
+})

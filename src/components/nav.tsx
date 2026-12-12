@@ -3,18 +3,23 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, ChartLine, House, Menu, Wallet, type LucideIcon } from 'lucide-react'
+import { useOrbyOptional } from '@/lib/store'
 
-const ITEMS: { href: string; label: string; Icon: LucideIcon }[] = [
+// Module routes drop out of the bar when their module is off; the data stays.
+const ITEMS: { href: string; label: string; Icon: LucideIcon; module?: 'investments' }[] = [
   { href: '/finance', label: 'Finance', Icon: Wallet },
   { href: '/planner', label: 'Planner', Icon: CalendarDays },
   { href: '/home', label: 'Home', Icon: House },
-  { href: '/investments', label: 'Invest', Icon: ChartLine },
+  { href: '/investments', label: 'Invest', Icon: ChartLine, module: 'investments' },
   { href: '/menu', label: 'Menu', Icon: Menu },
 ]
 
 // Phone: bottom bar. 768px+: side rail, icons only. 1024px+: side menu with labels and the wordmark.
 export function AppNav() {
   const pathname = usePathname()
+  // Null until the stored state is read; the nav then shows every item, as before.
+  const orby = useOrbyOptional()
+  const items = ITEMS.filter(i => i.module === undefined || orby?.state.modules[i.module] !== false)
 
   return (
     <nav
@@ -23,7 +28,7 @@ export function AppNav() {
     >
       <div className="hidden px-4 pt-6 pb-4 text-xl font-semibold text-text lg:block">Orby</div>
       <ul className="flex justify-around md:flex-col md:gap-2 md:px-2 md:pt-4 lg:px-3">
-        {ITEMS.map(({ href, label, Icon }) => {
+        {items.map(({ href, label, Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <li key={href} className="flex-1 md:flex-none">

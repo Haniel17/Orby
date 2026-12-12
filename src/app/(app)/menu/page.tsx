@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
+import { MenuScreen } from '@/components/menu-screen'
 
 export const metadata: Metadata = { title: 'Menu · Orby' }
 
 export default function MenuPage() {
-  return <h1 className="text-2xl font-semibold text-text">Menu</h1>
+  return <MenuScreen />
 }

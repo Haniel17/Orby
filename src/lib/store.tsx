@@ -1,9 +1,11 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from 'react'
+import { checkPlannerInput, type PlannerInput } from './planner'
 import { localToday, periodKey } from './money'
 import { sampleState, type OrbyState } from './sample-data'
-import type { Category } from './types'
+import { isIsoDate, isTime, scheduleError } from './schedule'
+import type { Category, SchedulePattern } from './types'
 
 export { sampleState }
 export type { OrbyState }
@@ -34,8 +36,22 @@ const isHolding = (h: unknown) =>
   isObj(h) && isStr(h.id) && isStr(h.symbol) && isNum(h.quantity) && isNum(h.price) && isDate(h.priceDate) && all(h.history, isNum)
 const isFd = (f: unknown) =>
   isObj(f) && isStr(f.id) && isNum(f.principal) && isNum(f.ratePct) && isDate(f.startDate) && isDate(f.maturityDate)
-const isPlanner = (p: unknown) => isObj(p) && isStr(p.id) && isDate(p.date) && isStr(p.title)
-const isSchedule = (s: unknown) => isObj(s) && (s.kind === 'weekly' || s.kind === 'rotation') && isStr(s.start) && isStr(s.end)
+const isOptTime = (x: unknown) => x === undefined || isTime(x)
+const isPlanner = (p: unknown) =>
+  isObj(p) &&
+  isStr(p.id) &&
+  isDate(p.date) &&
+  isStr(p.title) &&
+  ['task', 'event', 'shift', 'due'].includes(p.kind as string) &&
+  isOptTime(p.start) &&
+  isOptTime(p.end)
+// Checked in full because the Planner and Home read every field to expand the schedule.
+const isSchedule = (s: unknown) => {
+  if (!isObj(s) || !isTime(s.start) || !isTime(s.end)) return false
+  if (s.kind === 'weekly') return all(s.days, d => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6)
+  if (s.kind === 'rotation') return Number.isInteger(s.on) && Number.isInteger(s.off) && isIsoDate(s.anchor)
+  return false
+}
 
 function isOrbyState(x: unknown): x is OrbyState {
   if (!isObj(x) || x.version !== 1) return false
@@ -82,6 +98,19 @@ export type OrbyAction =
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string }
   | { type: 'setPhoto'; dataUrl?: string }
   | { type: 'setModule'; key: 'debts' | 'investments'; on: boolean }
+  | { type: 'addPlannerEntry'; id: string; entry: PlannerInput }
+  | { type: 'updatePlannerEntry'; id: string; entry: PlannerInput }
+  | { type: 'removePlannerEntry'; id: string }
+  | { type: 'setSchedule'; schedule: SchedulePattern }
+  | { type: 'setName'; name: string }
+
+const NAME_MAX = 60
+const PHOTO = /^data:image\/(jpeg|png|webp);base64,/
+
+// Only checked input is stored: the title is trimmed, and absent times are left out rather than stored as text.
+function toPlannerEntry(id: string, e: PlannerInput) {
+  return { id, date: e.date, title: e.title.trim(), kind: e.kind, start: e.start, end: e.end }
+}
 
 export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
   switch (action.type) {
@@ -160,9 +189,31 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       }
     }
     case 'setPhoto':
+      if (action.dataUrl !== undefined && !PHOTO.test(action.dataUrl)) return state
       return { ...state, profile: { ...state.profile, photo: action.dataUrl } }
     case 'setModule':
       return { ...state, modules: { ...state.modules, [action.key]: action.on } }
+    case 'addPlannerEntry':
+      if (checkPlannerInput(action.entry)) return state
+      return { ...state, planner: [...state.planner, toPlannerEntry(action.id, action.entry)] }
+    case 'updatePlannerEntry':
+      if (checkPlannerInput(action.entry) || !state.planner.some(e => e.id === action.id)) return state
+      return {
+        ...state,
+        // Replaces the whole entry so a removed time really goes; done and other untouched fields are kept.
+        planner: state.planner.map(e => (e.id === action.id ? { ...e, ...toPlannerEntry(action.id, action.entry) } : e)),
+      }
+    case 'removePlannerEntry':
+      if (!state.planner.some(e => e.id === action.id)) return state
+      return { ...state, planner: state.planner.filter(e => e.id !== action.id) }
+    case 'setSchedule':
+      if (scheduleError(action.schedule)) return state
+      return { ...state, schedule: action.schedule }
+    case 'setName': {
+      const name = action.name.trim()
+      if (name === '' || name.length > NAME_MAX) return state
+      return { ...state, profile: { ...state.profile, name } }
+    }
   }
 }
 
@@ -190,6 +241,13 @@ export interface OrbyApi {
   confirmPaid(commitmentId: string, accountId: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: 'debts' | 'investments', on: boolean): void
+  addPlannerEntry(i: PlannerInput): void
+  updatePlannerEntry(id: string, i: PlannerInput): void
+  removePlannerEntry(id: string): void
+  setSchedule(s: SchedulePattern): void
+  setName(name: string): void
+  // True when the last write to this device's storage failed (for example, the quota is full).
+  saveError: boolean
 }
 
 const OrbyContext = createContext<OrbyApi | null>(null)
@@ -203,8 +261,25 @@ function readStored(): string | null {
   }
 }
 
+// Save status lives outside React state, like the theme: the write happens in an effect, and a
+// setState there would cascade a render.
+let saveFailed = false
+const saveListeners = new Set<() => void>()
+function setSaveFailed(v: boolean): void {
+  if (v === saveFailed) return
+  saveFailed = v
+  saveListeners.forEach(notify => notify())
+}
+function subscribeSave(onChange: () => void): () => void {
+  saveListeners.add(onChange)
+  return () => {
+    saveListeners.delete(onChange)
+  }
+}
+
 export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
+  const saveError = useSyncExternalStore(subscribeSave, () => saveFailed, () => false)
 
   // Read storage only after mount, so server and client render the same markup.
   useEffect(() => {
@@ -215,8 +290,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     if (state === null) return
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
+      setSaveFailed(false)
     } catch {
-      // Quota or privacy mode: keep the in-memory state.
+      // Quota or privacy mode: the change stays in memory for this visit, and the UI says so.
+      setSaveFailed(true)
     }
   }, [state])
 
@@ -261,8 +338,14 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
               dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),
             setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
             setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
+            addPlannerEntry: i => dispatch({ type: 'addPlannerEntry', id: newId(), entry: i }),
+            updatePlannerEntry: (id, i) => dispatch({ type: 'updatePlannerEntry', id, entry: i }),
+            removePlannerEntry: id => dispatch({ type: 'removePlannerEntry', id }),
+            setSchedule: schedule => dispatch({ type: 'setSchedule', schedule }),
+            setName: name => dispatch({ type: 'setName', name }),
+            saveError,
           },
-    [state],
+    [state, saveError],
   )
 
   // Always render children so the static shell reaches the server HTML; the context is null until loaded.
@@ -280,4 +363,9 @@ export function useOrby(): OrbyApi {
   const v = useContext(OrbyContext)
   if (!v) throw new Error('useOrby must be used inside a loaded OrbyGate')
   return v
+}
+
+// For chrome outside the gate (the nav), which must render before the stored state is read.
+export function useOrbyOptional(): OrbyApi | null {
+  return useContext(OrbyContext)
 }
