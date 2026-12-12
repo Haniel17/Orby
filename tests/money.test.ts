@@ -207,6 +207,22 @@ describe('safeToSpend', () => {
       }),
     ).toBe(500000 - 120000 - 34000)
   })
+
+  it('counts a debt due on today payday once, not again on the next payday', () => {
+    // Today is the payday and the EMI is due that day; the next payday's due belongs to the next period.
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [],
+        debts: [{ ...emi, dueDay: 28, monthlyDue: 34000 }],
+        savings: { mode: 'amount', value: 0 },
+        salary: 0,
+        today: new Date('2026-12-28'),
+        payday: 28,
+      }),
+    ).toBe(466000)
+  })
 })
 
 describe('periodKey', () => {
