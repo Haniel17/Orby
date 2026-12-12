@@ -8,6 +8,7 @@ import {
   maturityValue,
   netWorth,
   nextPayday,
+  periodKey,
   safeToSpend,
 } from '@/lib/money'
 import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Transaction } from '@/lib/types'
@@ -160,6 +161,7 @@ describe('safeToSpend', () => {
   })
 
   it('sets aside a percentage of salary, rounded to whole paise', () => {
+    // 10% of 100001 is 10000.1 paise, rounded to 10000.
     expect(
       safeToSpend({
         accounts: [bank('a1', 500000)],
@@ -167,10 +169,56 @@ describe('safeToSpend', () => {
         commitments: [],
         debts: [],
         savings: { mode: 'percent', value: 10 },
-        salary: 300000,
+        salary: 100001,
         today,
         payday: 1,
       }),
-    ).toBe(470000)
+    ).toBe(490000)
+  })
+
+  it('subtracts a debt due today', () => {
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [],
+        debts: [emi],
+        savings: { mode: 'amount', value: 0 },
+        salary: 0,
+        today: new Date('2026-12-20'),
+        payday: 1,
+      }),
+    ).toBe(466000)
+  })
+
+  it('crosses December to January using the December period key', () => {
+    // Today 5 Jan; period started 28 Dec (key 2026-12); next payday 28 Jan.
+    // Rent unpaid for 2026-12 counts; EMI due 20 Jan counts; EMI due 20 Dec does not.
+    expect(
+      safeToSpend({
+        accounts: [bank('a1', 500000)],
+        txns: [],
+        commitments: [rent],
+        debts: [emi],
+        savings: { mode: 'amount', value: 0 },
+        salary: 0,
+        today: new Date('2027-01-05'),
+        payday: 28,
+      }),
+    ).toBe(500000 - 120000 - 34000)
+  })
+})
+
+describe('periodKey', () => {
+  it('uses the previous December when today is before the payday', () => {
+    expect(periodKey(new Date('2027-01-05'), 28)).toBe('2026-12')
+  })
+
+  it('uses the current month when today is the payday', () => {
+    expect(periodKey(new Date('2026-12-28'), 28)).toBe('2026-12')
+  })
+
+  it('clamps the payday to the month end', () => {
+    expect(periodKey(new Date('2026-02-28'), 31)).toBe('2026-02')
   })
 })

@@ -135,12 +135,12 @@ export function safeToSpend(i: {
 
   const balance = sum(i.accounts.map(a => accountBalance(a, i.txns)))
   const unpaid = sum(i.commitments.filter(c => c.paid[key] === undefined).map(c => c.amount))
-  // Debt dues in (today, next payday]. A window is under a month, so this month and the next cover it.
+  // Debt dues in [today, next payday]. A window is under a month, so this month and the next cover it.
   let debtDues = 0
   for (const d of i.debts) {
     for (const offset of [0, 1]) {
       const due = dayOf(y, m + offset, d.dueDay)
-      if (due > t && due <= end) debtDues += d.monthlyDue
+      if (due >= t && due <= end) debtDues += d.monthlyDue
     }
   }
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
