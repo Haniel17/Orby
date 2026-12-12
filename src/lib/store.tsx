@@ -144,6 +144,12 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
   }
 }
 
+// Null until the stored state is read on the client, so nothing clock- or storage-dependent renders on the server.
+export function orbyStoreReducer(state: OrbyState | null, action: OrbyAction): OrbyState | null {
+  if (state === null) return action.type === 'hydrate' ? action.state : null
+  return orbyReducer(state, action)
+}
+
 const todayISO = () => localToday().toISOString().slice(0, 10)
 
 // randomUUID needs a secure context, so plain-http LAN testing falls back to a non-crypto id.
@@ -155,7 +161,7 @@ export function newId(): string {
 
 export interface OrbyApi {
   state: OrbyState
-  ready: boolean
+  ready: true
   addExpense(i: { amount: number; category: Category; accountId: string; note?: string; litres?: number; date?: string }): void
   addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string }): void
   confirmPaid(commitmentId: string, accountId: string): void
@@ -175,57 +181,60 @@ function readStored(): string | null {
 }
 
 export function OrbyProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(orbyReducer, undefined, () => sampleState())
-  // One-shot flag: false until the stored state has been read on the client.
-  const [ready, markReady] = useReducer(() => true, false)
+  const [state, dispatch] = useReducer(orbyStoreReducer, null)
 
+  // Read storage only after mount, so server and client render the same markup.
   useEffect(() => {
     dispatch({ type: 'hydrate', state: loadState(readStored()) })
-    markReady()
   }, [])
 
   useEffect(() => {
-    if (!ready) return
+    if (state === null) return
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
     } catch {
       // Quota or privacy mode: keep the in-memory state.
     }
-  }, [state, ready])
+  }, [state])
 
-  const api = useMemo<OrbyApi>(
-    () => ({
-      state,
-      ready,
-      addExpense: i =>
-        dispatch({
-          type: 'addExpense',
-          id: newId(),
-          date: i.date ?? todayISO(),
-          amount: i.amount,
-          category: i.category,
-          accountId: i.accountId,
-          note: i.note,
-          litres: i.litres,
-        }),
-      addIncome: i =>
-        dispatch({
-          type: 'addIncome',
-          id: newId(),
-          date: todayISO(),
-          amount: i.amount,
-          category: i.category,
-          accountId: i.accountId,
-        }),
-      confirmPaid: (commitmentId, accountId) =>
-        dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),
-      setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
-      setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
-    }),
-    [state, ready],
+  const api = useMemo<OrbyApi | null>(
+    () =>
+      state === null
+        ? null
+        : {
+            state,
+            ready: true,
+            addExpense: i =>
+              dispatch({
+                type: 'addExpense',
+                id: newId(),
+                date: i.date ?? todayISO(),
+                amount: i.amount,
+                category: i.category,
+                accountId: i.accountId,
+                note: i.note,
+                litres: i.litres,
+              }),
+            addIncome: i =>
+              dispatch({
+                type: 'addIncome',
+                id: newId(),
+                date: todayISO(),
+                amount: i.amount,
+                category: i.category,
+                accountId: i.accountId,
+              }),
+            confirmPaid: (commitmentId, accountId) =>
+              dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),
+            setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
+            setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
+          },
+    [state],
   )
 
-  return <OrbyContext.Provider value={api}>{children}</OrbyContext.Provider>
+  // Plain background until the stored state is loaded; children never see a null state.
+  if (api === null) return <div className="min-h-dvh bg-bg" />
+  return <OrbyContext value={api}>{children}</OrbyContext>
 }
 
 export function useOrby(): OrbyApi {

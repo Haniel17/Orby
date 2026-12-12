@@ -10,7 +10,7 @@ const TOKENS = [
   '--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--on-accent',
   '--pastel-1', '--pastel-2', '--pastel-3', '--pastel-4',
   '--danger', '--success', '--warning', '--border',
-  '--radius-card', '--radius-pill', '--header-from', '--header-to', '--font-sans',
+  '--radius-card', '--radius-pill', '--header-from', '--header-to', '--on-header', '--font-sans',
 ]
 
 function declarations(id: string): Map<string, string> {
@@ -75,6 +75,14 @@ describe('theme tokens', () => {
       const onAccent = contrast(decls.get('--on-accent')!, decls.get('--accent')!)
       expect(textOnSurface, `${id} text on surface`).toBeGreaterThanOrEqual(4.5)
       expect(onAccent, `${id} on-accent on accent`).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(`${id} on-header ink meets WCAG AA on both header gradient stops`, () => {
+      const decls = declarations(id)
+      const from = contrast(decls.get('--on-header')!, decls.get('--header-from')!)
+      const to = contrast(decls.get('--on-header')!, decls.get('--header-to')!)
+      expect(from, `${id} on-header on header-from`).toBeGreaterThanOrEqual(4.5)
+      expect(to, `${id} on-header on header-to`).toBeGreaterThanOrEqual(4.5)
     })
   }
 })

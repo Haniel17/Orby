@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { loadState, newId, orbyReducer, sampleState } from '@/lib/store'
+import { loadState, newId, orbyReducer, orbyStoreReducer, sampleState } from '@/lib/store'
 import { holdingValue, localToday } from '@/lib/money'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
@@ -194,5 +194,20 @@ describe('sampleState', () => {
 
   it('dates the USD rate with today', () => {
     expect(sampleState(FIXED).usdInr.date).toBe('2026-12-13')
+  })
+})
+
+describe('orbyStoreReducer', () => {
+  it('stays null for non-hydrate actions until the stored state is loaded', () => {
+    expect(orbyStoreReducer(null, { type: 'setPhoto' })).toBeNull()
+    expect(orbyStoreReducer(null, { type: 'setModule', key: 'debts', on: false })).toBeNull()
+  })
+
+  it('takes the loaded state on hydrate and then reduces as normal', () => {
+    const loaded = sampleState(FIXED)
+    const hydrated = orbyStoreReducer(null, { type: 'hydrate', state: loaded })
+    expect(hydrated).toBe(loaded)
+    const next = orbyStoreReducer(hydrated, { type: 'setModule', key: 'debts', on: false })
+    expect(next?.modules.debts).toBe(false)
   })
 })

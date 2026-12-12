@@ -20,6 +20,7 @@
   --radius-pill: 999px;
   --header-from: #e9e6c9;
   --header-to: #c9c3e8;
+  --on-header: #1b1530;
   --font-sans: var(--font-manrope);
 }
 
@@ -43,6 +44,7 @@
   --radius-pill: 999px;
   --header-from: #fbe0ea;
   --header-to: #e6dcf7;
+  --on-header: #2e1f45;
   --font-sans: var(--font-quicksand);
 }
 
@@ -66,6 +68,7 @@
   --radius-pill: 999px;
   --header-from: #e4eaf3;
   --header-to: #c9d6e8;
+  --on-header: #1b2433;
   --font-sans: var(--font-ibm-plex-sans);
 }
 
@@ -89,6 +92,7 @@
   --radius-pill: 999px;
   --header-from: #1f1f24;
   --header-to: #0b0b0d;
+  --on-header: #f2f2f2;
   --font-sans: var(--font-chakra-petch);
 }
 
@@ -112,6 +116,7 @@
   --radius-pill: 999px;
   --header-from: #1a2748;
   --header-to: #0a1128;
+  --on-header: #e8ecf8;
   --font-sans: var(--font-manrope);
 }
 
@@ -135,6 +140,7 @@
   --radius-pill: 999px;
   --header-from: #d7f1f3;
   --header-to: #b5e2e7;
+  --on-header: #0e3a44;
   --font-sans: var(--font-manrope);
 }
 
@@ -158,5 +164,6 @@
   --radius-pill: 999px;
   --header-from: #ffe0c2;
   --header-to: #ffc6a0;
+  --on-header: #3d2314;
   --font-sans: var(--font-nunito);
 }

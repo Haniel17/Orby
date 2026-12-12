@@ -20,10 +20,19 @@
   --color-border: var(--border);
   --color-header-from: var(--header-from);
   --color-header-to: var(--header-to);
-  --radius-card: var(--radius-card);
-  --radius-pill: var(--radius-pill);
-  --font-sans: var(--font-sans);
+  --color-on-header: var(--on-header);
 }
+
+/* Radius utilities read the theme variables directly; a theme key of the same name would be self-referential. */
+@utility rounded-card {
+  border-radius: var(--radius-card);
+}
+
+@utility rounded-pill {
+  border-radius: var(--radius-pill);
+}
+
+/* font-sans keeps Tailwind's built-in theme key; each [data-theme] block overrides --font-sans. */
 
 body {
   background: var(--bg);
