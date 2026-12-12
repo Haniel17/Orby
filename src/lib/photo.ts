@@ -19,17 +19,20 @@ export function fitWithin(w: number, h: number, max: number): { w: number; h: nu
 // Throws when the file cannot be decoded; the caller turns that into a message.
 export async function pictureToDataUrl(file: Blob): Promise<string> {
   const bitmap = await createImageBitmap(file)
-  const { w, h } = fitWithin(bitmap.width, bitmap.height, PHOTO_MAX_SIDE)
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('No canvas support')
-  // A white base keeps transparent PNGs readable when they are saved as JPEG.
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, w, h)
-  ctx.drawImage(bitmap, 0, 0, w, h)
-  bitmap.close()
-  const webp = canvas.toDataURL('image/webp', 0.85)
-  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85)
+  try {
+    const { w, h } = fitWithin(bitmap.width, bitmap.height, PHOTO_MAX_SIDE)
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('No canvas support')
+    // A white base keeps transparent PNGs readable when they are saved as JPEG.
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(bitmap, 0, 0, w, h)
+    const webp = canvas.toDataURL('image/webp', 0.85)
+    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85)
+  } finally {
+    bitmap.close()
+  }
 }

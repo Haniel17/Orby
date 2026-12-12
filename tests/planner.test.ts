@@ -33,7 +33,7 @@ describe('checkPlannerInput', () => {
 describe('layoutDay', () => {
   it('gives an entry its own lane when nothing overlaps it', () => {
     const l = layoutDay([{ id: 'a', start: 540, end: 600 }])
-    expect(l.get('a')).toEqual({ lane: 0, lanes: 1 })
+    expect(l.get('a')).toMatchObject({ lane: 0, lanes: 1 })
   })
 
   it('puts overlapping entries side by side', () => {
@@ -41,8 +41,8 @@ describe('layoutDay', () => {
       { id: 'a', start: 540, end: 660 },
       { id: 'b', start: 600, end: 720 },
     ])
-    expect(l.get('a')).toEqual({ lane: 0, lanes: 2 })
-    expect(l.get('b')).toEqual({ lane: 1, lanes: 2 })
+    expect(l.get('a')).toMatchObject({ lane: 0, lanes: 2 })
+    expect(l.get('b')).toMatchObject({ lane: 1, lanes: 2 })
   })
 
   it('counts the widest overlap in a cluster and treats touching entries as separate', () => {
@@ -60,7 +60,25 @@ describe('layoutDay', () => {
       { id: 'x', start: 540, end: 600 },
       { id: 'y', start: 600, end: 660 },
     ])
-    expect(apart.get('y')).toEqual({ lane: 0, lanes: 1 })
+    expect(apart.get('y')).toMatchObject({ lane: 0, lanes: 1 })
+    expect(apart.get('y')?.cluster).not.toBe(apart.get('x')?.cluster)
+  })
+
+  it('numbers clusters in time order so the screen can group them', () => {
+    const l = layoutDay([
+      { id: 'a', start: 540, end: 600 },
+      { id: 'b', start: 540, end: 600 },
+      { id: 'c', start: 900, end: 960 },
+      { id: 'd', start: 900, end: 930 },
+    ])
+    expect(l.get('a')?.cluster).toBe(0)
+    expect(l.get('c')?.cluster).toBe(1)
+    expect(l.get('d')).toMatchObject({ lanes: 2, cluster: 1 })
+  })
+
+  it('reports more than three columns when four items overlap at once', () => {
+    const four = [1, 2, 3, 4].map(i => ({ id: `e${i}`, start: 600, end: 660 }))
+    expect(layoutDay(four).get('e1')?.lanes).toBe(4)
   })
 })
 

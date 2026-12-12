@@ -1,5 +1,6 @@
 'use client'
 
+import { Check } from 'lucide-react'
 import { THEMES } from '@/lib/themes'
 import { useTheme } from '@/lib/use-theme'
 
@@ -13,7 +14,7 @@ export function ThemePicker() {
         {THEMES.map(t => (
           <label
             key={t.id}
-            className="flex min-w-0 cursor-pointer items-center gap-3 rounded-card border-2 border-transparent bg-surface-2 p-3 has-[:checked]:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
+            className="relative flex min-w-0 cursor-pointer items-center gap-3 rounded-card border-2 border-transparent bg-surface-2 p-3 has-[:checked]:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
           >
             <input
               type="radio"
@@ -33,6 +34,11 @@ export function ThemePicker() {
               <span className="block font-semibold text-text">{t.label}</span>
               <span className="block text-sm text-muted">{t.description}</span>
             </span>
+            {theme === t.id && (
+              <span aria-hidden="true" className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-accent text-on-accent">
+                <Check className="size-4" />
+              </span>
+            )}
           </label>
         ))}
       </div>

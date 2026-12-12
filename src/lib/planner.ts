@@ -42,6 +42,7 @@ const DAY_MIN = 24 * 60
 export interface Lane {
   lane: number // 0-based column
   lanes: number // columns in the overlapping cluster this item belongs to
+  cluster: number // index of the overlapping cluster, in time order
 }
 
 // Greedy columns: overlapping items sit side by side; an item that touches another (ends when it starts) does not overlap it.
@@ -51,13 +52,15 @@ export function layoutDay(items: { id: string; start: number; end: number }[]): 
   let cluster: string[] = []
   let clusterEnd = -1
   let laneEnds: number[] = []
+  let clusterIndex = -1
   const close = () => {
-    for (const id of cluster) out.set(id, { lane: out.get(id)?.lane ?? 0, lanes: laneEnds.length })
+    for (const id of cluster) out.set(id, { ...(out.get(id) as Lane), lanes: laneEnds.length })
     cluster = []
     laneEnds = []
   }
   for (const it of sorted) {
     if (cluster.length > 0 && it.start >= clusterEnd) close()
+    if (cluster.length === 0) clusterIndex++
     let lane = laneEnds.findIndex(e => e <= it.start)
     if (lane === -1) {
       lane = laneEnds.length
@@ -65,7 +68,7 @@ export function layoutDay(items: { id: string; start: number; end: number }[]): 
     } else {
       laneEnds[lane] = it.end
     }
-    out.set(it.id, { lane, lanes: 0 })
+    out.set(it.id, { lane, lanes: 0, cluster: clusterIndex })
     cluster.push(it.id)
     clusterEnd = Math.max(clusterEnd, it.end)
   }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppNav } from '@/components/nav'
+import { SaveStatus } from '@/components/save-status'
 import { OrbyGate } from '@/lib/store'
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -17,7 +18,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-          <OrbyGate>{children}</OrbyGate>
+          <OrbyGate>
+            <SaveStatus />
+            {children}
+          </OrbyGate>
         </main>
       </div>
     </div>

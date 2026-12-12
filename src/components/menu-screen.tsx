@@ -22,15 +22,9 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 }
 
 export function MenuScreen() {
-  const { saveError } = useOrby()
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold text-text">Menu</h1>
-      {saveError && (
-        <p role="alert" className="rounded-card bg-surface-2 p-4 text-sm text-warning">
-          Changes could not be saved on this device, so they last only for this visit. Free up some storage, then try again.
-        </p>
-      )}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           <ProfileCard />

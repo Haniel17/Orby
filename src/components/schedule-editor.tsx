@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { Check } from 'lucide-react'
 import { addDays, isoOf } from '@/lib/planner'
 import { localToday } from '@/lib/money'
 import { scheduleError, shiftsBetween } from '@/lib/schedule'
@@ -63,8 +64,9 @@ export function ScheduleEditor() {
 
   const fieldClass =
     'w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  // Selected chips also get a check mark and a ring, so the state does not rely on colour alone.
   const choice = (on: boolean) =>
-    `flex min-h-11 cursor-pointer items-center rounded-pill px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${on ? 'bg-accent text-on-accent' : 'bg-surface-2 text-text'}`
+    `flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${on ? 'bg-accent font-semibold text-on-accent ring-2 ring-text ring-inset' : 'bg-surface-2 text-text'}`
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,10 +76,12 @@ export function ScheduleEditor() {
           <div className="flex flex-wrap gap-2">
             <label className={choice(draft.kind === 'weekly')}>
               <input type="radio" name="kind" value="weekly" checked={draft.kind === 'weekly'} onChange={() => update({ kind: 'weekly' })} className="sr-only" />
+              {draft.kind === 'weekly' && <Check aria-hidden="true" className="size-4" />}
               Weekly
             </label>
             <label className={choice(draft.kind === 'rotation')}>
               <input type="radio" name="kind" value="rotation" checked={draft.kind === 'rotation'} onChange={() => update({ kind: 'rotation' })} className="sr-only" />
+              {draft.kind === 'rotation' && <Check aria-hidden="true" className="size-4" />}
               Rotation
             </label>
           </div>
@@ -99,6 +103,7 @@ export function ScheduleEditor() {
                       onChange={e => update({ days: e.target.checked ? [...draft.days, d] : draft.days.filter(x => x !== d) })}
                       className="sr-only"
                     />
+                    {on && <Check aria-hidden="true" className="size-4" />}
                     {DAY_NAME[d]}
                   </label>
                 )

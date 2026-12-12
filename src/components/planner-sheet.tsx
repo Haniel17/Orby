@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { checkPlannerInput, type PlannerCheck, type PlannerKind } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
 import type { PlannerEntry } from '@/lib/types'
@@ -19,6 +19,8 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
   const dialogRef = useRef<HTMLDialogElement>(null)
   const targetRef = useRef(target)
   const onCloseRef = useRef(onClose)
+  // The block that opened a deleted entry no longer exists, so focus goes back to Add once the dialog has closed.
+  const refocusAddRef = useRef(false)
 
   useEffect(() => {
     targetRef.current = target
@@ -41,6 +43,10 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
     if (!d) return
     const onNativeClose = () => {
       if (targetRef.current) onCloseRef.current()
+      if (refocusAddRef.current) {
+        refocusAddRef.current = false
+        document.getElementById('planner-add')?.focus()
+      }
     }
     d.addEventListener('close', onNativeClose)
     return () => d.removeEventListener('close', onNativeClose)
@@ -52,12 +58,22 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
       aria-labelledby="planner-sheet-title"
       className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {target && <EntryForm key={target.mode === 'edit' ? target.entry.id : `new-${target.date}`} target={target} onDone={() => onClose()} />}
+      {target && (
+        <EntryForm
+          key={target.mode === 'edit' ? target.entry.id : `new-${target.date}`}
+          target={target}
+          onDone={() => onClose()}
+          onDeleted={() => {
+            refocusAddRef.current = true
+            onClose()
+          }}
+        />
+      )}
     </dialog>
   )
 }
 
-function EntryForm({ target, onDone }: { target: SheetTarget; onDone: () => void }) {
+function EntryForm({ target, onDone, onDeleted }: { target: SheetTarget; onDone: () => void; onDeleted: () => void }) {
   const { addPlannerEntry, updatePlannerEntry, removePlannerEntry } = useOrby()
   const formRef = useRef<HTMLFormElement>(null)
   const entry = target.mode === 'edit' ? target.entry : null
@@ -136,7 +152,7 @@ function EntryForm({ target, onDone }: { target: SheetTarget; onDone: () => void
           {KIND_OPTIONS.map(o => (
             <label
               key={o.value}
-              className={`flex min-h-11 cursor-pointer items-center rounded-pill px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${kind === o.value ? 'bg-accent text-on-accent' : 'bg-surface-2 text-text'}`}
+              className={`flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${kind === o.value ? 'bg-accent font-semibold text-on-accent ring-2 ring-text ring-inset' : 'bg-surface-2 text-text'}`}
             >
               <input
                 type="radio"
@@ -146,6 +162,7 @@ function EntryForm({ target, onDone }: { target: SheetTarget; onDone: () => void
                 onChange={() => setKind(o.value)}
                 className="sr-only"
               />
+              {kind === o.value && <Check aria-hidden="true" className="size-4" />}
               {o.label}
             </label>
           ))}
@@ -221,7 +238,7 @@ function EntryForm({ target, onDone }: { target: SheetTarget; onDone: () => void
               type="button"
               onClick={() => {
                 removePlannerEntry(entry.id)
-                onDone()
+                onDeleted()
               }}
               className="min-h-11 rounded-pill bg-danger px-5 text-sm font-semibold text-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
