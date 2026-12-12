@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Chakra_Petch, IBM_Plex_Sans, Manrope, Nunito, Quicksand } from 'next/font/google'
 import { OrbyProvider } from '@/lib/store'
 import { THEME_INIT_SCRIPT } from '@/lib/themes'
@@ -15,6 +15,16 @@ const nunito = Nunito({ variable: '--font-nunito', subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'Orby',
   description: 'Your money and your month, in one place.',
+}
+
+// viewportFit cover lets the bottom bar sit in the home-indicator area, padded by env(safe-area-inset-bottom).
+// The browser chrome colour follows the OS scheme, not the Orby theme (themes are chosen in-app).
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fdf1f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#121214' },
+  ],
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

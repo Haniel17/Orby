@@ -40,6 +40,26 @@ body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* F1-only shell detailing. Always in the markup; shown only under the racing theme. */
+.f1-only {
+  display: none;
+}
+
+[data-theme="f1"] .f1-only {
+  display: block;
+}
+
+.f1-strip {
+  height: 6px;
+  background-image: conic-gradient(var(--text) 25%, transparent 0 50%, var(--text) 0 75%, transparent 0);
+  background-size: 12px 12px;
+}
+
+[data-theme="f1"] .nav-label {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
