@@ -105,6 +105,13 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
 
+// randomUUID needs a secure context, so plain-http LAN testing falls back to a non-crypto id.
+export function newId(): string {
+  const c = globalThis.crypto as Crypto | undefined
+  if (typeof c?.randomUUID === 'function') return c.randomUUID()
+  return Date.now().toString(36) + Math.random().toString(36).slice(2)
+}
+
 export interface OrbyApi {
   state: OrbyState
   ready: boolean
@@ -152,7 +159,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       addExpense: i =>
         dispatch({
           type: 'addExpense',
-          id: crypto.randomUUID(),
+          id: newId(),
           date: i.date ?? todayISO(),
           amount: i.amount,
           category: i.category,
@@ -163,14 +170,14 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       addIncome: i =>
         dispatch({
           type: 'addIncome',
-          id: crypto.randomUUID(),
+          id: newId(),
           date: todayISO(),
           amount: i.amount,
           category: i.category,
           accountId: i.accountId,
         }),
       confirmPaid: (commitmentId, accountId) =>
-        dispatch({ type: 'confirmPaid', id: crypto.randomUUID(), today: todayISO(), commitmentId, accountId }),
+        dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),
       setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
       setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
     }),

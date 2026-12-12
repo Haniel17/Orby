@@ -1,8 +1,19 @@
-import { describe, it, expect } from 'vitest'
-import { loadState, orbyReducer, sampleState } from '@/lib/store'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { loadState, newId, orbyReducer, sampleState } from '@/lib/store'
 import { holdingValue } from '@/lib/money'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
+
+describe('newId', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('returns distinct non-empty ids when crypto.randomUUID is unavailable', () => {
+    vi.stubGlobal('crypto', {})
+    const ids = Array.from({ length: 50 }, () => newId())
+    expect(ids.every(id => id.length > 0)).toBe(true)
+    expect(new Set(ids).size).toBe(50)
+  })
+})
 
 describe('loadState', () => {
   it('returns the sample when nothing is stored', () => {
