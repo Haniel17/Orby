@@ -4,10 +4,10 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Orb } from '@/components/orb'
 import { useOrbyOptional } from '@/lib/store'
 
-const MIN_FROM_LOAD_MS = 1400 // a fast load still gets the whole intro: orb rises, wordmark settles
-const MIN_ON_SCREEN_MS = 900 // a slow load still shows the orb moving before it leaves, never a blink
-const GROWW_WAIT_MS = 3000 // from page load: Groww holdings get this long to arrive, so the numbers don't change after
-const LEAVE_MS = 1000 // matches the leave animations in globals.css (.splash[data-splash='leave'])
+const MIN_FROM_LOAD_MS = 900 // a fast load still gets the whole intro: orb rises, wordmark settles
+const MIN_ON_SCREEN_MS = 600 // a slow load still shows the orb moving before it leaves, never a blink
+const GROWW_WAIT_MS = 2000 // from page load: Groww holdings get this long to arrive, so the numbers don't change after
+const LEAVE_MS = 800 // matches the leave animations in globals.css (.splash[data-splash='leave'])
 
 // Covers the app from the first paint of every full load (it is in the server HTML, with a still orb), until the
 // data is ready and the intro has played. Then one continuous move into the app (globals.css, .splash).

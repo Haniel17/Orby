@@ -522,6 +522,15 @@ function readUnsent(): number | null {
   }
 }
 
+// The first load of the account and of Groww start as soon as this code runs, before React has built the page,
+// so the opening waits on the network only once. Each is used by the first mount and then dropped.
+let earlyAccount: Promise<AccountState> | null = typeof window === 'undefined' ? null : fetchAccountState()
+let earlyGroww: Promise<GrowwFeed> | null = typeof window === 'undefined' ? null : fetchGroww(false)
+function take<T>(p: T | null, clear: () => void): T | null {
+  clear()
+  return p
+}
+
 // Browsers drop keepalive requests over 64 KB, so only small saves use it; larger ones are sent normally.
 const KEEPALIVE_MAX = 60_000
 
@@ -615,14 +624,14 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     fetchGroww(refresh).then(setGroww)
   }, [])
   useEffect(() => {
-    fetchGroww(false).then(feed => startTransition(() => setGroww(feed)))
+    ;(take(earlyGroww, () => (earlyGroww = null)) ?? fetchGroww(false)).then(feed => startTransition(() => setGroww(feed)))
   }, [])
 
   useEffect(() => {
     let cancelled = false
     const raw = readStored()
     const r = recoverSavedData(raw, backupUnreadable)
-    fetchAccountState().then(account => {
+    ;(take(earlyAccount, () => (earlyAccount = null)) ?? fetchAccountState()).then(account => {
       if (cancelled) return
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
       if (account.kind === 'signed-out') return window.location.assign('/sign-in')
