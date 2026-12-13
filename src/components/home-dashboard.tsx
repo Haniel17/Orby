@@ -107,16 +107,21 @@ export function HomeDashboard() {
         </div>
       </header>
 
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start 2xl:grid-cols-[21rem_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <MonthCard today={today} />
           <ChecklistCard now={localNow(now)} />
           <ComingUpCard today={today} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-          <CashFlowCard today={today} />
-          <div className="grid gap-4 md:gap-6 xl:grid-cols-2">
+        {/* Wide screens: Today becomes a tall column beside cash flow and spending, so the width gets used. */}
+        <div className="grid min-w-0 gap-4 md:gap-6 xl:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0 [&>*>section]:h-full">
+          <div className="xl:col-span-2 2xl:col-span-1">
+            <CashFlowCard today={today} />
+          </div>
+          <div>
             <SpendingCard today={today} />
+          </div>
+          <div className="2xl:col-start-2 2xl:row-span-2 2xl:row-start-1">
             <TodayCard today={today} />
           </div>
         </div>
