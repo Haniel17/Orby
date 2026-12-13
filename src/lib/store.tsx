@@ -21,7 +21,8 @@ import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
-import type { Category, Holding, SchedulePattern } from './types'
+import type { Category, SchedulePattern } from './types'
+import type { GrowwSnapshot } from './groww'
 
 export { sampleState }
 export type { OrbyState }
@@ -361,7 +362,7 @@ export function recoverSavedData(
 export type GrowwFeed =
   | { status: 'loading' }
   | { status: 'off' } // no keys set, or this is not the owner's account
-  | { status: 'ok'; at: number; holdings: Holding[]; refreshing?: boolean }
+  | ({ status: 'ok'; at: number; refreshing?: boolean } & GrowwSnapshot)
   | { status: 'error'; message: string }
 
 // With Groww connected, its holdings replace the Indian stocks typed in by hand, so nothing is counted twice.

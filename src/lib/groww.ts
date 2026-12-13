@@ -131,17 +131,90 @@ export function toHoldings(raw: GrowwRawHolding[], prices: Record<string, number
 
 const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)
 
-export async function growwHoldings(c: GrowwConfig): Promise<Holding[]> {
+// Everything the owner's Groww plan lets us read. Holdings are required; every other part is optional, because a
+// plan may refuse some of them (live prices answer 403 on plans without live data) and that must not hide the rest.
+export interface GrowwFunds {
+  cash: number // paise: clear cash in the Groww account
+  available: number // paise: balance available for delivery (CNC) buys
+  used: number // paise: margin in use
+}
+export interface GrowwPosition {
+  symbol: string
+  quantity: number // net; negative is a short
+  product: string // CNC, MIS, NRML
+}
+export interface GrowwOrder {
+  id: string
+  symbol: string
+  side: string // BUY or SELL
+  quantity: number
+  filled: number
+  status: string
+  at: string
+}
+export interface GrowwSnapshot {
+  holdings: Holding[]
+  livePrices: boolean // false: values are at average buy price
+  funds: GrowwFunds | null
+  positions: GrowwPosition[] | null
+  orders: GrowwOrder[] | null // today's orders only (Groww keeps no longer list)
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0)
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+// Pure: Groww's margin answer as Orby money.
+export function toFunds(p: Record<string, unknown> | undefined): GrowwFunds | null {
+  if (!p || typeof p !== 'object') return null
+  const eq = (p.equity_margin_details ?? {}) as Record<string, unknown>
+  return { cash: paise(num(p.clear_cash)), available: paise(num(eq.cnc_balance_available)), used: paise(num(p.net_margin_used)) }
+}
+
+async function prices(c: GrowwConfig, raw: GrowwRawHolding[]): Promise<Record<string, number> | null> {
+  try {
+    const nse = await lastPrices(
+      c,
+      raw.map(h => `NSE_${h.trading_symbol}`),
+    )
+    const missing = raw.filter(h => !(`NSE_${h.trading_symbol}` in nse)).map(h => `BSE_${h.trading_symbol}`)
+    const bse = missing.length ? await lastPrices(c, missing).catch(() => ({})) : {}
+    return { ...nse, ...bse }
+  } catch {
+    return null // the plan has no live data; holdings are valued at cost instead
+  }
+}
+
+// An optional part: any failure (a refused endpoint, an odd answer) becomes null and is already logged.
+const optional = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null)
+
+export async function growwSnapshot(c: GrowwConfig): Promise<GrowwSnapshot> {
   const body = (await growwGet(c, '/holdings/user')) as { payload?: { holdings?: GrowwRawHolding[] } } | null
   const raw = Array.isArray(body?.payload?.holdings) ? body.payload.holdings : []
-  if (raw.length === 0) return []
-  const nse = await lastPrices(
-    c,
-    raw.map(h => `NSE_${h.trading_symbol}`),
-  )
-  const missing = raw.filter(h => !(`NSE_${h.trading_symbol}` in nse)).map(h => `BSE_${h.trading_symbol}`)
-  const bse = missing.length ? await lastPrices(c, missing).catch(() => ({})) : {}
-  return toHoldings(raw, { ...nse, ...bse }, todayIST())
+  const [live, funds, positions, orders] = await Promise.all([
+    raw.length ? prices(c, raw) : Promise.resolve({}),
+    optional(growwGet(c, '/margins/detail/user').then(b => toFunds((b as { payload?: Record<string, unknown> })?.payload))),
+    optional(
+      growwGet(c, '/positions/user?segment=CASH').then(b =>
+        (((b as { payload?: { positions?: unknown[] } })?.payload?.positions ?? []) as Record<string, unknown>[])
+          .map(p => ({ symbol: str(p.trading_symbol), quantity: num(p.quantity), product: str(p.product) }))
+          .filter(p => p.symbol && p.quantity !== 0),
+      ),
+    ),
+    optional(
+      growwGet(c, '/order/list?segment=CASH&page=0&page_size=50').then(b =>
+        (((b as { payload?: { order_list?: unknown[] } })?.payload?.order_list ?? []) as Record<string, unknown>[]).map(o => ({
+          id: str(o.groww_order_id),
+          symbol: str(o.trading_symbol),
+          side: str(o.transaction_type),
+          quantity: num(o.quantity),
+          filled: num(o.filled_quantity),
+          status: str(o.order_status),
+          at: str(o.created_at),
+        })),
+      ),
+    ),
+  ])
+  return { holdings: toHoldings(raw, live ?? {}, todayIST()), livePrices: live !== null, funds, positions, orders }
 }
 
 // For the server logs: which step failed, Groww's status, the shape of its answer and its own message.

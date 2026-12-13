@@ -657,41 +657,97 @@ export function DepositsScreen() {
   )
 }
 
-// Where the Indian stocks come from. Hidden until Groww keys are set for this account.
+// Everything the owner's Groww plan lets Orby read, in one card. Hidden until Groww keys are set for this account.
+// Parts the plan refuses are simply absent; the one that changes the numbers (no live prices) is said plainly.
 function GrowwStatus({ feed, onRefresh }: { feed: GrowwFeed; onRefresh(): void }) {
   if (feed.status === 'off') return null
   const busy = feed.status === 'loading' || (feed.status === 'ok' && feed.refreshing)
   const time = feed.status === 'ok' ? new Date(feed.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : ''
   return (
-    <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
-      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${feed.status === 'error' ? 'bg-red-500' : 'bg-accent'}`} />
-      <p className="min-w-0 flex-1">
-        {feed.status === 'loading' && 'Connecting to Groww…'}
-        {feed.status === 'ok' && (
-          <>
-            <span className="font-semibold">Groww connected</span>
-            <span className="text-muted">
-              {' '}
-              · {feed.holdings.length} {feed.holdings.length === 1 ? 'stock' : 'stocks'} · live prices at {time}. Indian stocks come from
-              Groww.
-            </span>
-          </>
-        )}
-        {feed.status === 'error' && (
-          <>
-            <span className="font-semibold">Groww didn&rsquo;t answer.</span> <span className="text-muted">{feed.message}</span>
-          </>
-        )}
-      </p>
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={busy}
-        aria-label="Refresh Groww holdings"
-        className="grid size-9 shrink-0 place-items-center rounded-full bg-bg text-text disabled:opacity-50"
-      >
-        <RefreshCw aria-hidden="true" className={`size-4 ${busy ? 'animate-spin' : ''}`} />
-      </button>
+    <section aria-labelledby="groww-heading" className="flex flex-col gap-4 rounded-3xl bg-surface p-5">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${feed.status === 'error' ? 'bg-red-500' : 'bg-accent'}`} />
+        <div className="min-w-0 flex-1">
+          <h2 id="groww-heading" className="font-semibold">
+            {feed.status === 'loading' ? 'Connecting to Groww…' : feed.status === 'error' ? 'Groww didn’t answer' : 'Groww'}
+          </h2>
+          <p role="status" className="text-sm text-muted">
+            {feed.status === 'ok' && `${feed.holdings.length} ${feed.holdings.length === 1 ? 'stock' : 'stocks'} · updated ${time}`}
+            {feed.status === 'error' && feed.message}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={busy}
+          aria-label="Refresh from Groww"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-bg text-text transition-opacity disabled:opacity-50"
+        >
+          <RefreshCw aria-hidden="true" className={`size-4 ${busy ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      {feed.status === 'ok' && (
+        <>
+          {!feed.livePrices && (
+            <p className="rounded-2xl bg-bg px-4 py-3 text-sm text-muted">
+              Your Groww API plan doesn’t include live prices, so Groww stocks are valued at what you paid for them.
+            </p>
+          )}
+          {feed.funds && (
+            <dl className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['Cash', feed.funds.cash],
+                  ['To invest', feed.funds.available],
+                  ['Margin used', feed.funds.used],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="rounded-2xl bg-bg px-3 py-3">
+                  <dt className="text-xs text-muted">{label}</dt>
+                  <dd className="mt-1 truncate font-semibold tabular-nums">{formatINR(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {feed.positions && feed.positions.length > 0 && (
+            <GrowwList title="Open positions">
+              {feed.positions.map(p => (
+                <li key={`${p.symbol}-${p.product}`} className="flex justify-between gap-3">
+                  <span className="truncate font-medium">{p.symbol}</span>
+                  <span className="shrink-0 text-muted tabular-nums">
+                    {p.quantity > 0 ? `${p.quantity} long` : `${-p.quantity} short`} · {p.product}
+                  </span>
+                </li>
+              ))}
+            </GrowwList>
+          )}
+          {feed.orders && feed.orders.length > 0 && (
+            <GrowwList title="Today’s orders">
+              {feed.orders.map(o => (
+                <li key={o.id} className="flex justify-between gap-3">
+                  <span className="truncate font-medium">
+                    <span className={o.side === 'SELL' ? 'text-red-500' : 'text-accent'}>{o.side === 'SELL' ? 'Sell' : 'Buy'}</span>{' '}
+                    {o.symbol}
+                  </span>
+                  <span className="shrink-0 text-muted tabular-nums">
+                    {o.filled}/{o.quantity} · {o.status.replaceAll('_', ' ').toLowerCase()}
+                  </span>
+                </li>
+              ))}
+            </GrowwList>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function GrowwList({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <ul className="flex flex-col gap-2 text-sm">{children}</ul>
     </div>
   )
 }

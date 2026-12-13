@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextTokenExpiry, toHoldings } from '@/lib/groww'
+import { nextTokenExpiry, toFunds, toHoldings } from '@/lib/groww'
 import { withGroww, type GrowwFeed } from '@/lib/store'
 import { sampleState } from '@/lib/sample-data'
 import { totp } from '@/lib/totp'
@@ -48,7 +48,7 @@ describe('withGroww', () => {
   const s = sampleState()
   it('swaps typed-in Indian stocks for Groww ones and keeps everything else', () => {
     const groww = toHoldings([{ isin: 'I', trading_symbol: 'INFY', quantity: 1, average_price: 1500 }], {}, '2026-12-13')
-    const merged = withGroww(s, { status: 'ok', at: 0, holdings: groww })
+    const merged = withGroww(s, { status: 'ok', at: 0, holdings: groww, livePrices: false, funds: null, positions: null, orders: null })
     expect(merged.holdings.filter(h => h.kind === 'in-stock')).toEqual(groww)
     expect(merged.holdings.filter(h => h.kind !== 'in-stock')).toEqual(s.holdings.filter(h => h.kind !== 'in-stock'))
   })
@@ -56,5 +56,18 @@ describe('withGroww', () => {
     for (const feed of [{ status: 'off' }, { status: 'loading' }, { status: 'error', message: 'x' }] as GrowwFeed[]) {
       expect(withGroww(s, feed)).toBe(s)
     }
+  })
+})
+
+describe('toFunds', () => {
+  it('reads cash, delivery balance and margin used in rupees and returns paise', () => {
+    expect(toFunds({ clear_cash: 1520.5, net_margin_used: 10, equity_margin_details: { cnc_balance_available: 1500.25 } })).toEqual({
+      cash: 152050,
+      available: 150025,
+      used: 1000,
+    })
+  })
+  it('gives null when Groww sent nothing', () => {
+    expect(toFunds(undefined)).toBeNull()
   })
 })
