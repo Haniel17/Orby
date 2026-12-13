@@ -122,11 +122,13 @@ body {
 /* The opening animation (components/opening-splash.tsx). Only opacity and transform move, so phones run it off the
    main thread and it stays smooth while the app is built underneath. The backdrop is the page colour itself, so
    light and dark both open without a flash.
-   In: the sphere fades up while turning into place, and its four ink ribbons pour in through its round edge one after
-   another, alternately from above and below; then the name rises. While the data is still on its way the sphere
-   sways gently.
-   Out, as one move (700ms, LEAVE_MS): the sphere gathers in, then turns on and opens out as it fades; the ribbons
-   drift apart; the cover fades and the app rises into place underneath. */
+   In (about 1s from first paint): the sphere turns into place as its four ribbons sweep in through its round edge, one
+   after another and alternately from above and below, solid the whole way (a fade would show grey scraps); then the
+   name rises. While data is still on its way the sphere sways gently. The component waits for the intro to finish
+   before leaving, so nothing is ever cut short.
+   Out, as one move (640ms, LEAVE_MS): the name drops away, the sphere draws in a touch, then turns on and opens out
+   as it fades; the cover fades and the app rises into place underneath. Every leave animation starts exactly where
+   the intro ended, and the sway keeps running through it, so there is no snap at the handoff. */
 .splash[data-splash='leave'] {
   pointer-events: none;
 }
@@ -137,91 +139,84 @@ body {
 .splash-word {
   will-change: transform, opacity;
 }
-.splash-mark {
-  animation: splash-pop 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
+/* A clip-path, not rounded overflow: iPhone Safari doesn't clip moving layers with border-radius alone. */
 .splash-sphere {
-  animation: splash-settle 1100ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  clip-path: circle(50%);
+  animation: splash-settle 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.splash-mark {
+  animation:
+    splash-fade 260ms linear both,
+    splash-grow 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .splash-breathe {
-  animation: splash-sway 3.2s ease-in-out 1.2s infinite;
+  animation: splash-sway 4s ease-in-out 1s infinite;
 }
 .splash-ribbon {
-  animation: splash-pour 900ms cubic-bezier(0.16, 1, 0.3, 1) calc(90ms + var(--i) * 95ms) both;
+  animation: splash-pour 760ms cubic-bezier(0.25, 1, 0.5, 1) calc(40ms + var(--i) * 75ms) both;
 }
 .splash-word {
-  animation: splash-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both;
+  animation: splash-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) 320ms both;
 }
 .splash[data-splash='leave'] .splash-mark {
-  animation: splash-open 680ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
-}
-.splash[data-splash='leave'] .splash-breathe {
-  animation: none;
+  animation: splash-open 640ms cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 .splash[data-splash='leave'] .splash-sphere {
-  animation: splash-turn 680ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
-}
-.splash[data-splash='leave'] .splash-ribbon {
-  animation: splash-drift 680ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
+  animation: splash-turn 640ms cubic-bezier(0.5, 0, 0.25, 1) forwards;
 }
 .splash[data-splash='leave'] .splash-word {
-  animation: splash-word-out 220ms ease-in forwards;
+  animation: splash-word-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 .splash[data-splash='leave'] .splash-backdrop {
-  animation: splash-lift 480ms cubic-bezier(0.4, 0, 0.2, 1) 180ms forwards;
+  animation: splash-lift 440ms cubic-bezier(0.4, 0, 0.2, 1) 180ms forwards;
 }
-@keyframes splash-pop {
+@keyframes splash-fade {
   from {
     opacity: 0;
-    transform: scale(0.86);
+  }
+}
+@keyframes splash-grow {
+  from {
+    transform: scale(0.9);
   }
 }
 @keyframes splash-settle {
   from {
-    transform: rotate(-40deg);
+    transform: rotate(-28deg);
   }
 }
 @keyframes splash-sway {
   50% {
-    transform: rotate(4deg) scale(1.02);
+    transform: rotate(3deg) scale(1.015);
   }
 }
 @keyframes splash-pour {
   from {
-    opacity: 0;
-    transform: translateY(calc(var(--dir) * 75%));
-  }
-  35% {
-    opacity: 1;
+    transform: translateY(calc(var(--dir) * 104%));
   }
 }
 @keyframes splash-rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
 }
 @keyframes splash-open {
   0% {
     transform: scale(1);
   }
-  28% {
+  26% {
     opacity: 1;
-    transform: scale(0.93);
+    transform: scale(0.94);
   }
   100% {
     opacity: 0;
-    transform: scale(1.5);
+    transform: scale(1.55);
   }
 }
 @keyframes splash-turn {
   to {
-    transform: rotate(35deg);
-  }
-}
-@keyframes splash-drift {
-  to {
-    transform: translateY(calc(var(--dir) * -18%));
+    transform: rotate(28deg);
   }
 }
 @keyframes splash-lift {
@@ -240,12 +235,12 @@ body {
 [data-shell-main],
 [data-shell-nav] {
   transition:
-    opacity 480ms ease-out 220ms,
-    transform 700ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
+    opacity 440ms cubic-bezier(0.4, 0, 0.2, 1) 200ms,
+    transform 760ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
 }
 body:has(.splash[data-splash='show']) [data-shell-main] {
   opacity: 0;
-  transform: scale(0.965);
+  transform: scale(0.97);
 }
 body:has(.splash[data-splash='show']) [data-shell-nav] {
   opacity: 0;

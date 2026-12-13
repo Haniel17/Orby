@@ -1,13 +1,11 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { FOLD_SHIFT, FoldGradient, RIBBONS, VIEWBOX } from '@/components/mark'
 import { useOrbyOptional } from '@/lib/store'
 
-const MIN_FROM_LOAD_MS = 1050 // a fast load still gets the whole intro: ribbons pour in, the sphere turns, the name settles
-const MIN_ON_SCREEN_MS = 500 // a slow load still shows the mark before it leaves, never a blink
 const GROWW_WAIT_MS = 2000 // from page load: Groww holdings get this long to arrive, so the numbers don't change after
-const LEAVE_MS = 700 // matches the leave animations in globals.css (.splash[data-splash='leave'])
+const LEAVE_MS = 640 // matches the leave animations in globals.css (.splash[data-splash='leave'])
 
 // Each moving part is its own full-size layer on the same 100×100 box, so every move is a transform or a fade the
 // browser runs off the main thread: smooth even while the app is being built underneath.
@@ -20,17 +18,24 @@ export function OpeningSplash() {
   const loaded = api !== null
   const settled = loaded && api.groww.status !== 'loading'
   const [phase, setPhase] = useState<'show' | 'leave' | 'gone'>('show')
-  const [mountedAt] = useState(() => (typeof performance === 'undefined' ? 0 : performance.now()))
+  const [introDone, setIntroDone] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  // The intro is done when its own animations are, however late the page painted or hydrated. The endless sway is
+  // left out; with reduced motion there is nothing to wait for.
+  useEffect(() => {
+    const intro = (ref.current?.getAnimations({ subtree: true }) ?? []).filter(a => a.effect?.getTiming().iterations !== Infinity)
+    const done = () => setIntroDone(true)
+    Promise.all(intro.map(a => a.finished)).then(done, done)
+  }, [])
 
   useEffect(() => {
-    if (!loaded || phase !== 'show') return
+    if (!loaded || !introDone || phase !== 'show') return
     // performance.now() counts from the start of the page load.
-    const now = performance.now()
-    const intro = Math.max(0, MIN_FROM_LOAD_MS - now, mountedAt + MIN_ON_SCREEN_MS - now)
-    const wait = settled ? intro : Math.max(intro, GROWW_WAIT_MS - now)
+    const wait = settled ? 0 : Math.max(0, GROWW_WAIT_MS - performance.now())
     const leave = setTimeout(() => setPhase('leave'), wait)
     return () => clearTimeout(leave)
-  }, [loaded, settled, phase, mountedAt])
+  }, [loaded, introDone, settled, phase])
 
   useEffect(() => {
     if (phase !== 'leave') return
@@ -41,13 +46,13 @@ export function OpeningSplash() {
 
   if (phase === 'gone') return null
   return (
-    <div aria-hidden="true" data-splash={phase} className="splash fixed inset-0 z-[100] grid place-items-center overflow-hidden">
+    <div ref={ref} aria-hidden="true" data-splash={phase} className="splash fixed inset-0 z-[100] grid place-items-center overflow-hidden">
       <div className="splash-backdrop absolute inset-0 bg-bg" />
       <div className="relative flex flex-col items-center gap-6">
         <div className="splash-mark relative size-32 text-text">
           <div className="splash-breathe size-full">
-            {/* The sphere's round clip; the ribbons pour in through it from above and below in turn. */}
-            <div className="splash-sphere relative isolate size-full overflow-hidden rounded-full">
+            {/* The sphere's round clip (globals.css); the ribbons pour in through it from above and below in turn. */}
+            <div className="splash-sphere relative size-full">
               {RIBBONS.map((d, i) => (
                 <svg
                   key={i}
