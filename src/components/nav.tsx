@@ -47,7 +47,7 @@ function ItemBody({ Icon, label, active }: { Icon: LucideIcon; label: string; ac
       >
         <Icon aria-hidden="true" className="size-5" />
       </span>
-      <span className={`nav-label md:sr-only lg:not-sr-only ${active ? 'font-semibold' : ''}`}>{label}</span>
+      <span className={`md:sr-only lg:not-sr-only ${active ? 'font-semibold' : ''}`}>{label}</span>
     </>
   )
 }
@@ -138,7 +138,7 @@ function MoreSheet({ open, onClose, openTasks }: { open: boolean; onClose: () =>
 
   const detail: Record<string, string> = {
     '/tasks': openTasks === undefined ? 'Your to-do list' : openTasks === 0 ? 'All done' : `${openTasks} to do`,
-    '/menu': 'Profile, theme, work schedule',
+    '/menu': 'Profile, work schedule, modules',
   }
 
   return (

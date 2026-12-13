@@ -37,7 +37,7 @@
   border-radius: var(--radius-pill);
 }
 
-/* font-sans keeps Tailwind's built-in theme key; each [data-theme] block overrides --font-sans. */
+/* font-sans keeps Tailwind's built-in theme key; themes.css sets --font-sans. */
 
 body {
   background: var(--bg);
@@ -51,33 +51,6 @@ body {
 ::selection {
   background: var(--accent);
   color: var(--on-accent);
-}
-
-/* F1-only shell detailing. Always in the markup; shown only under the racing theme. */
-.f1-only {
-  display: none;
-}
-
-[data-theme="f1"] .f1-only {
-  display: block;
-}
-
-.f1-strip {
-  height: 6px;
-  background-image: conic-gradient(var(--text) 25%, transparent 0 50%, var(--text) 0 75%, transparent 0);
-  background-size: 12px 12px;
-}
-
-[data-theme="f1"] .nav-label {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-/* Phone bottom bar is narrow (75px per item); tighter tracking keeps the uppercase labels inside it. */
-@media (max-width: 47.99rem) {
-  [data-theme="f1"] .nav-label {
-    letter-spacing: 0.04em;
-  }
 }
 
 @keyframes sheet-up {

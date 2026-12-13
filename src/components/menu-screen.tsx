@@ -3,7 +3,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Avatar } from '@/components/avatar'
 import { ScheduleEditor } from '@/components/schedule-editor'
-import { ThemePicker } from '@/components/theme-picker'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
 import { useOrby } from '@/lib/store'
 
@@ -28,9 +27,6 @@ export function MenuScreen() {
       <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <ProfileCard />
-          <Card id="theme" title="Theme">
-            <ThemePicker />
-          </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <Card id="work-schedule" title="Work schedule">

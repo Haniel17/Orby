@@ -33,7 +33,7 @@ const dayLabelFmt = utcFmt({ weekday: 'long', day: 'numeric', month: 'long' })
 const rangeFmt = utcFmt({ day: 'numeric', month: 'short' })
 
 const KIND_LABEL: Record<PlanItem['kind'], string> = { task: 'Task', event: 'Event', due: 'Due', shift: 'Work' }
-// Pastel fills per kind. Ink comes from --on-pastel, which each theme sets to pass AA on every pastel.
+// Pastel fills per kind. Ink comes from --on-pastel, which passes AA on every pastel (tests/themes.test.ts).
 const KIND_FILL: Record<PlanItem['kind'], string> = { task: 'bg-pastel-2', event: 'bg-pastel-1', due: 'bg-pastel-3', shift: 'bg-pastel-4' }
 const KIND_ICON: Record<PlanItem['kind'], LucideIcon> = { task: ListChecks, event: CalendarDays, due: Receipt, shift: BriefcaseBusiness }
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'

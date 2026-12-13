@@ -1,211 +1,33 @@
-/* One block per theme. Every block must declare every token (tests/themes.test.ts enforces it). */
+/* Orby's one look: warm cream pages, black ink and controls, and a pastel set for cards.
+   Every token is declared here once (tests/themes.test.ts checks them and their contrast). */
 
-[data-theme="default"] {
-  --bg: #121214;
-  --surface: #1c1c20;
-  --surface-2: #26262b;
-  --text: #f4f2ee;
-  --muted: #a3a1a8;
-  --accent: #c9b8f5;
-  --on-accent: #1b1530;
-  --pastel-1: #f2c4ce;
-  --pastel-2: #c6d9c0;
-  --pastel-3: #f3e3a1;
-  --pastel-4: #c9b8f5;
-  --danger: #ff8a80;
-  --success: #8fd9a0;
-  --warning: #f3c969;
-  --border: rgba(255, 255, 255, 0.08);
-  --radius-card: 28px;
-  --radius-pill: 999px;
-  --header-from: #e9e6c9;
-  --header-to: #c9c3e8;
-  --on-header: #1b1530;
-  --on-pastel: #1b1530;
-  --font-sans: var(--font-manrope);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #08080a;
-  --on-rail: #f4f2ee;
-  --rail-muted: #a3a1a8;
-  --rail-active: #c9b8f5;
-}
-
-[data-theme="her"] {
-  --bg: #fdf1f5;
-  --surface: #ffffff;
-  --surface-2: #fbe6ee;
-  --text: #4b3560;
-  --muted: #76618a;
-  --accent: #b9a3e8;
-  --on-accent: #2e1f45;
-  --pastel-1: #f4a6c0;
-  --pastel-2: #cdbdf2;
-  --pastel-3: #f9d2c2;
-  --pastel-4: #f7c6d9;
-  --danger: #b3264f;
-  --success: #237a5c;
-  --warning: #8a5410;
-  --border: rgba(75, 53, 96, 0.12);
+:root {
+  color-scheme: light;
+  --bg: #f6f1e5;
+  --surface: #fdfaf3;
+  --surface-2: #ece6d8;
+  --text: #141414;
+  --muted: #67625a;
+  --accent: #141414;
+  --on-accent: #f6f1e5;
+  --pastel-1: #f3bddb;
+  --pastel-2: #b4cbec;
+  --pastel-3: #f5d773;
+  --pastel-4: #e4dccb;
+  --danger: #b3261e;
+  --success: #2e7a3f;
+  --warning: #8a5a00;
+  --border: rgba(20, 20, 20, 0.09);
   --radius-card: 24px;
   --radius-pill: 999px;
-  --header-from: #fbe0ea;
-  --header-to: #e6dcf7;
-  --on-header: #2e1f45;
-  --on-pastel: #2e1f45;
-  --font-sans: var(--font-quicksand);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #4b3560;
-  --on-rail: #fdf1f5;
-  --rail-muted: #d8c6e4;
-  --rail-active: #f6bfd5;
-}
-
-[data-theme="professional"] {
-  --bg: #f4f6fa;
-  --surface: #ffffff;
-  --surface-2: #eef1f6;
-  --text: #1b2433;
-  --muted: #5b6b82;
-  --accent: #1f3a5f;
-  --on-accent: #ffffff;
-  --pastel-1: #c9d6e8;
-  --pastel-2: #dde5f0;
-  --pastel-3: #afc0d6;
-  --pastel-4: #e9edf3;
-  --danger: #b42318;
-  --success: #137a4b;
-  --warning: #8a5300;
-  --border: rgba(27, 36, 51, 0.1);
-  --radius-card: 10px;
-  --radius-pill: 999px;
-  --header-from: #e4eaf3;
-  --header-to: #c9d6e8;
-  --on-header: #1b2433;
-  --on-pastel: #1b2433;
-  --font-sans: var(--font-ibm-plex-sans);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #1b2433;
-  --on-rail: #ffffff;
-  --rail-muted: #aab6c8;
-  --rail-active: #9cc1ff;
-}
-
-[data-theme="f1"] {
-  --bg: #0b0b0d;
-  --surface: #16161a;
-  --surface-2: #1f1f24;
-  --text: #f2f2f2;
-  --muted: #9a9aa2;
-  --accent: #e10600;
-  --on-accent: #ffffff;
-  --pastel-1: #b84de8;
-  --pastel-2: #00d26a;
-  --pastel-3: #ffd800;
-  --pastel-4: #f2f2f2;
-  --danger: #ff4d4d;
-  --success: #00d26a;
-  --warning: #ffd800;
-  --border: rgba(255, 255, 255, 0.1);
-  --radius-card: 4px;
-  --radius-pill: 999px;
-  --header-from: #1f1f24;
-  --header-to: #0b0b0d;
-  --on-header: #f2f2f2;
-  --on-pastel: #0b0b0d;
-  --font-sans: var(--font-chakra-petch);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #000000;
-  --on-rail: #f2f2f2;
-  --rail-muted: #9a9aa2;
-  --rail-active: #ff4d47;
-}
-
-[data-theme="midnight"] {
-  --bg: #0a1128;
-  --surface: #111b38;
-  --surface-2: #1a2748;
-  --text: #e8ecf8;
-  --muted: #9aa6c7;
-  --accent: #8fb6ff;
-  --on-accent: #0a1128;
-  --pastel-1: #7fa7e8;
-  --pastel-2: #a7c4f2;
-  --pastel-3: #c3d6f7;
-  --pastel-4: #6f8fd0;
-  --danger: #ff8a8a;
-  --success: #7be0a3;
-  --warning: #ffd166;
-  --border: rgba(190, 210, 255, 0.12);
-  --radius-card: 22px;
-  --radius-pill: 999px;
-  --header-from: #1a2748;
-  --header-to: #0a1128;
-  --on-header: #e8ecf8;
-  --on-pastel: #0a1128;
-  --font-sans: var(--font-manrope);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #050a1a;
-  --on-rail: #e8ecf8;
-  --rail-muted: #9aa6c7;
-  --rail-active: #8fb6ff;
-}
-
-[data-theme="ocean"] {
-  --bg: #eef9fa;
-  --surface: #ffffff;
-  --surface-2: #ddf3f5;
-  --text: #0e3a44;
-  --muted: #3f6c78;
-  --accent: #0b7385;
-  --on-accent: #ffffff;
-  --pastel-1: #7fd1d9;
-  --pastel-2: #a8e0e3;
-  --pastel-3: #5fb8c6;
-  --pastel-4: #c9eef0;
-  --danger: #b3261e;
-  --success: #1e7f5c;
-  --warning: #8a5a00;
-  --border: rgba(14, 58, 68, 0.1);
-  --radius-card: 20px;
-  --radius-pill: 999px;
-  --header-from: #d7f1f3;
-  --header-to: #b5e2e7;
-  --on-header: #0e3a44;
-  --on-pastel: #0e3a44;
-  --font-sans: var(--font-manrope);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #0e3a44;
-  --on-rail: #ffffff;
-  --rail-muted: #a9cdd4;
-  --rail-active: #7fe0ea;
-}
-
-[data-theme="sunrise"] {
-  --bg: #fff6ee;
-  --surface: #ffffff;
-  --surface-2: #fde9d9;
-  --text: #3d2314;
-  --muted: #7a5a47;
-  --accent: #e8643c;
-  --on-accent: #2a1208;
-  --pastel-1: #ffb38a;
-  --pastel-2: #ffd08a;
-  --pastel-3: #f59c7a;
-  --pastel-4: #ffe3c2;
-  --danger: #b3261e;
-  --success: #2e7d32;
-  --warning: #8c5300;
-  --border: rgba(61, 35, 20, 0.1);
-  --radius-card: 26px;
-  --radius-pill: 999px;
-  --header-from: #ffe0c2;
-  --header-to: #ffc6a0;
-  --on-header: #3d2314;
-  --on-pastel: #3d2314;
-  --font-sans: var(--font-nunito);
-  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
-  --rail: #3d2314;
-  --on-rail: #fff6ee;
-  --rail-muted: #d9b9a3;
-  --rail-active: #ffb38f;
+  --header-from: #f7e3a6;
+  --header-to: #f3c9df;
+  --on-header: #141414;
+  --on-pastel: #141414;
+  --font-sans: var(--font-jakarta);
+  /* Side menu panel on laptops: the black slab with a pink active item. */
+  --rail: #141414;
+  --on-rail: #f6f1e5;
+  --rail-muted: #a8a399;
+  --rail-active: #f3a9d0;
 }

@@ -31,12 +31,11 @@ export function Avatar({ size }: { size: number }) {
     )
   }
 
-  // pastel-4 is light in every theme, so the initials use a fixed dark ink that reads on it.
   return (
     <span
       aria-label={label}
       role="img"
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-pastel-4 font-semibold text-[#1b1530]"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-pastel-4 font-semibold text-on-pastel"
       style={{ ...style, fontSize: Math.round(size * 0.4) }}
     >
       <span aria-hidden="true">{initials(name)}</span>

@@ -407,7 +407,7 @@ function readStored(): string | null {
   }
 }
 
-// Save status lives outside React state, like the theme: the write happens in an effect, and a
+// Save status lives outside React state: the write happens in an effect, and a
 // setState there would cascade a render.
 let saveFailed = false
 const saveListeners = new Set<() => void>()
