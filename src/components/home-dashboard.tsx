@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
+import { MarketClock } from '@/components/market-clock'
 import { Amount } from '@/components/money'
 import { monthlyFlow } from '@/lib/cashflow'
 import { CATEGORY_LABEL } from '@/lib/categories'
@@ -159,6 +160,8 @@ export function HomeDashboard() {
           Add income
         </Link>
       </div>
+
+      {on('investments') && <MarketClock />}
 
       <SubscriptionReminders />
 

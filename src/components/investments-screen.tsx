@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { InvestmentQuickAdd } from '@/components/add-investment-sheet'
 import { LineChart, type LinePoint } from '@/components/line-chart'
+import { MarketClock } from '@/components/market-clock'
 import { Amount } from '@/components/money'
 import { formatINR, formatUSD, holdingValue, localToday, maturityValue, parseRupees, percentShares } from '@/lib/money'
 import {
@@ -127,6 +128,7 @@ export function InvestmentsScreen() {
         </p>
       </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+        <MarketClock />
         <GrowwStatus feed={groww} onRefresh={refreshGroww} />
         <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} usdInr={usdInr} summary={summary} live={live} />
       </div>

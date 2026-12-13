@@ -281,3 +281,15 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
     scroll-behavior: auto !important;
   }
 }
+
+/* Market hours bar (components/market-clock.tsx): each session grows in from its opening time. */
+.market-grow {
+  transform-origin: left;
+  animation: market-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes market-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
