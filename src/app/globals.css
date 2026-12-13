@@ -119,67 +119,107 @@ body {
   }
 }
 
-/* The opening animation (components/opening-splash.tsx). In: the orb rises out of the dark and the wordmark
-   settles. Out, as one move: the orb gathers then opens outward, a ring cut from its centre (--splash-hole) reveals
-   the app, and the app settles into place underneath. */
-@property --splash-hole {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
+/* The opening animation (components/opening-splash.tsx). Only opacity and transform move, which phones run off the
+   main thread, so it stays smooth while the app loads underneath.
+   In: the orb rises out of the dark and the wordmark settles.
+   Out, as one move (1000ms, LEAVE_MS): the orb breathes in, then out as a ring of light sweeps across the screen;
+   the dark lifts and the app rises into place underneath. */
 .splash[data-splash='leave'] {
   pointer-events: none;
-  mask-image: radial-gradient(circle at 50% 50%, transparent var(--splash-hole), #000 calc(var(--splash-hole) + 90px));
-  animation: splash-reveal 1100ms cubic-bezier(0.65, 0, 0.25, 1) forwards;
-}
-@keyframes splash-reveal {
-  0% {
-    --splash-hole: 0px;
-  }
-  20% {
-    --splash-hole: 0px;
-  }
-  100% {
-    --splash-hole: 160vmax;
-    opacity: 0.6;
-  }
 }
 .splash-halo {
   background: radial-gradient(circle, rgba(56, 189, 248, 0.16), rgba(37, 99, 235, 0.05) 45%, transparent 70%);
   animation: splash-breathe 3.2s ease-in-out infinite;
 }
+.splash-orb {
+  animation: splash-orb-in 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.splash-word {
+  animation: splash-word-in 900ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+.splash-bloom {
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    transparent 52%,
+    rgba(56, 189, 248, 0.5) 64%,
+    rgba(186, 230, 253, 0.7) 68%,
+    rgba(56, 189, 248, 0.25) 73%,
+    transparent 80%
+  );
+}
+.splash[data-splash='leave'] .splash-backdrop {
+  animation: splash-lift 750ms cubic-bezier(0.4, 0, 0.2, 1) 250ms forwards;
+}
+.splash[data-splash='leave'] .splash-halo-out {
+  animation: splash-halo-out 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.splash[data-splash='leave'] .splash-orb {
+  animation: splash-orb-out 1000ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.splash[data-splash='leave'] .splash-bloom {
+  animation: splash-bloom 820ms cubic-bezier(0.3, 0.4, 0.4, 1) 180ms forwards;
+}
+.splash[data-splash='leave'] .splash-word {
+  animation: splash-word-out 280ms ease-in forwards;
+}
 @keyframes splash-breathe {
   50% {
     opacity: 0.55;
-    scale: 0.9;
+    transform: scale(0.9);
   }
 }
 @keyframes splash-orb-in {
   from {
     opacity: 0;
-    transform: scale(0.72);
-    filter: blur(10px);
+    transform: scale(0.72) translateY(12px);
   }
 }
 @keyframes splash-word-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
-    letter-spacing: 0.24em;
+    transform: translateY(10px) scale(0.96);
   }
 }
 @keyframes splash-orb-out {
   0% {
     transform: scale(1);
   }
-  22% {
+  20% {
+    opacity: 1;
     transform: scale(0.9);
-    filter: blur(0);
+  }
+  80% {
+    opacity: 0;
   }
   100% {
     opacity: 0;
-    transform: scale(2.8);
-    filter: blur(8px);
+    transform: scale(2.4);
+  }
+}
+@keyframes splash-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    /* --bloom-to (set by OpeningSplash) is the scale at which the ring reaches the screen's corners. */
+    transform: scale(var(--bloom-to, 8));
+  }
+}
+@keyframes splash-halo-out {
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes splash-lift {
+  to {
+    opacity: 0;
   }
 }
 @keyframes splash-word-out {
@@ -188,20 +228,33 @@ body {
     transform: translateY(6px);
   }
 }
-/* While the splash is up the app waits slightly small and faded; as it leaves, the app settles in with the reveal.
+/* While the splash is up the app waits slightly small and faded; as the dark lifts, the app rises into place.
    Only the page content moves: a transform on the nav's parent would unpin the fixed bottom bar. */
 [data-shell-main],
 [data-shell-nav] {
   transition:
-    opacity 700ms ease-out 200ms,
-    transform 1100ms cubic-bezier(0.22, 1, 0.36, 1) 120ms;
+    opacity 650ms ease-out 250ms,
+    transform 950ms cubic-bezier(0.22, 1, 0.36, 1) 150ms;
 }
 body:has(.splash[data-splash='show']) [data-shell-main] {
   opacity: 0;
-  transform: scale(0.96);
+  transform: scale(0.965);
 }
 body:has(.splash[data-splash='show']) [data-shell-nav] {
   opacity: 0;
+}
+
+/* The green glow at the top of Investments. It hangs off <body> rather than the page, so page animations, which
+   move the page, can never shift it. */
+:root.theme-market body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 28rem;
+  pointer-events: none;
+  background: radial-gradient(60% 100% at 50% 0%, color-mix(in oklab, var(--accent) 7%, transparent), transparent);
+  animation: market-glow 900ms ease-out;
 }
 
 @keyframes sheet-up {

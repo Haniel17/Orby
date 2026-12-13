@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -505,7 +506,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     fetchGroww(refresh).then(setGroww)
   }, [])
   useEffect(() => {
-    fetchGroww(false).then(setGroww)
+    fetchGroww(false).then(feed => startTransition(() => setGroww(feed)))
   }, [])
 
   useEffect(() => {
@@ -517,14 +518,18 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
       if (account.kind === 'signed-out') return window.location.assign('/sign-in')
       synced.current = account.kind !== 'offline'
+      // The first render of the whole app is a transition, so React builds it in small slices and the opening orb
+      // keeps turning smoothly while it does.
       if (account.kind === 'saved') {
         // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
         if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
-        return adopt(account)
+        return startTransition(() => adopt(account))
       }
       holdFirstSave.current = r.holdFirstSave
-      setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
-      dispatch({ type: 'hydrate', state: r.state })
+      startTransition(() => {
+        setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
+        dispatch({ type: 'hydrate', state: r.state })
+      })
     })
     return () => {
       cancelled = true

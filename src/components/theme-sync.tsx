@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { glideColours } from '@/components/market-theme'
 import { useOrby } from '@/lib/store'
 
 export const THEME_KEY = 'orby:theme'
@@ -11,8 +12,12 @@ const BAR = { light: '#f6f1e5', dark: '#12110e' }
 // the first paint, with no flash of the other look.
 export function ThemeSync() {
   const theme = useOrby().state.theme ?? 'system'
+  const applied = useRef<string | null>(null)
   useEffect(() => {
     const root = document.documentElement
+    // A change picked in Menu glides; the first apply on load happens behind the opening animation.
+    if (applied.current !== null && applied.current !== theme) glideColours()
+    applied.current = theme
     root.classList.toggle('theme-light', theme === 'light')
     root.classList.toggle('theme-dark', theme === 'dark')
     // The phone's status and browser bars match the chosen look too.
