@@ -287,6 +287,17 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
   transform-origin: left;
   animation: market-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* A session that is trading right now breathes softly. */
+.market-grow.market-live {
+  animation:
+    market-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    market-glow 2.4s ease-in-out 700ms infinite;
+}
+@keyframes market-glow {
+  50% {
+    opacity: 0.6;
+  }
+}
 @keyframes market-grow {
   from {
     opacity: 0;
