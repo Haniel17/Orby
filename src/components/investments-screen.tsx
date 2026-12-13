@@ -1,7 +1,9 @@
 'use client'
 
-import { useState } from 'react'
-import { CalendarClock, ChartColumnBig, ChartLine, ChartPie, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { CalendarClock, ChartColumnBig, ChartLine, ChartPie, Plus, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
+import { InvestmentQuickAdd } from '@/components/add-investment-sheet'
 import { LineChart, type LinePoint } from '@/components/line-chart'
 import { Amount } from '@/components/money'
 import { formatINR, formatUSD, holdingValue, localToday, maturityValue, percentShares } from '@/lib/money'
@@ -87,14 +89,16 @@ export function InvestmentsScreen() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+      <InvestmentQuickAdd />
       <section aria-labelledby="investments-heading" className="flex min-w-0 flex-col gap-5">
         <Headline summary={summary} view={view} onView={setView} />
+        <StatTiles summary={summary} />
         {view === 'growth' && <GrowthView tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />}
         {view === 'allocation' && <AllocationView summary={summary} asOf={asOf} />}
         {view === 'contributors' && <ContributorsView holdings={state.holdings} usdInr={usdInr} />}
         <p className="text-xs text-muted">
-          {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {rupeesPerUsd(usdInr)} as of {fmtDate(state.usdInr.date)}.
-          Fixed deposits counted at principal.
+          {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {rupeesPerUsd(usdInr)} as of {fmtDate(state.usdInr.date)}. Fixed
+          deposits counted at principal.
         </p>
       </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
@@ -154,7 +158,49 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
         <span className="font-normal text-muted">on stocks and funds</span>
       </p>
       <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href="/investments?add=in-stock" scroll={false} className={`${addPill} bg-text text-bg`}>
+          <Plus aria-hidden="true" className="size-4" />
+          Add investment
+        </Link>
+        <Link href="/investments?add=fd" scroll={false} className={`${addPill} bg-surface text-text hover:bg-surface-2`}>
+          <Plus aria-hidden="true" className="size-4" />
+          Fixed deposit
+        </Link>
+      </div>
     </div>
+  )
+}
+
+const addPill = `inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-sm font-semibold transition-colors ${focusRing}`
+
+function Tile({ label, children, tone = 'text-text' }: { label: string; children: ReactNode; tone?: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-surface p-3.5">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={`mt-1 truncate text-[0.9375rem] font-semibold tabular-nums sm:text-lg ${tone}`}>{children}</dd>
+    </div>
+  )
+}
+
+// Stocks and funds only, so the return is not diluted by deposits held at principal.
+// Whole rupees so three tiles fit side by side on a phone.
+const rupees = (paise: number) => formatINR(Math.round(paise / 100) * 100)
+
+function StatTiles({ summary }: { summary: PortfolioSummary }) {
+  const market = (['in-stock', 'us-stock', 'mutual-fund'] as const).map(t => summary.byType[t])
+  const invested = market.reduce((s, t) => s + t.invested, 0)
+  const value = market.reduce((s, t) => s + t.value, 0)
+  const { amount, pct } = summary.gain
+  return (
+    <dl className="grid grid-cols-3 gap-2">
+      <Tile label="Invested">{rupees(invested)}</Tile>
+      <Tile label="Worth now">{rupees(value)}</Tile>
+      <Tile label="Return" tone={toneOf(amount)}>
+        {signOf(amount)}
+        {pct === null ? formatINR(Math.abs(amount)) : `${Math.abs(pct).toFixed(1)}%`}
+      </Tile>
+    </dl>
   )
 }
 
@@ -422,7 +468,17 @@ function HoldingsCard({
         <h2 id="holdings-heading" className="text-lg font-semibold text-text">
           Holdings
         </h2>
-        <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
+        <div className="flex items-center gap-3">
+          <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
+          <Link
+            href={`/investments?add=${tab === 'all' ? 'in-stock' : tab}`}
+            scroll={false}
+            className={`grid size-9 place-items-center rounded-full bg-text text-bg ${focusRing}`}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            <span className="sr-only">Add to {current.label.toLowerCase()}</span>
+          </Link>
+        </div>
       </div>
       {/* One scrolling row on a phone, so the chips never stack into a block. */}
       <div
@@ -470,7 +526,10 @@ function Monogram({ text }: { text: string }) {
       aria-hidden="true"
       className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-[0.625rem] font-bold tracking-tight text-text"
     >
-      {text.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase()}
+      {text
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, 4)
+        .toUpperCase()}
     </span>
   )
 }
@@ -488,8 +547,8 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
         <p className="truncate text-sm font-semibold text-text" title={h.name}>
           {h.name}
         </p>
-        <p className="text-xs text-muted">
-          {qtyFmt.format(h.quantity)} {unit}
+        <p className="text-xs text-muted tabular-nums">
+          {qtyFmt.format(h.quantity)} {unit} · avg {fmt(h.buyPrice)}
         </p>
         <p className="text-xs text-muted tabular-nums">Invested {fmt(costOf(h))}</p>
       </div>
@@ -530,5 +589,50 @@ function FdRow({ f, asOf }: { f: FixedDeposit; asOf: string }) {
       </div>
       <Amount paise={f.principal} className="shrink-0 text-sm font-semibold whitespace-nowrap text-text" />
     </li>
+  )
+}
+
+// Finance › Fixed deposits: every deposit, the next one to mature, and a way to add one.
+export function DepositsScreen() {
+  const { state } = useOrby()
+  const asOf = localToday().toISOString().slice(0, 10)
+  const total = state.fds.reduce((s, f) => s + f.principal, 0)
+  const atMaturity = state.fds.filter(f => daysToMaturity(f, asOf) >= 0).reduce((s, f) => s + maturityValue(f), 0)
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <InvestmentQuickAdd />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-text">Fixed deposits</h1>
+          <p className="mt-1 text-sm text-muted">
+            <Amount paise={total} className="font-semibold text-text" /> deposited · about {formatINR(atMaturity)} at maturity for those
+            still running
+          </p>
+        </div>
+        <Link href="/finance/deposits?add=fd" scroll={false} className={`${addPill} bg-text text-bg`}>
+          <Plus aria-hidden="true" className="size-4" />
+          Add fixed deposit
+        </Link>
+      </div>
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <section aria-labelledby="fd-list-heading" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
+          <h2 id="fd-list-heading" className="text-lg font-semibold text-text">
+            All deposits
+          </h2>
+          {state.fds.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">No fixed deposits yet.</p>
+          ) : (
+            <ul className="mt-1 flex flex-col divide-y divide-border">
+              {[...state.fds]
+                .sort((a, b) => a.maturityDate.localeCompare(b.maturityDate))
+                .map(f => (
+                  <FdRow key={f.id} f={f} asOf={asOf} />
+                ))}
+            </ul>
+          )}
+        </section>
+        <MaturityNote fds={state.fds} asOf={asOf} />
+      </div>
+    </div>
   )
 }

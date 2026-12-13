@@ -317,7 +317,7 @@ function ComingUpCard({ today }: { today: Date }) {
 }
 
 // Income against spending for the last six months, with this month's totals and what was kept.
-function CashFlowCard({ today }: { today: Date }) {
+export function CashFlowCard({ today }: { today: Date }) {
   const { state } = useOrby()
   const months = monthlyFlow(state.txns, today, FLOW_MONTHS)
   const current = months[months.length - 1]
@@ -329,7 +329,7 @@ function CashFlowCard({ today }: { today: Date }) {
 
   return (
     <section aria-labelledby="flow-heading" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
-      <CardHeader id="flow-heading" title="Cash flow" action={<CardLink href="/finance#transactions">Transactions</CardLink>} />
+      <CardHeader id="flow-heading" title="Cash flow" action={<CardLink href="/finance/transactions">Transactions</CardLink>} />
       <p className="text-sm text-muted">
         Last {FLOW_MONTHS} months
         {months.slice(0, -1).every(m => m.income === 0 && m.spent === 0) && ' · earlier months fill in as you log transactions'}
@@ -410,7 +410,7 @@ function FlowStat({ label, tone, children }: { label: string; tone: string; chil
   )
 }
 
-function SpendingCard({ today }: { today: Date }) {
+export function SpendingCard({ today }: { today: Date }) {
   const { state } = useOrby()
   const from = isoOf(new Date(periodStart(today, state.payday)))
   const to = isoOf(today)

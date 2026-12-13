@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { keepUnreadableBackup, loadState, newId, orbyReducer, orbyStoreReducer, readState, recoverSavedData, sampleState } from '@/lib/store'
+import {
+  keepUnreadableBackup,
+  loadState,
+  newId,
+  orbyReducer,
+  orbyStoreReducer,
+  readState,
+  recoverSavedData,
+  sampleState,
+} from '@/lib/store'
 import { accountBalance, holdingValue, localToday, netWorth, netWorthInputs } from '@/lib/money'
 import type { OrbyState } from '@/lib/sample-data'
 
@@ -173,12 +182,19 @@ describe('readState and the unreadable-data backup', () => {
   })
 
   it('reports not kept when the write fails, and never throws', () => {
-    const fake = { getItem: () => null, setItem: () => { throw new Error('quota') } }
+    const fake = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota')
+      },
+    }
     expect(keepUnreadableBackup(fake, '{bad')).toBe(false)
   })
 
   it('reports not kept, and overwrites nothing, once ten copies are held', () => {
-    const initial = Object.fromEntries(['orby:v1.backup', ...Array.from({ length: 9 }, (_, i) => `orby:v1.backup.${i + 2}`)].map(k => [k, `old ${k}`]))
+    const initial = Object.fromEntries(
+      ['orby:v1.backup', ...Array.from({ length: 9 }, (_, i) => `orby:v1.backup.${i + 2}`)].map(k => [k, `old ${k}`]),
+    )
     const { store, fake } = storeWith(initial)
     expect(keepUnreadableBackup(fake, '{new')).toBe(false)
     expect([...store.values()].includes('{new')).toBe(false)
@@ -278,21 +294,44 @@ describe('orbyReducer', () => {
 
   it('confirmPaid ignores a month that is not an occurrence in the current period', () => {
     const s = sampleState(FIXED)
-    expect(orbyReducer(s, { type: 'confirmPaid', id: 'tx-x', today: '2026-12-13', commitmentId: 'com-rent', accountId: 'acc-icici', month: '2026-11' })).toBe(s)
+    expect(
+      orbyReducer(s, {
+        type: 'confirmPaid',
+        id: 'tx-x',
+        today: '2026-12-13',
+        commitmentId: 'com-rent',
+        accountId: 'acc-icici',
+        month: '2026-11',
+      }),
+    ).toBe(s)
   })
 })
 
 describe('orbyReducer money input and other actions', () => {
   it('ignores an expense whose amount is not a positive whole number of paise', () => {
     const s = sampleState(FIXED)
-    const base = { type: 'addExpense' as const, id: 'tx-x', date: '2026-12-13', today: '2026-12-13', category: 'food' as const, accountId: 'acc-hdfc' }
+    const base = {
+      type: 'addExpense' as const,
+      id: 'tx-x',
+      date: '2026-12-13',
+      today: '2026-12-13',
+      category: 'food' as const,
+      accountId: 'acc-hdfc',
+    }
     expect(orbyReducer(s, { ...base, amount: 45.5 })).toBe(s)
     expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
   })
 
   it('ignores an income whose amount is not a positive whole number of paise', () => {
     const s = sampleState(FIXED)
-    const base = { type: 'addIncome' as const, id: 'tx-y', date: '2026-12-13', today: '2026-12-13', category: 'extra-income' as const, accountId: 'acc-hdfc' }
+    const base = {
+      type: 'addIncome' as const,
+      id: 'tx-y',
+      date: '2026-12-13',
+      today: '2026-12-13',
+      category: 'extra-income' as const,
+      accountId: 'acc-hdfc',
+    }
     expect(orbyReducer(s, { ...base, amount: 10.5 })).toBe(s)
     expect(orbyReducer(s, { ...base, amount: 0 })).toBe(s)
   })
@@ -338,12 +377,20 @@ describe('money dates are real and not in the future', () => {
 describe('payDebt', () => {
   const s = sampleState(FIXED)
   const pay = { type: 'payDebt' as const, id: 'tx-cc', today: '2026-12-13', debtId: 'debt-cc', month: '2026-12' }
-  const netWorthOf = (st: OrbyState) => netWorth({ accounts: st.accounts, txns: st.txns, usdInr: st.usdInr.rate, ...netWorthInputs(st) }).total
+  const netWorthOf = (st: OrbyState) =>
+    netWorth({ accounts: st.accounts, txns: st.txns, usdInr: st.usdInr.rate, ...netWorthInputs(st) }).total
 
   it('records the monthly due as an expense from the chosen account and marks it paid for the occurrence', () => {
     const next = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
     expect(next.debts.find(d => d.id === 'debt-cc')?.paid).toEqual({ '2026-12': 'acc-icici' })
-    expect(next.txns.at(-1)).toMatchObject({ id: 'tx-cc', type: 'expense', amount: 185000, accountId: 'acc-icici', category: 'other', note: 'Credit card' })
+    expect(next.txns.at(-1)).toMatchObject({
+      id: 'tx-cc',
+      type: 'expense',
+      amount: 185000,
+      accountId: 'acc-icici',
+      category: 'other',
+      note: 'Credit card',
+    })
   })
 
   it('lowers the debt owed by the amount paid, so paying a debt keeps net worth the same', () => {
@@ -362,11 +409,29 @@ describe('payDebt', () => {
   })
 
   it('pays each occurrence its own amount: the first takes the monthly due, the second what is left', () => {
-    const two = { ...s, payday: 30, debts: [{ id: 'd', kind: 'loan' as const, name: 'Loan', owed: 50000, monthlyDue: 34000, dueDay: 29, paid: {} }] }
-    const first = orbyReducer(two, { type: 'payDebt', id: 't1', today: '2026-03-01', debtId: 'd', accountId: 'acc-icici', month: '2026-02' })
+    const two = {
+      ...s,
+      payday: 30,
+      debts: [{ id: 'd', kind: 'loan' as const, name: 'Loan', owed: 50000, monthlyDue: 34000, dueDay: 29, paid: {} }],
+    }
+    const first = orbyReducer(two, {
+      type: 'payDebt',
+      id: 't1',
+      today: '2026-03-01',
+      debtId: 'd',
+      accountId: 'acc-icici',
+      month: '2026-02',
+    })
     expect(first.txns.at(-1)).toMatchObject({ amount: 34000 })
     expect(first.debts[0]).toMatchObject({ owed: 16000, paid: { '2026-02': 'acc-icici' } })
-    const second = orbyReducer(first, { type: 'payDebt', id: 't2', today: '2026-03-01', debtId: 'd', accountId: 'acc-icici', month: '2026-03' })
+    const second = orbyReducer(first, {
+      type: 'payDebt',
+      id: 't2',
+      today: '2026-03-01',
+      debtId: 'd',
+      accountId: 'acc-icici',
+      month: '2026-03',
+    })
     expect(second.txns.at(-1)).toMatchObject({ amount: 16000 })
     expect(second.debts[0].owed).toBe(0)
   })
@@ -386,7 +451,15 @@ describe('payDebt', () => {
 })
 
 describe('addTransfer', () => {
-  const base = { type: 'addTransfer' as const, id: 'tx-t', date: '2026-12-13', today: '2026-12-13', amount: 200000, fromId: 'acc-hdfc', toId: 'acc-icici' }
+  const base = {
+    type: 'addTransfer' as const,
+    id: 'tx-t',
+    date: '2026-12-13',
+    today: '2026-12-13',
+    amount: 200000,
+    fromId: 'acc-hdfc',
+    toId: 'acc-icici',
+  }
 
   it('moves money between two of the user accounts and records it as a transfer', () => {
     const s = sampleState(FIXED)
@@ -401,8 +474,7 @@ describe('addTransfer', () => {
   it('leaves income and spending totals unchanged', () => {
     const s = sampleState(FIXED)
     const next = orbyReducer(s, base)
-    const sumOf = (txns: typeof s.txns, type: 'income' | 'expense') =>
-      txns.filter(t => t.type === type).reduce((n, t) => n + t.amount, 0)
+    const sumOf = (txns: typeof s.txns, type: 'income' | 'expense') => txns.filter(t => t.type === type).reduce((n, t) => n + t.amount, 0)
     expect(sumOf(next.txns, 'income')).toBe(sumOf(s.txns, 'income'))
     expect(sumOf(next.txns, 'expense')).toBe(sumOf(s.txns, 'expense'))
   })
@@ -488,7 +560,11 @@ describe('planner entries', () => {
   })
 
   it('updates an entry in place and can drop its times', () => {
-    const next = orbyReducer(s, { type: 'updatePlannerEntry', id: 'pl-dentist', entry: { date: '2026-12-21', title: 'Dentist', kind: 'event' } })
+    const next = orbyReducer(s, {
+      type: 'updatePlannerEntry',
+      id: 'pl-dentist',
+      entry: { date: '2026-12-21', title: 'Dentist', kind: 'event' },
+    })
     const changed = next.planner.find(e => e.id === 'pl-dentist')
     expect(changed).toMatchObject({ date: '2026-12-21', title: 'Dentist' })
     expect(changed?.start).toBeUndefined()
@@ -538,7 +614,60 @@ describe('loadState validates the planner and schedule it will read', () => {
     const s = sampleState(FIXED)
     const badDays = { ...s, profile: { name: 'Other' }, schedule: { kind: 'weekly', days: 'mon', start: '09:00', end: '18:00' } }
     const badTime = { ...s, profile: { name: 'Other' }, planner: [{ ...s.planner[0], start: 9 }] }
-    const badRotation = { ...s, profile: { name: 'Other' }, schedule: { kind: 'rotation', on: 4, off: 2, anchor: 'soon', start: '07:00', end: '15:00' } }
+    const badRotation = {
+      ...s,
+      profile: { name: 'Other' },
+      schedule: { kind: 'rotation', on: 4, off: 2, anchor: 'soon', start: '07:00', end: '15:00' },
+    }
     for (const bad of [badDays, badTime, badRotation]) expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
+  })
+})
+
+describe('adding investments', () => {
+  it('addPurchase adds to a held stock and survives a save and reload', () => {
+    const s = sampleState(FIXED)
+    const infy = s.holdings.find(h => h.symbol === 'INFY')!
+    const next = orbyReducer(s, {
+      type: 'addPurchase',
+      id: 'h-new',
+      today: '2026-12-13',
+      entry: { kind: 'in-stock', symbol: 'infy', name: '', quantity: 5, price: 170000, date: '2026-12-13' },
+    })
+    const after = next.holdings.find(h => h.id === infy.id)!
+    expect(next.holdings).toHaveLength(s.holdings.length)
+    expect(after.quantity).toBe(infy.quantity + 5)
+    expect(after.history.at(-1)).toBe(holdingValue(after))
+    expect(loadState(JSON.stringify(next)).holdings).toEqual(next.holdings)
+  })
+
+  it('addPurchase and addFd ignore input that fails the checks', () => {
+    const s = sampleState(FIXED)
+    const future = orbyReducer(s, {
+      type: 'addPurchase',
+      id: 'x',
+      today: '2026-12-13',
+      entry: { kind: 'us-stock', symbol: 'NVDA', name: 'Nvidia', quantity: 2, price: 14000, date: '2026-12-14' },
+    })
+    expect(future).toBe(s)
+    const noBank = orbyReducer(s, {
+      type: 'addFd',
+      id: 'f',
+      today: '2026-12-13',
+      entry: { bank: '', principal: 100, ratePct: 7, startDate: '2026-01-01', maturityDate: '2027-01-01' },
+    })
+    expect(noBank).toBe(s)
+  })
+
+  it('addFd adds a deposit that counts in net worth at principal', () => {
+    const s = sampleState(FIXED)
+    const next = orbyReducer(s, {
+      type: 'addFd',
+      id: 'fd-new',
+      today: '2026-12-13',
+      entry: { bank: 'Axis', principal: 5_000_000, ratePct: 7.1, startDate: '2026-12-01', maturityDate: '2027-12-01' },
+    })
+    expect(next.fds.at(-1)).toMatchObject({ id: 'fd-new', bank: 'Axis', principal: 5_000_000 })
+    const nw = (x: OrbyState) => netWorth({ accounts: x.accounts, txns: x.txns, ...netWorthInputs(x), usdInr: x.usdInr.rate }).total
+    expect(nw(next) - nw(s)).toBe(5_000_000)
   })
 })

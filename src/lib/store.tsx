@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, isTask, toTask, type TaskInput } from './tasks'
+import { applyPurchase, checkFd, checkPurchase, toFd, type FdInput, type PurchaseInput } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
@@ -171,7 +172,17 @@ export function keepUnreadableBackup(storage: Pick<Storage, 'getItem' | 'setItem
 
 export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
-  | { type: 'addExpense'; id: string; date: string; today: string; amount: number; category: Category; accountId: string; note?: string; litres?: number }
+  | {
+      type: 'addExpense'
+      id: string
+      date: string
+      today: string
+      amount: number
+      category: Category
+      accountId: string
+      note?: string
+      litres?: number
+    }
   | { type: 'addIncome'; id: string; date: string; today: string; amount: number; category: 'salary' | 'extra-income'; accountId: string }
   | { type: 'addTransfer'; id: string; date: string; today: string; amount: number; fromId: string; toId: string; note?: string }
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string; month: string }
@@ -187,6 +198,8 @@ export type OrbyAction =
   | { type: 'updateTask'; id: string; entry: TaskInput }
   | { type: 'toggleTask'; id: string }
   | { type: 'removeTask'; id: string }
+  | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput }
+  | { type: 'addFd'; id: string; today: string; entry: FdInput }
 
 const NAME_MAX = 60
 // The same rule the date inputs enforce: a real calendar date, and not after today.
@@ -226,7 +239,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
         ...state,
         txns: [
           ...state.txns,
-          { id: action.id, date: action.date, amount: action.amount, type: 'income', accountId: action.accountId, category: action.category },
+          {
+            id: action.id,
+            date: action.date,
+            amount: action.amount,
+            type: 'income',
+            accountId: action.accountId,
+            category: action.category,
+          },
         ],
       }
     case 'addTransfer': {
@@ -265,9 +285,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       if (!c || !occurrence || c.paid[occurrence.month] !== undefined) return state
       return {
         ...state,
-        commitments: state.commitments.map(x =>
-          x.id === c.id ? { ...x, paid: { ...x.paid, [occurrence.month]: action.accountId } } : x,
-        ),
+        commitments: state.commitments.map(x => (x.id === c.id ? { ...x, paid: { ...x.paid, [occurrence.month]: action.accountId } } : x)),
         txns: [
           ...state.txns,
           {
@@ -292,9 +310,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return {
         ...state,
         debts: state.debts.map(x =>
-          x.id === d.id
-            ? { ...x, owed: x.owed - amount, paid: { ...x.paid, [action.month]: action.accountId } }
-            : x,
+          x.id === d.id ? { ...x, owed: x.owed - amount, paid: { ...x.paid, [action.month]: action.accountId } } : x,
         ),
         txns: [
           ...state.txns,
@@ -339,6 +355,12 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'removeTask':
       if (!state.tasks.some(x => x.id === action.id)) return state
       return { ...state, tasks: state.tasks.filter(x => x.id !== action.id) }
+    case 'addPurchase':
+      if (checkPurchase(action.entry, action.today)) return state
+      return { ...state, holdings: applyPurchase(state.holdings, action.entry, action.id) }
+    case 'addFd':
+      if (checkFd(action.entry, action.today)) return state
+      return { ...state, fds: [...state.fds, toFd(action.id, action.entry)] }
     case 'setName': {
       const name = action.name.trim()
       if (name === '' || name.length > NAME_MAX) return state
@@ -381,6 +403,8 @@ export interface OrbyApi {
   toggleTask(id: string): void
   removeTask(id: string): void
   payDebt(debtId: string, accountId: string, month: string): void
+  addPurchase(i: PurchaseInput): void
+  addFd(i: FdInput): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
   // True when that unreadable copy was written to a backup key; false if it could not be kept.
@@ -447,7 +471,11 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
   // A reducer rather than useState, so the read result can be set from the mount effect without a cascading render.
   const [recovery, setRecovery] = useReducer((_: Recovery, next: Recovery) => next, NO_RECOVERY)
-  const saveError = useSyncExternalStore(subscribeSave, () => saveFailed, () => false)
+  const saveError = useSyncExternalStore(
+    subscribeSave,
+    () => saveFailed,
+    () => false,
+  )
 
   // Set on startup when unreadable data could not be backed up; cleared by the first save that is skipped.
   const holdFirstSave = useRef(false)
@@ -532,6 +560,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
             toggleTask: id => dispatch({ type: 'toggleTask', id }),
             removeTask: id => dispatch({ type: 'removeTask', id }),
+            addPurchase: i => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i }),
+            addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
             saveError,
           },
     [state, saveError, recovery],

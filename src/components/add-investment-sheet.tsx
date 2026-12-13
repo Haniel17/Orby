@@ -1,0 +1,364 @@
+'use client'
+
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { X } from 'lucide-react'
+import { checkFd, checkPurchase, matchingHolding, normalSymbol, toFd, type FdInput, type PurchaseInput } from '@/lib/investing'
+import { formatINR, formatUSD, localToday, maturityValue, parseRupees } from '@/lib/money'
+import { useOrby } from '@/lib/store'
+
+export type InvestKind = 'in-stock' | 'us-stock' | 'mutual-fund' | 'fd'
+const KINDS: { value: InvestKind; label: string }[] = [
+  { value: 'in-stock', label: 'Indian stock' },
+  { value: 'us-stock', label: 'US stock' },
+  { value: 'mutual-fund', label: 'Mutual fund' },
+  { value: 'fd', label: 'Fixed deposit' },
+]
+const isInvestKind = (x: string | null): x is InvestKind => KINDS.some(k => k.value === x)
+
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const fieldClass = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text placeholder:text-muted ${focusRing}`
+const qtyFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 })
+
+// Opened by ?add=in-stock, us-stock, mutual-fund or fd on the page that mounts it; closing keeps the page.
+export function InvestmentQuickAdd() {
+  return (
+    <Suspense fallback={null}>
+      <UrlDriven />
+    </Suspense>
+  )
+}
+
+function UrlDriven() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const add = useSearchParams().get('add')
+  return <AddInvestmentSheet kind={isInvestKind(add) ? add : null} onClose={() => router.replace(pathname, { scroll: false })} />
+}
+
+// Native modal dialog, as the expense sheet: bottom sheet on phones, centred from md.
+function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const kindRef = useRef(kind)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    kindRef.current = kind
+    onCloseRef.current = onClose
+  })
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (kind && !d.open) d.showModal()
+    if (!kind && d.open) d.close()
+  }, [kind])
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    const onNativeClose = () => {
+      if (kindRef.current) onCloseRef.current()
+    }
+    d.addEventListener('close', onNativeClose)
+    return () => d.removeEventListener('close', onNativeClose)
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="invest-title"
+      className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card md:open:animate-none"
+    >
+      {kind && <InvestForm key={kind} initial={kind} onDone={onClose} />}
+    </dialog>
+  )
+}
+
+function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => void }) {
+  const [kind, setKind] = useState<InvestKind>(initial)
+  return (
+    <div className="flex flex-col gap-5 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="invest-title" className="text-xl font-semibold">
+          Add investment
+        </h2>
+        <button type="button" onClick={onDone} className={`grid size-10 place-items-center rounded-full bg-surface-2 ${focusRing}`}>
+          <X aria-hidden="true" className="size-5" />
+          <span className="sr-only">Close</span>
+        </button>
+      </div>
+      <div role="group" aria-label="What you bought" className="grid grid-cols-2 gap-2">
+        {KINDS.map(k => (
+          <button
+            key={k.value}
+            type="button"
+            aria-pressed={kind === k.value}
+            onClick={() => setKind(k.value)}
+            className={`h-11 rounded-pill px-3 text-sm font-medium transition-colors ${focusRing} ${
+              kind === k.value ? 'bg-text text-bg' : 'bg-surface-2 text-text hover:bg-bg'
+            }`}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      {kind === 'fd' ? <FdForm onDone={onDone} /> : <PurchaseForm key={kind} kind={kind} onDone={onDone} />}
+    </div>
+  )
+}
+
+function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {children}
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </div>
+  )
+}
+
+function Actions({ onDone, error }: { onDone: () => void; error: string }) {
+  return (
+    <>
+      <p role="alert" className="text-sm text-danger empty:hidden">
+        {error}
+      </p>
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onDone}
+          className={`flex-1 rounded-pill bg-surface-2 px-5 py-3 font-semibold text-text ${focusRing}`}
+        >
+          Cancel
+        </button>
+        <button type="submit" className={`flex-1 rounded-pill bg-accent px-5 py-3 font-semibold text-on-accent ${focusRing}`}>
+          Save
+        </button>
+      </div>
+    </>
+  )
+}
+
+// A plain decimal like 12 or 12.3456; anything else is NaN, which the checks refuse.
+const parseQty = (text: string) => (/^\d*\.?\d+$/.test(text.trim().replace(/,/g, '')) ? Number(text.trim().replace(/,/g, '')) : NaN)
+
+function PurchaseForm({ kind, onDone }: { kind: PurchaseInput['kind']; onDone: () => void }) {
+  const { state, addPurchase } = useOrby()
+  const today = localToday().toISOString().slice(0, 10)
+  const [symbol, setSymbol] = useState('')
+  const [name, setName] = useState('')
+  const [qty, setQty] = useState('')
+  const [price, setPrice] = useState('')
+  const [date, setDate] = useState(today)
+  const [error, setError] = useState('')
+
+  const usd = kind === 'us-stock'
+  const fmt = usd ? formatUSD : formatINR
+  const unit = kind === 'mutual-fund' ? 'units' : 'shares'
+  const parsedPrice = parseRupees(price.replace(/^\$\s*/, ''))
+  const quantity = parseQty(qty)
+  const existing = symbol.trim() ? matchingHolding(state.holdings, kind, symbol) : undefined
+  const total = parsedPrice.ok && quantity > 0 ? Math.round(quantity * parsedPrice.paise) : null
+  const newAverage =
+    existing && total !== null ? Math.round((existing.quantity * existing.buyPrice + total) / (existing.quantity + quantity)) : null
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!parsedPrice.ok && price.trim() !== '') return setError(parsedPrice.error)
+    const entry: PurchaseInput = { kind, symbol, name, quantity, price: parsedPrice.ok ? parsedPrice.paise : 0, date }
+    const problem = checkPurchase(entry, today)
+    if (problem) return setError(problem)
+    addPurchase(entry)
+    onDone()
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="inv-symbol" label="Symbol">
+          <input
+            id="inv-symbol"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={20}
+            placeholder={usd ? 'AAPL' : kind === 'mutual-fund' ? 'FLEXI-CAP' : 'INFY'}
+            value={symbol}
+            onChange={e => {
+              setSymbol(e.target.value.toUpperCase())
+              setError('')
+            }}
+            className={`${fieldClass} uppercase`}
+          />
+        </Field>
+        <Field id="inv-name" label="Name (optional)">
+          <input
+            id="inv-name"
+            autoComplete="off"
+            maxLength={60}
+            placeholder={existing?.name ?? 'Infosys'}
+            value={name}
+            onChange={e => setName(e.target.value)}
+            className={fieldClass}
+          />
+        </Field>
+        <Field id="inv-qty" label={`How many ${unit}`}>
+          <input
+            id="inv-qty"
+            inputMode={kind === 'mutual-fund' ? 'decimal' : 'numeric'}
+            autoComplete="off"
+            placeholder={kind === 'mutual-fund' ? '12.5' : '10'}
+            value={qty}
+            onChange={e => {
+              setQty(e.target.value)
+              setError('')
+            }}
+            className={`${fieldClass} tabular-nums`}
+          />
+        </Field>
+        <Field id="inv-price" label={`Price per ${kind === 'mutual-fund' ? 'unit' : 'share'} (${usd ? '$' : '₹'})`}>
+          <input
+            id="inv-price"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            value={price}
+            onChange={e => {
+              setPrice(e.target.value)
+              setError('')
+            }}
+            className={`${fieldClass} tabular-nums`}
+          />
+        </Field>
+      </div>
+      <Field id="inv-date" label="Bought on">
+        <input id="inv-date" type="date" max={today} value={date} onChange={e => setDate(e.target.value)} className={fieldClass} />
+      </Field>
+
+      <div className="rounded-2xl bg-surface-2 p-4 text-sm" aria-live="polite">
+        <p className="flex items-baseline justify-between gap-3">
+          <span className="text-muted">Total cost</span>
+          <span className="text-lg font-semibold tabular-nums">{total === null ? '—' : fmt(total)}</span>
+        </p>
+        {existing && (
+          <p className="mt-2 text-muted">
+            Adds to your {qtyFmt.format(existing.quantity)} {unit} of {normalSymbol(existing.symbol)}.
+            {newAverage !== null && (
+              <>
+                {' '}
+                Average buy price becomes <span className="font-semibold text-text tabular-nums">{fmt(newAverage)}</span>.
+              </>
+            )}
+          </p>
+        )}
+        {usd && (
+          <p className="mt-2 text-muted">Shown in dollars; rupee totals use 1 USD = {formatINR(Math.round(state.usdInr.rate * 100))}.</p>
+        )}
+      </div>
+      <Actions onDone={onDone} error={error} />
+    </form>
+  )
+}
+
+function FdForm({ onDone }: { onDone: () => void }) {
+  const { addFd } = useOrby()
+  const today = localToday().toISOString().slice(0, 10)
+  const [bank, setBank] = useState('')
+  const [amount, setAmount] = useState('')
+  const [rate, setRate] = useState('')
+  const [start, setStart] = useState(today)
+  const [maturity, setMaturity] = useState('')
+  const [error, setError] = useState('')
+
+  const parsed = parseRupees(amount)
+  const ratePct = /^\d*\.?\d+$/.test(rate.trim()) ? Number(rate.trim()) : NaN
+  const entry: FdInput = { bank, principal: parsed.ok ? parsed.paise : 0, ratePct, startDate: start, maturityDate: maturity }
+  const estimate = checkFd(entry, today) === null ? maturityValue(toFd('preview', entry)) : null
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!parsed.ok && amount.trim() !== '') return setError(parsed.error)
+    const problem = checkFd(entry, today)
+    if (problem) return setError(problem)
+    addFd(entry)
+    onDone()
+  }
+
+  const clear = (set: (v: string) => void) => (v: string) => {
+    set(v)
+    setError('')
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="fd-bank" label="Bank">
+          <input
+            id="fd-bank"
+            autoComplete="off"
+            maxLength={40}
+            placeholder="Axis"
+            value={bank}
+            onChange={e => clear(setBank)(e.target.value)}
+            className={fieldClass}
+          />
+        </Field>
+        <Field id="fd-rate" label="Rate a year (%)">
+          <input
+            id="fd-rate"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="7.1"
+            value={rate}
+            onChange={e => clear(setRate)(e.target.value)}
+            className={`${fieldClass} tabular-nums`}
+          />
+        </Field>
+      </div>
+      <Field id="fd-amount" label="Amount deposited (₹)">
+        <input
+          id="fd-amount"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="1,00,000"
+          value={amount}
+          onChange={e => clear(setAmount)(e.target.value)}
+          className={`${fieldClass} tabular-nums`}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="fd-start" label="Started">
+          <input
+            id="fd-start"
+            type="date"
+            max={today}
+            value={start}
+            onChange={e => clear(setStart)(e.target.value)}
+            className={fieldClass}
+          />
+        </Field>
+        <Field id="fd-maturity" label="Matures">
+          <input
+            id="fd-maturity"
+            type="date"
+            min={start}
+            value={maturity}
+            onChange={e => clear(setMaturity)(e.target.value)}
+            className={fieldClass}
+          />
+        </Field>
+      </div>
+      <div className="rounded-2xl bg-surface-2 p-4 text-sm" aria-live="polite">
+        <p className="flex items-baseline justify-between gap-3">
+          <span className="text-muted">Maturity value (estimate)</span>
+          <span className="text-lg font-semibold tabular-nums">{estimate === null ? '—' : formatINR(estimate)}</span>
+        </p>
+        <p className="mt-2 text-muted">Interest compounded quarterly. Your net worth counts the deposit at what you put in.</p>
+      </div>
+      <Actions onDone={onDone} error={error} />
+    </form>
+  )
+}

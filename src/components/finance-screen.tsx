@@ -2,10 +2,11 @@
 
 import { Suspense, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowDownLeft,
   ArrowLeftRight,
+  ArrowRight,
   ArrowUpRight,
   Banknote,
   Check,
@@ -15,6 +16,7 @@ import {
   Fuel,
   House,
   Repeat,
+  Search,
   ShoppingBag,
   Tag,
   Train,
@@ -88,33 +90,41 @@ export function FinanceScreen() {
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
       <h1 className="sr-only">Finance</h1>
-      <Suspense fallback={null}>
-        <QuickAddSheet />
-      </Suspense>
       <div className="flex min-w-0 flex-col gap-6">
         <NetWorthHeader />
         <QuickActions />
         <MyCards selectedId={selectedId} onSelect={setSelectedId} />
-        <TransactionsCard key={selectedId} selectedId={selectedId} />
       </div>
-      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-        <AnalyticsCard />
-        <CommitmentsCard />
-        <DebtsCard />
+      <AnalyticsCard />
+      <CommitmentsCard id="fixed" title="Fixed this month" groups={['rent', 'travel', 'subscriptions']} />
+      <DebtsCard />
+      {/* Last on the page: the newest few for the selected card, with the way into the full list. */}
+      <div className="min-w-0 lg:col-span-2">
+        <LatestTransactions key={selectedId} selectedId={selectedId} />
       </div>
     </div>
   )
 }
 
-// The sheet is driven by the URL: /finance?add=expense or ?add=income. Reading the query needs a Suspense boundary.
+// The sheet is driven by the URL: any Finance page with ?add=expense, ?add=income or ?add=transfer. Closing keeps the page.
 function QuickAddSheet() {
   const router = useRouter()
+  const pathname = usePathname()
   const add = useSearchParams().get('add')
   const kind: EntryKind | null = add === 'expense' || add === 'income' || add === 'transfer' ? add : null
-  return <AddExpenseSheet kind={kind} onClose={() => router.replace('/finance', { scroll: false })} />
+  return <AddExpenseSheet kind={kind} onClose={() => router.replace(pathname, { scroll: false })} />
 }
 
-function Card({ id, title, children, className = '' }: { id?: string; title: string; children: ReactNode; className?: string }) {
+// Reading the query needs a Suspense boundary; the Finance layout mounts this once for every Finance page.
+export function FinanceQuickAdd() {
+  return (
+    <Suspense fallback={null}>
+      <QuickAddSheet />
+    </Suspense>
+  )
+}
+
+export function Card({ id, title, children, className = '' }: { id?: string; title: string; children: ReactNode; className?: string }) {
   const headingId = `${id ?? title.toLowerCase().replace(/\s+/g, '-')}-heading`
   return (
     <section id={id} aria-labelledby={headingId} className={`min-w-0 scroll-mt-6 rounded-card bg-surface p-5 ${className}`}>
@@ -154,7 +164,16 @@ function NetWorthHeader() {
       { label: 'Mutual funds', value: <Amount paise={p.mutualFunds} /> },
     )
   }
-  if (state.modules.debts) rows.push({ label: 'Debts', value: <>− <Amount paise={p.debts} /></>, danger: true })
+  if (state.modules.debts)
+    rows.push({
+      label: 'Debts',
+      value: (
+        <>
+          − <Amount paise={p.debts} />
+        </>
+      ),
+      danger: true,
+    })
   // Paise sit smaller and quieter than the rupees.
   const text = formatINR(nw.total)
   const dot = text.lastIndexOf('.')
@@ -234,7 +253,7 @@ function QuickActions() {
   )
 }
 
-function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
   const { state } = useOrby()
   const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
@@ -262,18 +281,22 @@ function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect: (id: 
 // A due with no occurrence in the period still gets one row, showing its next due date with nothing to mark.
 const withNextSlot = (occurrences: Occurrence[]): (Occurrence | undefined)[] => (occurrences.length > 0 ? occurrences : [undefined])
 
-function CommitmentsCard() {
+// The fixed payments of the given groups for this pay period, each confirmed with one tap.
+export function CommitmentsCard({ id, title, groups }: { id: string; title: string; groups: FixedCommitment['group'][] }) {
   const { state } = useOrby()
   const today = localToday()
+  const shown = GROUPS.filter(g => groups.includes(g.group))
+  const none = !state.commitments.some(c => groups.includes(c.group))
   return (
-    <Card id="fixed" title="Fixed this month">
-      <div className="mt-4 flex flex-col gap-5">
-        {GROUPS.map(({ group, label }) => {
+    <Card id={id} title={title}>
+      {none && <p className="mt-3 text-sm text-muted">Nothing here yet.</p>}
+      <div className="mt-4 flex flex-col gap-5 empty:hidden">
+        {shown.map(({ group, label }) => {
           const items = state.commitments.filter(c => c.group === group)
           if (items.length === 0) return null
           return (
             <div key={group}>
-              <h3 className="text-sm font-semibold text-muted">{label}</h3>
+              {shown.length > 1 && <h3 className="text-sm font-semibold text-muted">{label}</h3>}
               <ul className="mt-2 flex flex-col divide-y divide-border">
                 {items.flatMap(c =>
                   withNextSlot(periodOccurrences(c.dueDay, today, state.payday)).map(o => (
@@ -384,7 +407,7 @@ const VIEWS: { value: AnalyticsView; label: string }[] = [
   { value: 'spending', label: 'Spending' },
 ]
 
-function AnalyticsCard() {
+export function AnalyticsCard() {
   const { state } = useOrby()
   const [view, setView] = useState<AnalyticsView>('all')
   const today = localToday()
@@ -466,7 +489,11 @@ function AnalyticsCard() {
     }`
 
   return (
-    <section id="analytics" aria-labelledby="analytics-heading" className="flex min-w-0 scroll-mt-6 flex-col gap-5 rounded-card bg-surface p-5">
+    <section
+      id="analytics"
+      aria-labelledby="analytics-heading"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-5 rounded-card bg-surface p-5"
+    >
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <h2 id="analytics-heading" className="text-lg font-semibold text-text">
           Analytics
@@ -477,14 +504,22 @@ function AnalyticsCard() {
       </div>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {VIEWS.map(v => (
-          <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)} className={chip(view === v.value)}>
+          <button
+            key={v.value}
+            type="button"
+            aria-pressed={view === v.value}
+            onClick={() => setView(v.value)}
+            className={chip(view === v.value)}
+          >
             {v.label}
           </button>
         ))}
       </div>
       <div className="min-w-0">
         <p className="text-sm text-muted">{headline.label}</p>
-        <p className={`mt-1 text-3xl font-bold tracking-tight whitespace-nowrap tabular-nums ${headline.value < 0 ? 'text-danger' : 'text-text'}`}>
+        <p
+          className={`mt-1 text-3xl font-bold tracking-tight whitespace-nowrap tabular-nums ${headline.value < 0 ? 'text-danger' : 'text-text'}`}
+        >
           {headline.value < 0 && '−'}
           <Amount paise={Math.abs(headline.value)} />
         </p>
@@ -526,7 +561,7 @@ function AnalyticsCard() {
   )
 }
 
-function DebtsCard() {
+export function DebtsCard() {
   const { state } = useOrby()
   if (!state.modules.debts) return null
   const today = localToday()
@@ -560,7 +595,9 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   const paidFrom = occurrence ? d.paid?.[occurrence.month] : undefined
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
   const nextDue = occurrence?.date ?? nextOccurrence(d.dueDay, nextPayday(today, state.payday).getTime())
-  const daysLeft = occurrence ? Math.round((occurrence.date - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS) : 0
+  const daysLeft = occurrence
+    ? Math.round((occurrence.date - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS)
+    : 0
   // This occurrence's unpaid share of what is owed; 0 when nothing is owed for it.
   const share = occurrence ? (debtDues(d, today, state.payday).find(x => x.occurrence.month === occurrence.month)?.amount ?? 0) : 0
   // Nothing to pay: the debt is cleared, or this occurrence gets nothing. Such a row has no due text, Overdue or Mark paid.
@@ -592,7 +629,9 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
             <p className="text-xs font-medium text-muted">{d.owed === 0 ? 'Nothing owed' : 'Covered by an earlier due'}</p>
           ) : (
             occurrence &&
-            paidFrom === undefined && <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+            paidFrom === undefined && (
+              <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+            )
           )}
         </div>
       </div>
@@ -657,111 +696,245 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   )
 }
 
-const LATEST = 4
+const LATEST = 5
 
-// The latest few for the selected card, opening to the full paged history with See all.
-function TransactionsCard({ selectedId }: { selectedId: string }) {
+type TxnFilter = 'all' | 'expense' | 'income' | 'transfer'
+const TXN_FILTERS: { value: TxnFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'expense', label: 'Spent' },
+  { value: 'income', label: 'Received' },
+  { value: 'transfer', label: 'Transfers' },
+]
+
+// Newest first; for the same day, the most recently added first.
+function newestFirst(txns: Transaction[]): Transaction[] {
+  return txns
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => b.t.date.localeCompare(a.t.date) || b.i - a.i)
+    .map(x => x.t)
+}
+
+// Transactions grouped under day headings. `viewpoint` is the account the list is seen from: a transfer into it
+// reads as money in. With no viewpoint (every account at once) a transfer is shown without a sign.
+function TxnGroups({ txns, viewpoint }: { txns: Transaction[]; viewpoint?: string }) {
   const { state } = useOrby()
-  const [shown, setShown] = useState(LATEST)
-  const expanded = shown > LATEST
   const today = localToday()
   const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
   const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
-  const selected = state.accounts.find(a => a.id === selectedId)
   const nickname = (id?: string) => state.accounts.find(a => a.id === id)?.nickname ?? 'Account'
-
-  // Newest first; for the same day, the most recently added first.
-  const all = state.txns
-    .map((t, i) => ({ t, i }))
-    .filter(({ t }) => t.accountId === selectedId || t.toAccountId === selectedId)
-    .sort((a, b) => b.t.date.localeCompare(a.t.date) || b.i - a.i)
-    .map(x => x.t)
-  const visible = all.slice(0, shown)
+  const dayLabel = (d: string) => (d === todayISO ? 'Today' : d === yesterdayISO ? 'Yesterday' : fmtDay(d))
   const groups: { date: string; items: Transaction[] }[] = []
-  for (const t of visible) {
+  for (const t of txns) {
     const last = groups.at(-1)
     if (last && last.date === t.date) last.items.push(t)
     else groups.push({ date: t.date, items: [t] })
   }
-  const dayLabel = (d: string) => (d === todayISO ? 'Today' : d === yesterdayISO ? 'Yesterday' : fmtDay(d))
 
   return (
-    <section id="transactions" aria-labelledby="transactions-heading" className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-card bg-surface p-5">
+    <div className="flex flex-col gap-3">
+      {groups.map(g => (
+        <div key={g.date}>
+          <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
+          <ul className="mt-1 flex flex-col">
+            {g.items.map(t => {
+              const isTransfer = t.type === 'transfer'
+              const Icon = isTransfer ? ArrowLeftRight : CATEGORY_ICON[t.category]
+              const incoming = t.type === 'income' || (isTransfer && viewpoint !== undefined && t.toAccountId === viewpoint)
+              const sign = isTransfer && viewpoint === undefined ? '' : incoming ? '+' : '−'
+              const colour = t.type === 'income' ? 'text-success' : 'text-text'
+              const base = isTransfer ? 'Transfer' : CATEGORY_LABEL[t.category]
+              const label = t.note ?? base
+              const sub = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
+              const spoken = isTransfer
+                ? viewpoint === undefined
+                  ? 'Moved '
+                  : incoming
+                    ? 'Moved in '
+                    : 'Moved out '
+                : incoming
+                  ? 'Received '
+                  : 'Paid '
+              return (
+                <li key={t.id} className="flex min-w-0 items-center gap-3 py-2.5">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+                    <Icon aria-hidden="true" className="size-[1.125rem]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-text" title={label}>
+                      {label}
+                    </p>
+                    <p className="truncate text-xs text-muted" title={sub}>
+                      {sub}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${colour}`}>
+                    <span className="sr-only">{spoken}</span>
+                    {sign}
+                    <Amount paise={t.amount} />
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const pillButton =
+  'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+
+// The foot of the Finance overview: the newest few for the selected card, and the way into the full list.
+function LatestTransactions({ selectedId }: { selectedId: string }) {
+  const { state } = useOrby()
+  const selected = state.accounts.find(a => a.id === selectedId)
+  const mine = newestFirst(state.txns.filter(t => t.accountId === selectedId || t.toAccountId === selectedId))
+
+  return (
+    <section
+      id="transactions"
+      aria-labelledby="transactions-heading"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-card bg-surface p-5 md:p-6"
+    >
       <div className="flex min-w-0 items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id="transactions-heading" className="text-lg font-semibold text-text">
-            {expanded ? 'Transactions' : 'Latest transactions'}
+            Latest transactions
           </h2>
-          <p className="truncate text-xs text-muted">{selected?.nickname ?? 'This account'} · swipe the cards to switch</p>
+          <p className="truncate text-xs text-muted">{selected?.nickname ?? 'This account'} · switch cards above to change</p>
         </div>
-        {all.length > LATEST && (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="transactions-list"
-            onClick={() => setShown(expanded ? LATEST : PAGE_SIZE)}
-            className="inline-flex h-9 shrink-0 items-center rounded-pill bg-surface-2 px-4 text-sm font-medium text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {expanded ? 'Show less' : 'See all'}
-          </button>
-        )}
+        <Link href="/finance/transactions" className={`${pillButton} bg-text text-bg`}>
+          <span className="sm:hidden">See all</span>
+          <span className="hidden sm:inline">All transactions</span>
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
       </div>
-
-      {groups.length === 0 ? (
+      {mine.length === 0 ? (
         <p className="text-sm text-muted">No transactions for {selected?.nickname ?? 'this account'} yet.</p>
       ) : (
-        <div id="transactions-list" className="flex flex-col gap-3">
-          {groups.map(g => (
-            <div key={g.date}>
-              <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
-              <ul className="mt-1 flex flex-col">
-                {g.items.map(t => {
-                  const isTransfer = t.type === 'transfer'
-                  const Icon = isTransfer ? ArrowLeftRight : CATEGORY_ICON[t.category]
-                  const incoming = t.type === 'income' || (t.type === 'transfer' && t.toAccountId === selectedId)
-                  const sign = incoming ? '+' : '−'
-                  const colour = t.type === 'income' ? 'text-success' : 'text-text'
-                  const base = isTransfer ? 'Transfer' : CATEGORY_LABEL[t.category]
-                  const label = t.note ?? base
-                  const sub = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
-                  return (
-                    <li key={t.id} className="flex min-w-0 items-center gap-3 py-2.5">
-                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
-                        <Icon aria-hidden="true" className="size-[1.125rem]" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-text" title={label}>
-                          {label}
-                        </p>
-                        <p className="truncate text-xs text-muted" title={sub}>
-                          {sub}
-                        </p>
-                      </div>
-                      <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${colour}`}>
-                        <span className="sr-only">
-                          {isTransfer ? (incoming ? 'Moved in ' : 'Moved out ') : incoming ? 'Received ' : 'Paid '}
-                        </span>
-                        {sign}
-                        <Amount paise={t.amount} />
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {expanded && all.length > shown && (
-        <button
-          type="button"
-          onClick={() => setShown(n => n + PAGE_SIZE)}
-          className="self-center rounded-pill bg-surface-2 px-5 py-2.5 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Show more
-        </button>
+        <TxnGroups txns={mine.slice(0, LATEST)} viewpoint={selectedId} />
       )}
     </section>
+  )
+}
+
+// Every transaction, narrowed by account, by kind and by a search over the note and category.
+export function TransactionsScreen() {
+  const { state } = useOrby()
+  const [accountId, setAccountId] = useState('all')
+  const [kind, setKind] = useState<TxnFilter>('all')
+  const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(PAGE_SIZE)
+  const q = query.trim().toLowerCase()
+  const matches = newestFirst(
+    state.txns.filter(
+      t =>
+        (accountId === 'all' || t.accountId === accountId || t.toAccountId === accountId) &&
+        (kind === 'all' || t.type === kind) &&
+        (q === '' ||
+          (t.note ?? '').toLowerCase().includes(q) ||
+          (t.type === 'transfer' ? 'transfer' : CATEGORY_LABEL[t.category].toLowerCase()).includes(q)),
+    ),
+  )
+  const spent = matches.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+  const received = matches.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  // Any change of filter starts again from the first page.
+  const reset =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v)
+      setShown(PAGE_SIZE)
+    }
+  const chip = (active: boolean) => `${pillButton} font-medium ${active ? 'bg-text text-bg' : 'bg-surface text-text hover:bg-surface-2'}`
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-text">Transactions</h1>
+          <p className="mt-1 text-sm text-muted">
+            {matches.length} {matches.length === 1 ? 'transaction' : 'transactions'} · spent{' '}
+            <Amount paise={spent} className="font-semibold text-text" /> · received{' '}
+            <Amount paise={received} className="font-semibold text-success" />
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/finance/transactions?add=expense" scroll={false} className={`${pillButton} bg-text text-bg`}>
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+            Add expense
+          </Link>
+          <Link href="/finance/transactions?add=income" scroll={false} className={`${pillButton} bg-surface text-text hover:bg-surface-2`}>
+            <ArrowDownLeft aria-hidden="true" className="size-4" />
+            Add income
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <label className="relative block min-w-0 lg:w-80">
+          <span className="sr-only">Search transactions</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            value={query}
+            onChange={e => reset(setQuery)(e.target.value)}
+            placeholder="Search notes or categories"
+            className="h-11 w-full rounded-pill bg-surface pr-4 pl-10 text-sm text-text placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          />
+        </label>
+        <div
+          role="group"
+          aria-label="Kind"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden"
+        >
+          {TXN_FILTERS.map(f => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={kind === f.value}
+              onClick={() => reset(setKind)(f.value)}
+              className={chip(kind === f.value)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        role="group"
+        aria-label="Account"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden"
+      >
+        {[{ id: 'all', nickname: 'All accounts' }, ...state.accounts].map(a => (
+          <button
+            key={a.id}
+            type="button"
+            aria-pressed={accountId === a.id}
+            onClick={() => reset(setAccountId)(a.id)}
+            className={chip(accountId === a.id)}
+          >
+            {a.nickname}
+          </button>
+        ))}
+      </div>
+
+      <section aria-label="Transaction list" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
+        {matches.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted">No transactions match.</p>
+        ) : (
+          <TxnGroups txns={matches.slice(0, shown)} viewpoint={accountId === 'all' ? undefined : accountId} />
+        )}
+        {matches.length > shown && (
+          <button
+            type="button"
+            onClick={() => setShown(n => n + PAGE_SIZE)}
+            className={`${pillButton} mx-auto mt-4 flex bg-surface-2 text-text hover:bg-bg`}
+          >
+            Show more
+          </button>
+        )}
+      </section>
+    </div>
   )
 }

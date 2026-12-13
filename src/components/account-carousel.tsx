@@ -32,7 +32,10 @@ export function AccountCarousel({
   const settling = useRef(false)
   const timer = useRef<number | undefined>(undefined)
   const count = accounts.length
-  const index = Math.max(0, accounts.findIndex(a => a.id === selectedId))
+  const index = Math.max(
+    0,
+    accounts.findIndex(a => a.id === selectedId),
+  )
 
   useEffect(() => {
     const track = trackRef.current
@@ -93,7 +96,9 @@ export function AccountCarousel({
                 <p className="min-w-0 truncate text-base font-semibold" title={a.nickname}>
                   {a.nickname}
                 </p>
-                <span className="shrink-0 rounded-pill bg-black/10 px-2.5 py-0.5 text-xs font-medium">{a.kind === 'cash' ? 'Cash' : 'Bank'}</span>
+                <span className="shrink-0 rounded-pill bg-black/10 px-2.5 py-0.5 text-xs font-medium">
+                  {a.kind === 'cash' ? 'Cash' : 'Bank'}
+                </span>
               </div>
               <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
               <div className="min-w-0">
@@ -105,23 +110,34 @@ export function AccountCarousel({
         })}
       </div>
 
+      {/* Phone: swipe the cards, one dot per card. 768px+: arrows either side of the dots. */}
       <div className="flex items-center justify-center gap-4">
         <button
           type="button"
           aria-label="Previous card"
           onClick={() => go(index - 1)}
           disabled={index === 0}
-          className="grid size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="hidden size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:grid"
         >
           <ChevronLeft aria-hidden="true" className="size-5" />
         </button>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center">
           {accounts.map((a, i) => (
-            <span
+            <button
               key={a.id}
-              aria-hidden="true"
-              className={`h-1.5 rounded-full transition-all duration-200 ${i === index ? 'w-5 bg-text' : 'w-1.5 bg-border'}`}
-            />
+              type="button"
+              aria-label={`Show ${a.nickname}`}
+              aria-current={i === index ? 'true' : undefined}
+              onClick={() => go(i)}
+              className="grid h-6 place-items-center px-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              <span
+                aria-hidden="true"
+                className={`block h-2 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                  i === index ? 'w-6 bg-text' : 'w-2 bg-text/20'
+                }`}
+              />
+            </button>
           ))}
           <p aria-live="polite" className="sr-only">
             Card {index + 1} of {count}
@@ -132,7 +148,7 @@ export function AccountCarousel({
           aria-label="Next card"
           onClick={() => go(index + 1)}
           disabled={index >= count - 1}
-          className="grid size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="hidden size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:grid"
         >
           <ChevronRight aria-hidden="true" className="size-5" />
         </button>

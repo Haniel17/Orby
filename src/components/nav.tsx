@@ -3,7 +3,30 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, ChartLine, ChevronRight, House, ListChecks, Menu, Settings, Wallet, X, type LucideIcon } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  CalendarDays,
+  ChartLine,
+  ChartPie,
+  Clock,
+  CreditCard,
+  HandCoins,
+  House,
+  Landmark,
+  ListChecks,
+  Menu,
+  Plus,
+  Receipt,
+  Repeat,
+  Settings,
+  ToggleRight,
+  Wallet,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { FINANCE_SECTIONS } from '@/components/finance-tabs'
 import { useOrbyOptional } from '@/lib/store'
 
 // `full` is the page's whole name, shown when the side rail opens; the phone bar keeps the short label.
@@ -132,15 +155,33 @@ export function AppNav() {
           <li key={item.href}>{link(item)}</li>
         ))}
       </ul>
-      <MoreSheet open={open} onClose={() => setOpen(false)} openTasks={orby?.state.tasks.filter(t => !t.done).length} />
+      <MoreSheet open={open} onClose={() => setOpen(false)} />
     </nav>
   )
 }
 
+type SheetLink = { href: string; label: string; Icon: LucideIcon; detail?: string }
+type SheetGroup = { title: string; links: SheetLink[] }
+
+const FINANCE_ICON: Record<string, LucideIcon> = {
+  '/finance/transactions': Receipt,
+  '/finance/analytics': ChartPie,
+  '/finance/accounts': CreditCard,
+  '/finance/bills': House,
+  '/finance/subscriptions': Repeat,
+  '/finance/debts': HandCoins,
+  '/finance/deposits': Landmark,
+}
+
 // The phone's pull-out menu: a bottom sheet over the page, closed by Escape, the close button, the backdrop or a link.
-function MoreSheet({ open, onClose, openTasks }: { open: boolean; onClose: () => void; openTasks?: number }) {
+// Quick adds first, then every page grouped by what it is for; turned-off modules drop out.
+function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const pathname = usePathname()
+  const orby = useOrbyOptional()
+  const modules = orby?.state.modules
+  const openTasks = orby?.state.tasks.filter(t => !t.done).length
+  const on = (m?: 'debts' | 'investments') => m === undefined || modules?.[m] !== false
 
   useEffect(() => {
     const d = ref.current
@@ -156,10 +197,52 @@ function MoreSheet({ open, onClose, openTasks }: { open: boolean; onClose: () =>
     return () => d.removeEventListener('close', onClose)
   }, [onClose])
 
-  const detail: Record<string, string> = {
-    '/tasks': openTasks === undefined ? 'Your to-do list' : openTasks === 0 ? 'All done' : `${openTasks} to do`,
-    '/menu': 'Profile, work schedule, modules',
-  }
+  const quick: SheetLink[] = [
+    { href: '/finance?add=expense', label: 'Expense', Icon: ArrowUpRight },
+    { href: '/finance?add=income', label: 'Income', Icon: ArrowDownLeft },
+    { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
+  ]
+  const groups: SheetGroup[] = [
+    {
+      title: 'Money',
+      links: FINANCE_SECTIONS.filter(s => s.href !== '/finance' && on(s.module)).map(s => ({
+        href: s.href,
+        label: s.label,
+        Icon: FINANCE_ICON[s.href] ?? Wallet,
+      })),
+    },
+    ...(on('investments')
+      ? [
+          {
+            title: 'Investing',
+            links: [
+              { href: '/investments', label: 'Portfolio', Icon: ChartLine },
+              { href: '/investments?add=in-stock', label: 'Add investment', Icon: Plus },
+            ],
+          },
+        ]
+      : []),
+    {
+      title: 'Plan',
+      links: [
+        { href: '/planner', label: 'Planner', Icon: CalendarDays },
+        {
+          href: '/tasks',
+          label: 'Tasks',
+          Icon: ListChecks,
+          detail: openTasks === undefined ? undefined : openTasks === 0 ? 'All done' : `${openTasks} to do`,
+        },
+        { href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock },
+      ],
+    },
+    {
+      title: 'You',
+      links: [
+        { href: '/menu', label: 'Settings', Icon: Settings, detail: 'Profile, photo' },
+        { href: '/menu#modules', label: 'Modules', Icon: ToggleRight, detail: 'Turn on or off' },
+      ],
+    },
+  ]
 
   return (
     <dialog
@@ -168,12 +251,12 @@ function MoreSheet({ open, onClose, openTasks }: { open: boolean; onClose: () =>
       onClick={e => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="m-0 w-full max-w-none rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:hidden"
+      className="m-0 max-h-[88dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:hidden"
     >
       <div className="px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <div aria-hidden="true" className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border" />
-        <div className="mb-3 flex items-center justify-between">
-          <h2 id="more-title" className="text-lg font-semibold">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="more-title" className="text-xl font-bold tracking-tight">
             Menu
           </h2>
           <button type="button" onClick={onClose} className={`grid size-10 place-items-center rounded-full bg-surface-2 ${focusRing}`}>
@@ -181,30 +264,67 @@ function MoreSheet({ open, onClose, openTasks }: { open: boolean; onClose: () =>
             <span className="sr-only">Close menu</span>
           </button>
         </div>
-        <ul className="flex flex-col gap-2">
-          {MORE.map(({ href, label, Icon }) => {
-            const active = isActive(pathname, href)
-            return (
+
+        <section aria-labelledby="menu-quick">
+          <h3 id="menu-quick" className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+            Quick add
+          </h3>
+          <ul className="grid grid-cols-3 gap-2">
+            {quick.map(({ href, label, Icon }) => (
               <li key={href}>
                 <Link
                   href={href}
+                  scroll={false}
                   onClick={onClose}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-4 rounded-2xl p-3 transition-colors ${focusRing} ${active ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
+                  className={`flex flex-col items-center gap-2 rounded-2xl bg-text px-2 py-3.5 text-sm font-semibold text-bg transition-opacity active:opacity-80 ${focusRing}`}
                 >
-                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent">
-                    <Icon aria-hidden="true" className="size-5" />
+                  <Icon aria-hidden="true" className="size-5" />
+                  <span>
+                    <span className="sr-only">Add </span>
+                    {label}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{label}</span>
-                    <span className="block text-sm text-muted">{detail[href]}</span>
-                  </span>
-                  <ChevronRight aria-hidden="true" className="size-5 text-muted" />
                 </Link>
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        </section>
+
+        {groups.map(g => (
+          <section key={g.title} aria-labelledby={`menu-${g.title}`} className="mt-5">
+            <h3 id={`menu-${g.title}`} className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+              {g.title}
+            </h3>
+            <ul className="grid grid-cols-2 gap-2">
+              {g.links.map(({ href, label, Icon, detail }) => {
+                const active = !href.includes('?') && !href.includes('#') && isActive(pathname, href)
+                return (
+                  <li key={href} className="min-w-0">
+                    <Link
+                      href={href}
+                      onClick={onClose}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex h-full min-h-14 min-w-0 items-center gap-2.5 rounded-2xl p-2.5 transition-colors ${focusRing} ${
+                        active ? 'bg-text text-bg' : 'bg-surface-2 hover:bg-bg'
+                      }`}
+                    >
+                      <span
+                        className={`grid size-8 shrink-0 place-items-center rounded-full ${active ? 'bg-bg text-text' : 'bg-surface text-text'}`}
+                      >
+                        <Icon aria-hidden="true" className="size-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm leading-tight font-semibold">{label}</span>
+                        {detail && (
+                          <span className={`mt-0.5 block text-xs leading-tight ${active ? 'text-bg/70' : 'text-muted'}`}>{detail}</span>
+                        )}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
     </dialog>
   )
