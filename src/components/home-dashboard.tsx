@@ -203,16 +203,17 @@ function MonthCard({ today }: { today: Date }) {
           </button>
         </div>
       </div>
-      <div aria-hidden="true" className="mt-4 grid grid-cols-7 text-center text-[0.6875rem] font-medium text-muted">
+      <div aria-hidden="true" className="mt-4 grid grid-cols-7 px-1 text-center text-[0.6875rem] font-medium text-muted">
         {WEEKDAYS.map(w => (
           <span key={w}>{w}</span>
         ))}
       </div>
-      <ul className="mt-2 flex flex-col gap-1">
+      <ul className="mt-2 flex flex-col gap-0.5">
         {monthWeeks(shown).map((week, i) => {
           const thisWeek = week.some(d => d !== null && isoOf(d) === todayIso)
           return (
-            <li key={i} className={`grid grid-cols-7 rounded-pill ${thisWeek ? 'bg-surface' : ''}`}>
+            // Every row is the circles plus an even 4px all round, so this week's band hugs its first and last day.
+            <li key={i} className={`grid grid-cols-7 rounded-pill p-1 ${thisWeek ? 'bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.06)]' : ''}`}>
               {week.map((d, j) => {
                 if (d === null) return <span key={j} />
                 const iso = isoOf(d)
@@ -224,7 +225,8 @@ function MonthCard({ today }: { today: Date }) {
                     className={`relative mx-auto grid size-8 place-items-center rounded-full text-xs tabular-nums ${isToday ? 'bg-pastel-3 font-bold text-on-pastel' : 'text-text'}`}
                   >
                     {d.getUTCDate()}
-                    {planned.has(iso) && <span className="absolute bottom-0.5 size-1 rounded-full bg-current" />}
+                    {/* The dot sits clear of the number, in the circle's lower edge. */}
+                    {planned.has(iso) && <span className="absolute bottom-[3px] size-1 rounded-full bg-current" />}
                     {planned.has(iso) && <span className="sr-only"> (plans)</span>}
                   </span>
                 )
