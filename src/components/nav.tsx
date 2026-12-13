@@ -120,7 +120,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className={`group/nav fixed inset-x-0 bottom-0 z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width] md:duration-300 ${ease} md:hover:w-60 md:hover:delay-100 md:has-[:focus-visible]:w-60`}
+      className={`group/nav fixed inset-x-0 bottom-0 z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width,box-shadow] md:duration-300 ${ease} md:hover:w-60 md:hover:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)] md:hover:delay-100 md:has-[:focus-visible]:w-60 md:has-[:focus-visible]:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)]`}
     >
       <Link href="/home" aria-label="Orby home" className={`hidden items-center gap-1 rounded-full md:flex ${focusRing}`}>
         <span className="shrink-0">

@@ -52,6 +52,7 @@ import {
 import { useOrby } from '@/lib/store'
 import { txnMatches } from '@/lib/transactions'
 import type { Category, Debt, FixedCommitment, Transaction } from '@/lib/types'
+import { useLinger } from '@/lib/use-linger'
 
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 30
@@ -322,6 +323,7 @@ function CardActionSheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const pathname = usePathname()
+  const shown = useLinger(account)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
@@ -349,18 +351,18 @@ function CardActionSheet({
       onClick={e => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="m-0 w-full max-w-none rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-md md:rounded-card md:open:animate-none"
+      className="sheet m-0 w-full max-w-none rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-md md:rounded-card"
     >
-      {account && (
+      {shown && (
         <div className="flex flex-col gap-4 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id="card-actions-title" className="truncate text-xl font-semibold">
-                {account.nickname}
-                {account.last4 ? <span className="ml-2 text-sm font-medium tracking-widest text-muted">•••• {account.last4}</span> : null}
+                {shown.nickname}
+                {shown.last4 ? <span className="ml-2 text-sm font-medium tracking-widest text-muted">•••• {shown.last4}</span> : null}
               </h2>
               <p className="mt-0.5 text-sm text-muted">
-                Balance <Amount paise={account.balance} className="font-semibold text-text" />
+                Balance <Amount paise={shown.balance} className="font-semibold text-text" />
               </p>
             </div>
             <button
@@ -377,7 +379,7 @@ function CardActionSheet({
             {CARD_ACTIONS.map(({ kind, label, sub, Icon, dark }) => (
               <li key={kind}>
                 <Link
-                  href={`${pathname}?add=${kind}&account=${encodeURIComponent(account.id)}`}
+                  href={`${pathname}?add=${kind}&account=${encodeURIComponent(shown.id)}`}
                   scroll={false}
                   onClick={onClose}
                   className={`flex items-center gap-4 rounded-2xl p-4 transition-colors ${cardFocus} ${

@@ -5,6 +5,7 @@ import { Check, X } from 'lucide-react'
 import { checkPlannerInput, type PlannerCheck, type PlannerKind } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
 import type { PlannerEntry } from '@/lib/types'
+import { useLinger } from '@/lib/use-linger'
 
 // `start` (HH:MM) comes from tapping an empty hour, so the new entry opens timed at that hour.
 export type SheetTarget = { mode: 'new'; date: string; start?: string } | { mode: 'edit'; entry: PlannerEntry }
@@ -18,6 +19,7 @@ const KIND_OPTIONS: { value: PlannerKind; label: string }[] = [
 // Native dialog as in the expense sheet: focus stays inside, Escape closes, focus returns to the opener.
 export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const shown = useLinger(target)
   const targetRef = useRef(target)
   const onCloseRef = useRef(onClose)
   // The block that opened a deleted entry no longer exists, so focus goes back to Add once the dialog has closed.
@@ -57,12 +59,12 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
     <dialog
       ref={dialogRef}
       aria-labelledby="planner-sheet-title"
-      className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
+      className="sheet m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {target && (
+      {shown && (
         <EntryForm
-          key={target.mode === 'edit' ? target.entry.id : `new-${target.date}-${target.start ?? ''}`}
-          target={target}
+          key={shown.mode === 'edit' ? shown.entry.id : `new-${shown.date}-${shown.start ?? ''}`}
+          target={shown}
           onDone={() => onClose()}
           onDeleted={() => {
             refocusAddRef.current = true

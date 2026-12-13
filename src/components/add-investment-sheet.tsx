@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { checkFd, checkPurchase, matchingHolding, normalSymbol, toFd, type FdInput, type PurchaseInput } from '@/lib/investing'
 import { formatINR, formatUSD, localToday, maturityValue, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
+import { useLinger } from '@/lib/use-linger'
 
 export type InvestKind = 'in-stock' | 'us-stock' | 'mutual-fund' | 'fd'
 const KINDS: { value: InvestKind; label: string }[] = [
@@ -39,6 +40,7 @@ function UrlDriven() {
 // Native modal dialog, as the expense sheet: bottom sheet on phones, centred from md.
 function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const shown = useLinger(kind)
   const kindRef = useRef(kind)
   const onCloseRef = useRef(onClose)
 
@@ -68,9 +70,9 @@ function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClos
     <dialog
       ref={ref}
       aria-labelledby="invest-title"
-      className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card md:open:animate-none"
+      className="sheet m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {kind && <InvestForm key={kind} initial={kind} onDone={onClose} />}
+      {shown && <InvestForm key={shown} initial={shown} onDone={onClose} />}
     </dialog>
   )
 }

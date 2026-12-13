@@ -258,8 +258,8 @@ function Game({
         </p>
         <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
           <div
-            className="h-full rounded-full bg-(--trail) transition-[width] duration-200 ease-out"
-            style={{ width: `${(path.length / total) * 100}%` }}
+            className="h-full rounded-full bg-(--trail) transition-[translate] duration-200 ease-out"
+            style={{ translate: `${(path.length / total - 1) * 100}% 0` }}
           />
         </div>
         <p className="text-sm font-semibold text-text tabular-nums">

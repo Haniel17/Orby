@@ -7,6 +7,7 @@ import { Amount } from '@/components/money'
 import { formatINR, localToday, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import { billsWhen, checkSubscription, DEFAULT_REMIND_DAYS, REMIND_CHOICES, subscriptionReminders } from '@/lib/subscriptions'
+import { useLinger } from '@/lib/use-linger'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const fieldClass = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text placeholder:text-muted ${focusRing}`
@@ -103,6 +104,7 @@ export function SubscriptionList() {
 
 function AddSubscriptionSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const shown = useLinger(open)
   useEffect(() => {
     const d = ref.current
     if (open && d && !d.open) d.showModal()
@@ -113,9 +115,9 @@ function AddSubscriptionSheet({ open, onClose }: { open: boolean; onClose: () =>
       ref={ref}
       onClose={onClose}
       aria-labelledby="sub-title"
-      className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card md:open:animate-none"
+      className="sheet m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {open && <SubscriptionForm onDone={onClose} />}
+      {shown && <SubscriptionForm onDone={onClose} />}
     </dialog>
   )
 }

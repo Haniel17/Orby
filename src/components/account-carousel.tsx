@@ -164,7 +164,7 @@ export function AccountCarousel({
             >
               <span
                 aria-hidden="true"
-                className={`block h-2 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                className={`block h-2 rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                   i === index ? 'w-6 bg-text' : 'w-2 bg-text/20'
                 }`}
               />

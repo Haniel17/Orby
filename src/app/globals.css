@@ -352,10 +352,58 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
   animation: market-glow 900ms ease-out;
 }
 
-@keyframes sheet-up {
-  from {
-    transform: translateY(24px);
+/* Every form sheet (class "sheet" on its <dialog>): on phones it rises from the bottom edge and settles, and drops
+   back down a little quicker when closed; from 768px the centred card fades and grows in. The dimmed page fades with
+   it. Done with transitions from @starting-style, so opening and closing both animate with no script; display and
+   overlay are carried through the close so the sheet stays on screen until it has moved away. Browsers that cannot
+   animate the close (no overlay) just close at once. */
+.sheet {
+  position: fixed;
+  z-index: 60;
+  transition:
+    translate 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease-out,
+    scale 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    display 460ms allow-discrete,
+    overlay 460ms allow-discrete;
+}
+.sheet:not([open]) {
+  translate: 0 100%;
+  transition-duration: 260ms, 260ms, 260ms, 260ms, 260ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+@starting-style {
+  .sheet[open] {
+    translate: 0 100%;
+  }
+}
+.sheet::backdrop {
+  transition:
+    opacity 300ms ease-out,
+    display 300ms allow-discrete,
+    overlay 300ms allow-discrete;
+}
+.sheet:not([open])::backdrop {
+  opacity: 0;
+  transition-duration: 220ms;
+}
+@starting-style {
+  .sheet[open]::backdrop {
     opacity: 0;
+  }
+}
+@media (width >= 48rem) {
+  .sheet:not([open]) {
+    translate: 0 8px;
+    scale: 0.97;
+    opacity: 0;
+  }
+  @starting-style {
+    .sheet[open] {
+      translate: 0 12px;
+      scale: 0.96;
+      opacity: 0;
+    }
   }
 }
 

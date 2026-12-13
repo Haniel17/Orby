@@ -6,6 +6,7 @@ import { CATEGORY_LABEL, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/cat
 import { accountBalance, formatINR, localToday, parseRupees, wouldOverdraw } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import type { Category } from '@/lib/types'
+import { useLinger } from '@/lib/use-linger'
 
 export type EntryKind = 'expense' | 'income' | 'transfer'
 
@@ -17,6 +18,9 @@ const FIELD_ORDER: FieldName[] = ['amount', 'litres', 'date', 'account']
 // `accountId` preselects the account, as when the sheet opens from tapping one of the cards.
 export function AddExpenseSheet({ kind, accountId, onClose }: { kind: EntryKind | null; accountId?: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  // What the sheet shows, kept through its closing slide.
+  const shownKind = useLinger(kind)
+  const shownAccount = useLinger(accountId)
   const kindRef = useRef(kind)
   const onCloseRef = useRef(onClose)
 
@@ -50,11 +54,13 @@ export function AddExpenseSheet({ kind, accountId, onClose }: { kind: EntryKind 
     <dialog
       ref={dialogRef}
       aria-labelledby="entry-title"
-      className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
+      className="sheet m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {kind === 'transfer' && <TransferForm key={`transfer-${accountId ?? ''}`} fromAccount={accountId} onDone={() => onClose()} />}
-      {(kind === 'expense' || kind === 'income') && (
-        <EntryForm key={`${kind}-${accountId ?? ''}`} kind={kind} preset={accountId} onDone={() => onClose()} />
+      {shownKind === 'transfer' && (
+        <TransferForm key={`transfer-${shownAccount ?? ''}`} fromAccount={shownAccount} onDone={() => onClose()} />
+      )}
+      {(shownKind === 'expense' || shownKind === 'income') && (
+        <EntryForm key={`${shownKind}-${shownAccount ?? ''}`} kind={shownKind} preset={shownAccount} onDone={() => onClose()} />
       )}
     </dialog>
   )

@@ -7,6 +7,7 @@ import { checkAccountInput, NICKNAME_MAX, type AccountError } from '@/lib/accoun
 import { BANKS, bankByCode } from '@/lib/banks'
 import { parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
+import { useLinger } from '@/lib/use-linger'
 
 // The banks most people in India use, with the names they call them by.
 const POPULAR = [
@@ -25,6 +26,7 @@ const fieldClass = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-tex
 // Native modal dialog, as the other add sheets: a bottom sheet on phones, centred from md.
 export function AddAccountSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const shown = useLinger(open)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
@@ -47,9 +49,9 @@ export function AddAccountSheet({ open, onClose }: { open: boolean; onClose: () 
     <dialog
       ref={ref}
       aria-labelledby="add-account-title"
-      className="m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card md:open:animate-none"
+      className="sheet m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {open && <AccountForm onDone={onClose} />}
+      {shown && <AccountForm onDone={onClose} />}
     </dialog>
   )
 }

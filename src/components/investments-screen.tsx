@@ -329,7 +329,7 @@ function AllocationView({ summary, asOf }: { summary: PortfolioSummary; asOf: st
                 strokeDasharray={`${len} ${C}`}
                 strokeDashoffset={-(s.start * C + gap / 2)}
                 transform="rotate(-90)"
-                className={`transition-all duration-300 ${active ? 'text-accent' : GREY[s.t]}`}
+                className={`transition-[stroke-width,color] duration-300 ${active ? 'text-accent' : GREY[s.t]}`}
               />
             )
           })}

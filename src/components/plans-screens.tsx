@@ -33,8 +33,8 @@ function Bar({ ratio, tone, label }: { ratio: number; tone: string; label: strin
       className="h-2.5 overflow-hidden rounded-pill bg-surface-2"
     >
       <div
-        className={`h-full rounded-pill transition-[width] duration-500 ease-out ${tone}`}
-        style={{ width: `${Math.min(ratio, 1) * 100}%` }}
+        className={`h-full rounded-pill transition-[translate] duration-500 ease-out ${tone}`}
+        style={{ translate: `${(Math.min(ratio, 1) - 1) * 100}% 0` }}
       />
     </div>
   )
@@ -331,8 +331,8 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
       </div>
       <div className="h-2.5 overflow-hidden rounded-pill bg-black/10">
         <div
-          className="h-full rounded-pill bg-[#141414] transition-[width] duration-500 ease-out"
-          style={{ width: `${Math.min(ratio, 1) * 100}%` }}
+          className="h-full rounded-pill bg-[#141414] transition-[translate] duration-500 ease-out"
+          style={{ translate: `${(Math.min(ratio, 1) - 1) * 100}% 0` }}
         />
       </div>
       <p className="text-sm font-medium">
