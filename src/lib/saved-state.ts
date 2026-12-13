@@ -132,7 +132,12 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.tasks === undefined || all(x.tasks, isTask)) &&
     // Saved before budgets and goals existed: none of either.
     (x.budgets === undefined || isBudgets(x.budgets)) &&
-    (x.goals === undefined || all(x.goals, isGoal))
+    (x.goals === undefined || all(x.goals, isGoal)) &&
+    (x.growwPrices === undefined ||
+      (isObj(x.growwPrices) &&
+        Object.entries(x.growwPrices).every(
+          ([k, v]) => k.startsWith('groww-') && isObj(v) && validMoney(v.price as number) && isDate(v.date),
+        )))
   )
 }
 

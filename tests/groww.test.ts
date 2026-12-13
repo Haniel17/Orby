@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextTokenExpiry, toFunds, toHoldings } from '@/lib/groww'
-import { withGroww, type GrowwFeed } from '@/lib/store'
+import { orbyReducer, withGroww, type GrowwFeed } from '@/lib/store'
 import { sampleState } from '@/lib/sample-data'
 import { totp } from '@/lib/totp'
 
@@ -70,5 +70,33 @@ describe('toFunds', () => {
   })
   it('gives null when Groww sent nothing', () => {
     expect(toFunds(undefined)).toBeNull()
+  })
+})
+
+describe('prices typed in for Groww holdings', () => {
+  it('stand in for Groww’s price until cleared, keeping Groww’s quantity and cost', () => {
+    const base = { ...sampleState(new Date('2026-12-13T00:00:00Z')), holdings: [] }
+    const feedHolding = {
+      id: 'groww-INE009A01021',
+      kind: 'in-stock' as const,
+      symbol: 'INFY',
+      name: 'Infosys',
+      quantity: 4,
+      buyPrice: 150000,
+      price: 150000,
+      priceDate: '2026-12-13',
+      history: [],
+    }
+    const feed = { status: 'ok' as const, at: 0, holdings: [feedHolding], livePrices: false }
+    const priced = orbyReducer(base, { type: 'setGrowwPrice', id: feedHolding.id, today: '2026-12-13', price: 165000 })!
+    const merged = withGroww(priced, feed as never).holdings[0]
+    expect(merged).toMatchObject({ quantity: 4, buyPrice: 150000, price: 165000 })
+    const cleared = orbyReducer(priced, { type: 'setGrowwPrice', id: feedHolding.id, today: '2026-12-13', price: null })!
+    expect(withGroww(cleared, feed as never).holdings[0].price).toBe(150000)
+  })
+  it('refuses a price for anything that is not a Groww holding, or a bad amount', () => {
+    const base = sampleState(new Date('2026-12-13T00:00:00Z'))
+    expect(orbyReducer(base, { type: 'setGrowwPrice', id: 'h1', today: '2026-12-13', price: 100 })).toBe(base)
+    expect(orbyReducer(base, { type: 'setGrowwPrice', id: 'groww-X', today: '2026-12-13', price: 0 })).toBe(base)
   })
 })

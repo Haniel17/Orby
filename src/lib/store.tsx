@@ -83,6 +83,7 @@ export type OrbyAction =
   | { type: 'removeTask'; id: string }
   | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput }
   | { type: 'setPrice'; id: string; today: string; price: number }
+  | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
   | { type: 'addAccount'; id: string; entry: AccountInput }
   | { type: 'setBudget'; category: Category; amount: number }
@@ -257,6 +258,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'addPurchase':
       if (checkPurchase(action.entry, action.today)) return state
       return { ...state, holdings: applyPurchase(state.holdings, action.entry, action.id) }
+    case 'setGrowwPrice': {
+      // A Groww holding's price, typed in; null goes back to Groww's own.
+      if (!action.id.startsWith('groww-') || (action.price !== null && !validMoney(action.price))) return state
+      const prices = { ...state.growwPrices }
+      if (action.price === null) delete prices[action.id]
+      else prices[action.id] = { price: action.price, date: action.today }
+      return { ...state, growwPrices: prices }
+    }
     case 'setPrice':
       // Today's price only; Groww holdings never reach here, as they are not part of the saved state.
       return { ...state, holdings: state.holdings.map(h => (h.id === action.id ? updatePrice(h, action.price, action.today) : h)) }
@@ -364,6 +373,7 @@ export interface OrbyApi {
   payDebt(debtId: string, accountId: string, month: string): void
   addPurchase(i: PurchaseInput): void
   setPrice(holdingId: string, price: number): void
+  setGrowwPrice(holdingId: string, price: number | null): void
   addFd(i: FdInput): void
   addAccount(i: AccountInput): void
   setBudget(category: Category, amount: number): void
@@ -455,7 +465,12 @@ export type GrowwFeed =
 export function withGroww(state: OrbyState, feed: GrowwFeed): OrbyState {
   if (feed.status !== 'ok') return state
   // Groww owns Indian stocks; US stocks and funds stay as entered by hand.
-  return { ...state, holdings: [...feed.holdings, ...state.holdings.filter(h => h.kind !== 'in-stock')] }
+  // A price typed in for a Groww holding stands in for Groww's until it is cleared.
+  const priced = feed.holdings.map(h => {
+    const own = state.growwPrices?.[h.id]
+    return own ? { ...h, price: own.price, priceDate: own.date } : h
+  })
+  return { ...state, holdings: [...priced, ...state.holdings.filter(h => h.kind !== 'in-stock')] }
 }
 
 // Never throws: any failure becomes a feed the screen can explain.
@@ -726,6 +741,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             removeTask: id => dispatch({ type: 'removeTask', id }),
             addPurchase: i => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i }),
             setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
+            setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
             addAccount: i => dispatch({ type: 'addAccount', id: newId(), entry: i }),
             setBudget: (category, amount) => dispatch({ type: 'setBudget', category, amount }),

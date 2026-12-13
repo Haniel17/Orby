@@ -584,7 +584,7 @@ function Monogram({ text }: { text: string }) {
 }
 
 function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
-  const { setPrice } = useOrby()
+  const { state, setPrice, setGrowwPrice } = useOrby()
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -593,15 +593,17 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
   const native = holdingValue(h)
   const inr = holdingInr(h, usdInr).value
   const unit = h.kind === 'mutual-fund' ? 'unit' : 'share'
-  // Groww's holdings carry Groww's own prices; everything entered by hand is priced by hand.
-  const manual = !h.id.startsWith('groww-')
+  // Groww owns a Groww holding's quantity and cost; its price can still be typed in, and cleared back to Groww's.
+  const fromGroww = h.id.startsWith('groww-')
+  const ownPrice = fromGroww && state.growwPrices?.[h.id] !== undefined
 
   function save(e: FormEvent) {
     e.preventDefault()
     const parsed = parseRupees(text.replace(/^\$\s*/, ''))
     if (!parsed.ok) return setError(parsed.error)
     if (parsed.paise <= 0) return setError('Enter a price above zero.')
-    setPrice(h.id, parsed.paise)
+    if (fromGroww) setGrowwPrice(h.id, parsed.paise)
+    else setPrice(h.id, parsed.paise)
     setEditing(false)
   }
 
@@ -630,53 +632,61 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
           <GainLine gain={gainLoss(native, costOf(h))} format={fmt} />
         </div>
       </div>
-      {manual &&
-        (editing ? (
-          <form onSubmit={save} noValidate className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
-            <label htmlFor={`price-${h.id}`} className="text-xs font-medium text-muted">
-              Today&apos;s price a {unit} ({usd ? '$' : '₹'})
-            </label>
-            <div className="flex gap-2">
-              <input
-                id={`price-${h.id}`}
-                value={text}
-                onChange={e => {
-                  setText(e.target.value)
-                  setError('')
-                }}
-                inputMode="decimal"
-                autoFocus
-                placeholder={fmt(h.price).replace(/[^0-9.,]/g, '')}
-                className={`min-w-0 flex-1 rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`}
-              />
-              <button type="submit" className={`rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}>
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className={`rounded-pill bg-surface-2 px-3 text-sm font-medium text-text ${focusRing}`}
-              >
-                Cancel
-              </button>
-            </div>
-            <p role="alert" className="text-xs text-danger empty:hidden">
-              {error}
-            </p>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setText('')
-              setError('')
-              setEditing(true)
-            }}
-            className={`ml-14 self-start rounded-pill bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bg ${focusRing}`}
-          >
-            Update price<span className="sr-only"> of {h.name}</span>
-          </button>
-        ))}
+      {editing ? (
+        <form onSubmit={save} noValidate className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
+          <label htmlFor={`price-${h.id}`} className="text-xs font-medium text-muted">
+            Today&apos;s price a {unit} ({usd ? '$' : '₹'})
+          </label>
+          <div className="flex gap-2">
+            <input
+              id={`price-${h.id}`}
+              value={text}
+              onChange={e => {
+                setText(e.target.value)
+                setError('')
+              }}
+              inputMode="decimal"
+              autoFocus
+              placeholder={fmt(h.price).replace(/[^0-9.,]/g, '')}
+              className={`min-w-0 flex-1 rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`}
+            />
+            <button type="submit" className={`rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}>
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className={`rounded-pill bg-surface-2 px-3 text-sm font-medium text-text ${focusRing}`}
+            >
+              Cancel
+            </button>
+          </div>
+          <p role="alert" className="text-xs text-danger empty:hidden">
+            {error}
+          </p>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setText('')
+            setError('')
+            setEditing(true)
+          }}
+          className={`ml-14 self-start rounded-pill bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bg ${focusRing}`}
+        >
+          Update price<span className="sr-only"> of {h.name}</span>
+        </button>
+      )}
+      {ownPrice && !editing && (
+        <button
+          type="button"
+          onClick={() => setGrowwPrice(h.id, null)}
+          className={`-mt-1 ml-14 self-start text-xs font-medium text-muted underline underline-offset-2 hover:text-text ${focusRing}`}
+        >
+          Use Groww’s price again<span className="sr-only"> for {h.name}</span>
+        </button>
+      )}
     </li>
   )
 }
@@ -787,7 +797,8 @@ function GrowwStatus({ feed, onRefresh }: { feed: GrowwFeed; onRefresh(): void }
         <>
           {!feed.livePrices && (
             <p className="rounded-2xl bg-bg px-4 py-3 text-sm text-muted">
-              Your Groww API plan doesn’t include live prices, so Groww stocks are valued at what you paid for them.
+              Your Groww API plan doesn’t include live prices, so Groww stocks are valued at what you paid for them until you tap Update
+              price on a stock.
             </p>
           )}
           {feed.funds && (

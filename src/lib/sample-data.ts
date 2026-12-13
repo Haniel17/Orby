@@ -32,6 +32,8 @@ export interface OrbyState {
   holdings: Holding[]
   fds: FixedDeposit[]
   usdInr: { rate: number; date: string }
+  // Prices typed in for Groww holdings, by holding id: Groww still owns the quantity and cost.
+  growwPrices?: Record<string, { price: number; date: string }>
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets
