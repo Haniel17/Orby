@@ -89,17 +89,20 @@ function dueText(days: number): string {
 }
 
 export function FinanceScreen() {
-  // The overview is net worth, the three entries, anything billing soon, and one button per section.
+  const { state } = useOrby()
+  const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
+  // Net worth and the three entries, the bank cards, anything billing soon, then one tile per section.
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <h1 className="sr-only">Finance</h1>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
-        <NetWorthHeader />
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-6">
+          <NetWorthHeader />
           <QuickActions />
-          <SubscriptionReminders />
         </div>
+        <MyCards selectedId={selectedId} onSelect={setSelectedId} />
       </div>
+      <SubscriptionReminders />
       <FinanceHub />
     </div>
   )

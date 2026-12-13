@@ -296,7 +296,9 @@ function GrowthView({
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted">Showing {what.startsWith('US') ? what : what.toLowerCase()} only. Pick a tab in Holdings to see another.</p>
+      <p className="text-xs text-muted">
+        Showing {what.startsWith('US') ? what : what.toLowerCase()} only. Pick a tab in Holdings to see another.
+      </p>
     </div>
   )
 }
