@@ -25,6 +25,7 @@
   --on-header: #141414;
   --on-pastel: #141414;
   --font-sans: var(--font-jakarta);
+  --mark-tile: #141414; /* the logo's tile (components/mark.tsx): dark in every theme so its pastels stand out */
 }
 
 /* Dark: the same look in reverse, warm near-black pages with cream ink and controls. Pastel cards and their dark
@@ -43,6 +44,7 @@
   --success: #7fd49a;
   --warning: #f2c264;
   --border: rgba(244, 239, 227, 0.09);
+  --mark-tile: #2c2822;
 }
 @media (prefers-color-scheme: dark) {
   :root:not(.theme-light) {
@@ -58,6 +60,7 @@
     --success: #7fd49a;
     --warning: #f2c264;
     --border: rgba(244, 239, 227, 0.09);
+    --mark-tile: #2c2822;
   }
 }
 
@@ -76,4 +79,5 @@
   --success: #34d27f;
   --warning: #f5b94a;
   --border: rgba(255, 255, 255, 0.07);
+  --mark-tile: #1f1f1f;
 }

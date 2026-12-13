@@ -1,16 +1,20 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Orb } from '@/components/orb'
+import { ARCS, MOON, MOON_R, RING_WIDTH } from '@/components/mark'
 import { useOrbyOptional } from '@/lib/store'
 
-const MIN_FROM_LOAD_MS = 900 // a fast load still gets the whole intro: orb rises, wordmark settles
-const MIN_ON_SCREEN_MS = 600 // a slow load still shows the orb moving before it leaves, never a blink
+const MIN_FROM_LOAD_MS = 1000 // a fast load still gets the whole intro: arcs sweep in, the moon lands, the name settles
+const MIN_ON_SCREEN_MS = 500 // a slow load still shows the mark before it leaves, never a blink
 const GROWW_WAIT_MS = 2000 // from page load: Groww holdings get this long to arrive, so the numbers don't change after
-const LEAVE_MS = 800 // matches the leave animations in globals.css (.splash[data-splash='leave'])
+const LEAVE_MS = 700 // matches the leave animations in globals.css (.splash[data-splash='leave'])
 
-// Covers the app from the first paint of every full load (it is in the server HTML, with a still orb), until the
-// data is ready and the intro has played. Then one continuous move into the app (globals.css, .splash).
+// Each moving part is its own full-size layer on the same 100×100 box, so every move is a transform or a fade the
+// browser runs off the main thread: smooth even while the app is being built underneath.
+const layer = 'absolute inset-0 size-full'
+
+// Covers the app from the first paint of every full load (it is in the server HTML, so the intro starts before any
+// script runs), until the data is ready and the intro has played. Then the mark opens up into the app (globals.css).
 export function OpeningSplash() {
   const api = useOrbyOptional()
   const loaded = api !== null
@@ -36,35 +40,27 @@ export function OpeningSplash() {
   }, [phase])
 
   if (phase === 'gone') return null
-  const leaving = phase === 'leave'
-  // The ring of light sits on the orb's edge (radius 0.68 × 84px) and grows until it passes the screen's corners.
-  const bloomTo = leaving ? (Math.hypot(window.innerWidth, window.innerHeight) / 2 + 80) / (0.68 * 84) : undefined
   return (
-    <div
-      aria-hidden="true"
-      data-splash={phase}
-      className="splash fixed inset-0 z-[100] overflow-hidden"
-      style={bloomTo ? ({ '--bloom-to': bloomTo.toFixed(2) } as CSSProperties) : undefined}
-    >
-      <div className="splash-backdrop absolute inset-0 bg-[#020409]" />
-      <div className="splash-halo-out absolute top-1/2 left-1/2 size-[30rem] -translate-1/2">
-        <div className="splash-halo size-full rounded-full" />
-      </div>
-      <div className="splash-bloom absolute top-1/2 left-1/2 size-[168px] -translate-1/2 rounded-full" />
-      <div className="absolute top-1/2 left-1/2 -translate-1/2">
-        <div className="splash-orb">
-          {/* As it opens, the orb's dark disc clears, so only its light spreads over the app. */}
-          <Orb
-            size={168}
-            className={`shadow-[0_0_0_1px_rgba(56,189,248,0.22),0_0_90px_-8px_rgba(56,189,248,0.65)] transition-[background-color,box-shadow] duration-300 ${
-              leaving ? 'bg-transparent! shadow-none!' : ''
-            }`}
-          />
+    <div aria-hidden="true" data-splash={phase} className="splash fixed inset-0 z-[100] grid place-items-center overflow-hidden">
+      <div className="splash-backdrop absolute inset-0 bg-bg" />
+      <div className="relative flex flex-col items-center gap-6">
+        <div className="splash-mark relative size-28">
+          <div className="splash-breathe relative size-full">
+            <svg viewBox="0 0 100 100" className={layer}>
+              <rect width="100" height="100" rx="27" fill="var(--mark-tile)" />
+            </svg>
+            {ARCS.map((a, i) => (
+              <svg key={a.color} viewBox="0 0 100 100" className={`splash-arc ${layer}`} style={{ '--i': i } as CSSProperties}>
+                <path d={a.d} fill="none" stroke={a.color} strokeWidth={RING_WIDTH} strokeLinecap="round" />
+              </svg>
+            ))}
+            <svg viewBox="0 0 100 100" className={`splash-moon ${layer}`}>
+              <circle cx={MOON.cx} cy={MOON.cy} r={MOON_R} fill="#f6f1e5" />
+            </svg>
+          </div>
         </div>
+        <span className="splash-word text-3xl font-bold tracking-tight text-text">Orby</span>
       </div>
-      <p className="absolute top-[calc(50%+7.5rem)] left-1/2 -translate-x-1/2">
-        <span className="splash-word block text-2xl font-bold tracking-tight text-white/90">Orby</span>
-      </p>
     </div>
   )
 }

@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#020409', // the phone's own launch screen matches the opening animation's black
+    background_color: '#f6f1e5', // the phone's own launch screen is the cream the opening animation starts on
     theme_color: '#f6f1e5',
     icons: [
       { src: '/icon/192', sizes: '192x192', type: 'image/png', purpose: 'any' },
