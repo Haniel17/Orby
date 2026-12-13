@@ -95,6 +95,39 @@ describe('investments market look', () => {
   })
 })
 
+describe('dark mode', () => {
+  const block = themesCss.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? ''
+  const dark = new Map<string, string>()
+  for (const d of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) dark.set(d[1], d[2].trim())
+  const k = (t: string) => dark.get(t)!
+
+  it('follows the system setting and overrides the page colours', () => {
+    expect(block).toMatch(/color-scheme:\s*dark/)
+    for (const t of [
+      '--bg',
+      '--surface',
+      '--surface-2',
+      '--text',
+      '--muted',
+      '--accent',
+      '--on-accent',
+      '--danger',
+      '--success',
+      '--warning',
+    ])
+      expect(dark.has(t), t).toBe(true)
+  })
+
+  it('keeps text, muted text, status colours and accent ink at WCAG AA', () => {
+    for (const bg of ['--bg', '--surface', '--surface-2']) {
+      expect(contrast(k('--text'), k(bg)), `text on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(k('--muted'), k(bg)), `muted on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const t of ['--danger', '--success', '--warning']) expect(contrast(k(t), k('--surface')), t).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(k('--on-accent'), k('--accent'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('global css', () => {
   it('disables motion under prefers-reduced-motion', () => {
     expect(globalsCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/)

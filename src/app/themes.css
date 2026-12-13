@@ -27,6 +27,25 @@
   --font-sans: var(--font-jakarta);
 }
 
+/* When the phone or computer is in dark mode: the same look in reverse, warm near-black pages with cream ink and
+   controls. Pastel cards and their dark ink stay as they are, so cards read the same in both modes. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #12110e;
+    --surface: #1c1a16;
+    --surface-2: #27241f;
+    --text: #f4efe3;
+    --muted: #a7a091;
+    --accent: #f4efe3;
+    --on-accent: #12110e;
+    --danger: #ff8a80;
+    --success: #7fd49a;
+    --warning: #f2c264;
+    --border: rgba(244, 239, 227, 0.09);
+  }
+}
+
 /* Investments only: a trading-floor look, near-black with green. MarketTheme (market-theme.tsx) adds the class to <html>
    while the Investments page is showing and removes it when the user leaves; every other page keeps the cream look. */
 :root.theme-market {

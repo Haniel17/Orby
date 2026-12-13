@@ -17,7 +17,11 @@ export const metadata: Metadata = {
 // viewportFit cover lets the bottom bar sit in the home-indicator area, padded by env(safe-area-inset-bottom).
 export const viewport: Viewport = {
   viewportFit: 'cover',
-  themeColor: '#f6f1e5',
+  // The browser bar and status bar match the page in light and in dark mode.
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f1e5' },
+    { media: '(prefers-color-scheme: dark)', color: '#12110e' },
+  ],
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

@@ -136,7 +136,7 @@ export function AppNav() {
           >
             <span
               key={activeIndex}
-              className="block size-full animate-[liquid_500ms_cubic-bezier(0.22,1,0.36,1)] rounded-pill bg-surface shadow-[0_6px_16px_-6px_rgb(0_0_0/0.3),inset_0_1px_0_rgb(255_255_255/0.7)]"
+              className="block size-full animate-[liquid_500ms_cubic-bezier(0.22,1,0.36,1)] rounded-pill bg-surface shadow-[0_6px_16px_-6px_rgb(0_0_0/0.3),inset_0_1px_0_rgb(255_255_255/0.7)] in-[.theme-market]:bg-text/15 dark:bg-text/15 dark:shadow-[0_6px_16px_-6px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.12)]"
             />
           </li>
           {main.map(({ href, label, full, Icon }) => {
@@ -311,10 +311,11 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         if (e.target === e.currentTarget) onClose()
       }}
       data-menu=""
-      // A floating panel just above the navbar that grows out of the round menu button; only the panel scrolls.
-      className="fixed inset-x-3 top-auto bottom-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] m-0 max-h-[min(70dvh,36rem)] w-auto max-w-none origin-bottom-right overflow-y-auto overscroll-contain rounded-[1.75rem] border border-border bg-surface p-0 text-text shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] backdrop:bg-black/35 open:animate-[menu-in_420ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_220ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_220ms_ease-in_forwards] md:hidden"
+      // A full-height drawer from the right edge; the dimmed strip on the left shows the page and closes the menu when
+      // tapped. Only the drawer scrolls.
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[min(85vw,24rem)] max-w-none overflow-y-auto overscroll-contain rounded-l-[2rem] border-l border-border bg-surface p-0 text-text shadow-[-24px_0_60px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 open:animate-[menu-in_460ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_260ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_260ms_ease-in_forwards] md:hidden"
     >
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-surface/85 px-5 pt-4 pb-3 backdrop-blur-md">
+      <div className="sticky top-0 z-10 flex items-center justify-between bg-surface/85 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md">
         <h2 id="more-title" className="text-xl font-bold tracking-tight">
           Menu
         </h2>
@@ -328,7 +329,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         </button>
       </div>
 
-      <div className="px-3 pb-3">
+      <div className="px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <section aria-labelledby="menu-quick" className="px-2">
           <h3 id="menu-quick" className="sr-only">
             Quick add
