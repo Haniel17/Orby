@@ -301,6 +301,11 @@ export interface OrbyApi {
   saveError: boolean
   // True when the last copy to the account failed; this device still has the change.
   syncError: boolean
+  // True when another device had saved first, so its newer copy replaced this device's last change.
+  replaced: boolean
+  dismissReplaced(): void
+  // Sends any waiting change to the account now (before signing out, say).
+  saveNow(): Promise<void>
   // Holdings from Groww (in state.holdings when connected) and how fetching them went.
   groww: GrowwFeed
   refreshGroww(): void
@@ -380,7 +385,14 @@ function fetchGroww(refresh: boolean): Promise<GrowwFeed> {
     .catch(() => ({ status: 'error' as const, message: 'Could not reach Groww. Check your connection.' }))
 }
 
-type AccountState = { kind: 'saved'; state: OrbyState } | { kind: 'empty' } | { kind: 'signed-out' } | { kind: 'offline' }
+type AccountState = { kind: 'saved'; state: OrbyState; revision: number } | { kind: 'empty' } | { kind: 'signed-out' } | { kind: 'offline' }
+
+// The account's copy as Orby data, with the same checks and upgrades as data read from the device.
+function readAccountCopy(body: { state?: unknown; revision?: unknown }): AccountState {
+  if (body.state === null || body.state === undefined) return { kind: 'empty' }
+  const read = readState(JSON.stringify(body.state))
+  return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state, revision: Number(body.revision) || 0 }
+}
 
 // shortcut: offline on load means this visit stays on the device only, until the next reload reaches the account.
 async function fetchAccountState(): Promise<AccountState> {
@@ -388,15 +400,14 @@ async function fetchAccountState(): Promise<AccountState> {
     const res = await fetch('/api/state', { cache: 'no-store' })
     if (res.status === 401) return { kind: 'signed-out' }
     if (!res.ok) return { kind: 'offline' }
-    const body: { state: unknown } = await res.json()
-    if (body.state === null) return { kind: 'empty' }
-    // The same checks and upgrades as data read from the device.
-    const read = readState(JSON.stringify(body.state))
-    return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state }
+    return readAccountCopy(await res.json())
   } catch {
     return { kind: 'offline' }
   }
 }
+
+// Browsers drop keepalive requests over 64 KB, so only small saves use it; larger ones are sent normally.
+const KEEPALIVE_MAX = 60_000
 
 export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
@@ -412,8 +423,68 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   const holdFirstSave = useRef(false)
   // True once the account answered, so changes are copied to it; false when it could not be reached on load.
   const synced = useRef(false)
+  // The account revision this device's data is based on; a save is refused if the account has moved on since.
+  const revision = useRef(0)
+  // Set when the state shown came from the account itself, so it is not sent straight back.
+  const skipPush = useRef(false)
+  // The save waiting for its debounce, as the exact text to send.
+  const pending = useRef<string | null>(null)
   const pushTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [syncError, setSyncError] = useReducer((_: boolean, next: boolean) => next, false)
+  const [replaced, setReplaced] = useReducer((_: boolean, next: boolean) => next, false)
+
+  // Shows the account's copy without echoing it back as a save.
+  const adopt = useCallback((account: { state: OrbyState; revision: number }) => {
+    revision.current = account.revision
+    skipPush.current = true
+    dispatch({ type: 'hydrate', state: account.state })
+  }, [])
+
+  // Sends the waiting save now. Resolves when the account has answered (or could not be reached).
+  // Saves go one at a time, so each one carries the revision the previous one returned.
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const send = useCallback(
+    async (keepalive: boolean) => {
+      const body = pending.current
+      if (body === null || !synced.current) return
+      pending.current = null
+      try {
+        const res = await fetch('/api/state', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Orby-Revision': String(revision.current) },
+          body,
+          keepalive: keepalive && body.length < KEEPALIVE_MAX,
+        })
+        if (res.ok) {
+          revision.current = Number((await res.json()).revision) || revision.current
+          return setSyncError(false)
+        }
+        if (res.status === 409) {
+          // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
+          const latest = readAccountCopy(await res.json())
+          if (latest.kind === 'saved') {
+            adopt(latest)
+            setReplaced(true)
+            return setSyncError(false)
+          }
+        }
+        setSyncError(true)
+      } catch {
+        // Offline: keep it waiting, so the next change or the next visit to the tab sends it.
+        pending.current ??= body
+        setSyncError(true)
+      }
+    },
+    [adopt],
+  )
+  const push = useCallback(
+    (keepalive = false) => {
+      clearTimeout(pushTimer.current)
+      queue.current = queue.current.then(() => send(keepalive))
+      return queue.current
+    },
+    [send],
+  )
 
   // Read storage only after mount, so server and client render the same markup. The account's copy wins over this
   // device's; a new account starts from this device's data, which the save effect then copies up.
@@ -440,7 +511,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       if (account.kind === 'saved') {
         // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
         if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
-        return dispatch({ type: 'hydrate', state: account.state })
+        return adopt(account)
       }
       holdFirstSave.current = r.holdFirstSave
       setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
@@ -449,7 +520,25 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [adopt])
+
+  // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!synced.current) return
+      if (document.visibilityState === 'hidden') return void push(true)
+      if (pending.current !== null) return void push()
+      fetchAccountState().then(account => {
+        if (account.kind === 'saved' && account.revision > revision.current && pending.current === null) adopt(account)
+      })
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onVisibility)
+    }
+  }, [push, adopt])
 
   useEffect(() => {
     if (state === null) return
@@ -457,22 +546,24 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       holdFirstSave.current = false
       return
     }
+    const text = JSON.stringify(state)
     try {
-      localStorage.setItem(KEY, JSON.stringify(state))
+      localStorage.setItem(KEY, text)
       setSaveFailed(false)
     } catch {
       // Quota or privacy mode: the change stays in memory for this visit, and the UI says so.
       setSaveFailed(true)
     }
+    if (skipPush.current) {
+      skipPush.current = false
+      return
+    }
     if (!synced.current) return
     // Quick runs of changes (typing, toggles) go up as one save.
+    pending.current = text
     clearTimeout(pushTimer.current)
-    pushTimer.current = setTimeout(() => {
-      fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) })
-        .then(res => setSyncError(!res.ok))
-        .catch(() => setSyncError(true))
-    }, 800)
-  }, [state])
+    pushTimer.current = setTimeout(() => void push(), 800)
+  }, [state, push])
 
   const api = useMemo<OrbyApi | null>(
     () =>
@@ -542,8 +633,11 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             removeGoal: id => dispatch({ type: 'removeGoal', id }),
             saveError,
             syncError,
+            replaced,
+            dismissReplaced: () => setReplaced(false),
+            saveNow: () => push(),
           },
-    [state, saveError, syncError, recovery, groww, loadGroww],
+    [state, saveError, syncError, replaced, recovery, groww, loadGroww, push],
   )
 
   // Always render children so the static shell reaches the server HTML; the context is null until loaded.

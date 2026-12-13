@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react'
+import { ViewTransition, type ReactNode } from 'react'
 
-// The same entrance between Finance tabs; the tabs themselves (in the layout) stay still.
+// The same move between Finance tabs; the tabs themselves (in the layout) stay still.
 export default function FinanceTemplate({ children }: { children: ReactNode }) {
-  return <div className="animate-[page-in_380ms_cubic-bezier(0.22,1,0.36,1)]">{children}</div>
+  return (
+    <ViewTransition enter="page" exit="page" default="none">
+      <div>{children}</div>
+    </ViewTransition>
+  )
 }

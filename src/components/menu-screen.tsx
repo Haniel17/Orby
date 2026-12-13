@@ -150,9 +150,12 @@ export function MenuScreen() {
 
 function AccountRow() {
   const { data } = authClient.useSession()
+  const { saveNow } = useOrby()
   const [busy, setBusy] = useState(false)
   async function signOut() {
     setBusy(true)
+    // The last change goes to the account before this device's copy is cleared.
+    await saveNow()
     await authClient.signOut()
     // This device's copy belongs to the account; the next person to sign in here starts from their own.
     try {

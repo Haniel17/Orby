@@ -44,3 +44,22 @@ export function orbStrands(t: number, steps = 72): OrbStrand[] {
 
 // How bright a point is: strands in front glow, strands behind the sphere fade to a whisper.
 export const depthAlpha = (z: number): number => 0.12 + 0.88 * Math.pow((z + 1) / 2, 1.6)
+
+// One frame as SVG paths on a 100×100 box: each strand split into four depth bands (alpha a), so the still orb
+// matches the animated one. Used by the server-rendered first frame and the app icons.
+export function orbPaths(t: number, steps = 72, r = 40): { d: string; a: number; hue: number }[] {
+  const out: { d: string; a: number; hue: number }[] = []
+  for (const s of orbStrands(t, steps)) {
+    const bands: string[][] = [[], [], [], []]
+    for (let k = 1; k < s.points.length; k++) {
+      const [x0, y0, z0] = s.points[k - 1]
+      const [x1, y1, z1] = s.points[k]
+      const b = Math.max(0, Math.min(3, Math.floor((((z0 + z1) / 2 + 1) / 2) * 4)))
+      bands[b].push(`M${(50 + x0 * r).toFixed(2)} ${(50 + y0 * r).toFixed(2)}L${(50 + x1 * r).toFixed(2)} ${(50 + y1 * r).toFixed(2)}`)
+    }
+    bands.forEach((parts, b) => {
+      if (parts.length) out.push({ d: parts.join(''), a: depthAlpha(((b + 0.5) / 4) * 2 - 1), hue: s.hue })
+    })
+  }
+  return out
+}

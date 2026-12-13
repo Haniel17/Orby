@@ -98,41 +98,118 @@ body {
   overflow: hidden;
 }
 
-/* Every page enters this way (app/(app)/template.tsx). */
+/* Moving between pages (app/(app)/template.tsx): the old page fades and sinks slightly while the new one rises
+   and sharpens, overlapping, so the eye follows one movement. Everything else (the nav) swaps in place. */
+::view-transition {
+  pointer-events: none; /* taps during the move reach the new page */
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: page-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(.page) {
+  animation: page-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+}
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
+    filter: blur(4px);
   }
 }
 
-/* The opening animation (components/opening-splash.tsx): the orb rises out of the dark, then swells and
-   dissolves while the black fades, so the app emerges from it. */
+/* The opening animation (components/opening-splash.tsx). In: the orb rises out of the dark and the wordmark
+   settles. Out, as one move: the orb gathers then opens outward, a ring cut from its centre (--splash-hole) reveals
+   the app, and the app settles into place underneath. */
+@property --splash-hole {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.splash[data-splash='leave'] {
+  pointer-events: none;
+  mask-image: radial-gradient(circle at 50% 50%, transparent var(--splash-hole), #000 calc(var(--splash-hole) + 90px));
+  animation: splash-reveal 1100ms cubic-bezier(0.65, 0, 0.25, 1) forwards;
+}
+@keyframes splash-reveal {
+  0% {
+    --splash-hole: 0px;
+  }
+  20% {
+    --splash-hole: 0px;
+  }
+  100% {
+    --splash-hole: 160vmax;
+    opacity: 0.6;
+  }
+}
+.splash-halo {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16), rgba(37, 99, 235, 0.05) 45%, transparent 70%);
+  animation: splash-breathe 3.2s ease-in-out infinite;
+}
+@keyframes splash-breathe {
+  50% {
+    opacity: 0.55;
+    scale: 0.9;
+  }
+}
 @keyframes splash-orb-in {
   from {
     opacity: 0;
-    transform: scale(0.6);
-    filter: blur(8px);
+    transform: scale(0.72);
+    filter: blur(10px);
   }
 }
 @keyframes splash-word-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
-    letter-spacing: 0.2em;
+    transform: translateY(10px);
+    letter-spacing: 0.24em;
   }
 }
 @keyframes splash-orb-out {
-  to {
+  0% {
+    transform: scale(1);
+  }
+  22% {
+    transform: scale(0.9);
+    filter: blur(0);
+  }
+  100% {
     opacity: 0;
-    transform: scale(2.2);
-    filter: blur(10px);
+    transform: scale(2.8);
+    filter: blur(8px);
   }
 }
-@keyframes splash-out {
+@keyframes splash-word-out {
   to {
     opacity: 0;
+    transform: translateY(6px);
   }
+}
+/* While the splash is up the app waits slightly small and faded; as it leaves, the app settles in with the reveal.
+   Only the page content moves: a transform on the nav's parent would unpin the fixed bottom bar. */
+[data-shell-main],
+[data-shell-nav] {
+  transition:
+    opacity 700ms ease-out 200ms,
+    transform 1100ms cubic-bezier(0.22, 1, 0.36, 1) 120ms;
+}
+body:has(.splash[data-splash='show']) [data-shell-main] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+body:has(.splash[data-splash='show']) [data-shell-nav] {
+  opacity: 0;
 }
 
 @keyframes sheet-up {
@@ -143,6 +220,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
   *,
   *::before,
   *::after {

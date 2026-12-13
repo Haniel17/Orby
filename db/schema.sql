@@ -12,4 +12,4 @@ create index "verification_identifier_idx" on "verification" ("identifier");
 
 -- Each person's whole Orby state (the same JSON the app keeps on the device), checked by src/lib/saved-state.ts
 -- before it is written. Deleting the user deletes it.
-create table "orby_state" ("userId" text not null primary key references "user" ("id") on delete cascade, "state" jsonb not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null);
+create table "orby_state" ("userId" text not null primary key references "user" ("id") on delete cascade, "state" jsonb not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null, "revision" bigint not null default 1);
