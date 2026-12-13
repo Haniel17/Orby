@@ -76,7 +76,8 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
   const [litres, setLitres] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today)
-  const [pastOn, setPastOn] = useState(false)
+  // An earlier date is history the balance already holds, unless the user says otherwise.
+  const [pastOn, setPastOn] = useState(true)
   const past = pastOn && date < today
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({})
 
@@ -338,7 +339,8 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today)
-  const [pastOn, setPastOn] = useState(false)
+  // An earlier date is history the balance already holds, unless the user says otherwise.
+  const [pastOn, setPastOn] = useState(true)
   const past = pastOn && date < today
   const [errors, setErrors] = useState<Partial<Record<TransferField, string>>>({})
 
@@ -556,8 +558,10 @@ function PastToggle({ id, checked, onChange }: { id: string; checked: boolean; o
         className="mt-0.5 size-4 accent-current"
       />
       <span className="flex flex-col">
-        <span className="text-sm font-medium text-text">Already in my balance</span>
-        <span className="text-xs text-muted">Keep it in your history and spending, without changing today&apos;s balance.</span>
+        <span className="text-sm font-medium text-text">Past entry: already in my balance</span>
+        <span className="text-xs text-muted">
+          Shows in your history and spending, but leaves today&apos;s balance and net worth as they are. Turn off to count it now.
+        </span>
       </span>
     </label>
   )

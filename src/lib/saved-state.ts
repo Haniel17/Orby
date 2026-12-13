@@ -10,6 +10,8 @@ import { BUDGET_CATEGORIES } from './goals'
 export const KEY = 'orby:v1'
 // Kept once when saved data cannot be read, so a corrupt blob is never the only copy.
 export const BACKUP_KEY = 'orby:v1.backup'
+// Set while this device holds a change the account has not confirmed: the account revision the change was made on.
+export const UNSENT_KEY = 'orby:v1.unsent'
 
 // Shape checks on the fields screens read; a stored blob failing any of them is discarded.
 type Obj = Record<string, unknown>

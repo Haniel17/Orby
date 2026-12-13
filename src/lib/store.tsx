@@ -21,7 +21,7 @@ import { emptyState, sampleState, THEMES, type OrbyState, type Theme } from './s
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
-import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
+import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validMoney } from './saved-state'
 import type { Category, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
@@ -504,6 +504,24 @@ async function fetchAccountState(): Promise<AccountState> {
   }
 }
 
+// The unsent marker: which account revision this device's unconfirmed change was made on.
+function markUnsent(rev: number | null) {
+  try {
+    if (rev === null) localStorage.removeItem(UNSENT_KEY)
+    else localStorage.setItem(UNSENT_KEY, String(rev))
+  } catch {
+    // Storage refused: the change still goes up; it just cannot be recovered after a closed page.
+  }
+}
+function readUnsent(): number | null {
+  try {
+    const v = localStorage.getItem(UNSENT_KEY)
+    return v === null ? null : Number(v)
+  } catch {
+    return null
+  }
+}
+
 // Browsers drop keepalive requests over 64 KB, so only small saves use it; larger ones are sent normally.
 const KEEPALIVE_MAX = 60_000
 
@@ -555,12 +573,15 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
         })
         if (res.ok) {
           revision.current = Number((await res.json()).revision) || revision.current
+          if (pending.current === null) markUnsent(null)
+          else markUnsent(revision.current)
           return setSyncError(false)
         }
         if (res.status === 409) {
           // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
           const latest = readAccountCopy(await res.json())
           if (latest.kind === 'saved') {
+            markUnsent(null)
             adopt(latest)
             setReplaced(true)
             return setSyncError(false)
@@ -608,6 +629,12 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       synced.current = account.kind !== 'offline'
       // The first render of the whole app is a transition, so React builds it in small slices and the opening orb
       // keeps turning smoothly while it does.
+      // A change made here that never reached the account (the page closed mid-save) is newer than the account's
+      // copy, as long as the account has not moved on since: keep it and send it up.
+      if (account.kind === 'saved' && raw !== null && !r.recovered && readUnsent() === account.revision) {
+        revision.current = account.revision
+        return startTransition(() => dispatch({ type: 'hydrate', state: r.state }))
+      }
       if (account.kind === 'saved') {
         // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
         if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
@@ -632,9 +659,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
 
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {
-    const onVisibility = () => {
+    const onVisibility = (e: Event) => {
       if (!synced.current) return
-      if (document.visibilityState === 'hidden') return void push(true)
+      // Leaving the page: keepalive lets the save finish after the page is gone.
+      if (e.type === 'pagehide' || document.visibilityState === 'hidden') return void push(true)
       if (pending.current !== null) return void push()
       fetchAccountState().then(account => {
         if (account.kind === 'saved' && account.revision > revision.current && pending.current === null) adopt(account)
@@ -669,6 +697,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     if (!synced.current) return
     // Quick runs of changes (typing, toggles) go up as one save.
     pending.current = text
+    markUnsent(revision.current)
     clearTimeout(pushTimer.current)
     pushTimer.current = setTimeout(() => void push(), 800)
   }, [state, push])

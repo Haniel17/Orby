@@ -28,7 +28,7 @@ import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
 import { authClient } from '@/lib/auth-client'
-import { KEY } from '@/lib/saved-state'
+import { KEY, UNSENT_KEY } from '@/lib/saved-state'
 import type { Theme } from '@/lib/sample-data'
 import { useOrby } from '@/lib/store'
 
@@ -174,6 +174,7 @@ function AccountRow() {
     // This device's copy belongs to the account; the next person to sign in here starts from their own.
     try {
       localStorage.removeItem(KEY)
+      localStorage.removeItem(UNSENT_KEY)
     } catch {
       // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
     }
