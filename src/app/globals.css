@@ -158,120 +158,57 @@ body {
 
 /* Home's sections settle in one after another when it opens (home-dashboard.tsx). */
 .dash-in > * {
-  animation: dash-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dash-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .dash-in > :nth-child(2) {
-  animation-delay: 45ms;
+  animation-delay: 30ms;
 }
 .dash-in > :nth-child(3) {
-  animation-delay: 90ms;
+  animation-delay: 60ms;
 }
 .dash-in > :nth-child(4) {
-  animation-delay: 135ms;
+  animation-delay: 90ms;
 }
-.dash-in > :nth-child(5) {
-  animation-delay: 180ms;
-}
-.dash-in > :nth-child(n + 6) {
-  animation-delay: 225ms;
+.dash-in > :nth-child(n + 5) {
+  animation-delay: 120ms;
 }
 @keyframes dash-rise {
   from {
     opacity: 0;
-    translate: 0 14px;
+    translate: 0 8px;
   }
 }
 
-/* The fallback page entrance, for browsers without view transitions (see below). */
-@keyframes page-in {
+/* Moving between pages (components/page-transition.tsx): the new page arrives as it mounts, the old one is already
+   gone, so nothing waits and nothing is frozen. A tab slides its page in from the side it sits on; any other link
+   lifts the page in gently; Finance's own tabs just crossfade. Opacity and translate only, so phones run it on the
+   compositor. No fill after the end, so nothing is left transformed (that would trap fixed-position sheets). */
+.page-in {
+  animation: page-rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.page-in.nav-forward,
+.page-in.nav-back {
+  animation-name: page-slide;
+}
+.page-in.nav-forward {
+  --slide: 28px;
+}
+.page-in.nav-back {
+  --slide: -28px;
+}
+.page-fade {
+  animation: fade-in 220ms ease-out;
+}
+@keyframes page-rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    translate: 0 10px;
   }
 }
-
-/* Page handovers (components/page-transition.tsx), run by the browser's view transitions. The old page leaves quickly
-   so it never competes; the new one arrives a beat later and a touch slower. Tabs slide the way they moved; anything
-   else crossfades with a gentle rise. The nav is its own layer, held above the moving page and never animated, so the
-   bar's sliding pill plays live. The rest of the window (the root) switches instantly underneath. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-group(app-nav) {
-  z-index: 10;
-  animation: none;
-}
-::view-transition-old(app-nav) {
-  display: none;
-}
-::view-transition-new(app-nav) {
-  animation: none;
-}
-::view-transition-old(.page) {
-  animation: vt-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-::view-transition-new(.page) {
-  animation:
-    vt-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both,
-    vt-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
-}
-::view-transition-old(.nav-forward),
-::view-transition-old(.nav-back) {
-  animation: vt-slide-out 260ms cubic-bezier(0.4, 0, 0.6, 1) both;
-}
-::view-transition-new(.nav-forward),
-::view-transition-new(.nav-back) {
-  animation:
-    vt-fade 260ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both,
-    vt-slide-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-::view-transition-old(.nav-forward),
-::view-transition-new(.nav-back) {
-  --slide: -48px;
-}
-::view-transition-old(.nav-back),
-::view-transition-new(.nav-forward) {
-  --slide: 48px;
-}
-@keyframes vt-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.995);
-  }
-}
-@keyframes vt-fade {
+@keyframes page-slide {
   from {
     opacity: 0;
-  }
-}
-@keyframes vt-rise {
-  from {
-    transform: translateY(14px);
-  }
-}
-@keyframes vt-slide-out {
-  to {
-    opacity: 0;
-    translate: var(--slide);
-  }
-}
-@keyframes vt-slide-in {
-  from {
-    translate: var(--slide);
-  }
-}
-/* Without view transitions, the new page just fades in. */
-@supports not (view-transition-name: none) {
-  .page-fallback {
-    animation: page-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
+    translate: var(--slide) 0;
   }
 }
 

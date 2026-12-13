@@ -1,14 +1,32 @@
-import { ViewTransition, type ReactNode } from 'react'
+'use client'
 
-// The handover between pages, run by the browser's view transitions (styles in globals.css). Tabs in the nav tag their
-// links nav-forward or nav-back, so the page slides the way the tab moved; every other link crossfades with a gentle
-// rise. Browsers without view transitions get a short fade-in instead (.page-fallback).
-const KIND = { 'nav-forward': 'nav-forward', 'nav-back': 'nav-back', default: 'page' }
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
-export function PageTransition({ children }: { children: ReactNode }) {
+type Slide = '' | 'nav-forward' | 'nav-back'
+
+// Set by the nav just before a tab is followed (nav.tsx), so the arriving page slides in the way the tab moved;
+// any other link leaves it empty and the page rises gently instead.
+let nextSlide: Slide = ''
+export function slideNext(slide: Slide) {
+  nextSlide = slide
+}
+
+// The new page's entrance (styles in globals.css), played as it appears: only opacity and translate move, so phones run
+// it on the compositor with no screenshots and nothing frozen. `fade` is for pages inside a section that already slid
+// in (Finance's tabs), so the two never stack up.
+// Next keeps visited pages alive but hidden and shows them again on a revisit, which replays the CSS animation; layout
+// effects run again each time a page is shown, before it paints, so the direction is set fresh for every arrival.
+export function PageTransition({ children, fade = false }: { children: ReactNode; fade?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (fade || !ref.current) return
+    ref.current.classList.remove('nav-forward', 'nav-back')
+    if (nextSlide) ref.current.classList.add(nextSlide)
+    nextSlide = ''
+  }, [fade])
   return (
-    <ViewTransition enter={KIND} exit={KIND} default="none">
-      <div className="page-fallback">{children}</div>
-    </ViewTransition>
+    <div ref={ref} className={fade ? 'page-fade' : 'page-in'}>
+      {children}
+    </div>
   )
 }

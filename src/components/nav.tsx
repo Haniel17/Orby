@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { FINANCE_SECTIONS } from '@/components/finance-tabs'
+import { slideNext } from '@/components/page-transition'
 import { useOrbyOptional } from '@/lib/store'
 import type { ModuleKey } from '@/lib/sample-data'
 
@@ -87,23 +88,28 @@ export function AppNav() {
   const more = MORE.filter(shown)
   const moreActive = more.some(i => isActive(pathname, i.href))
   const [open, setOpen] = useState(false)
-  const activeIndex = main.findIndex(i => isActive(pathname, i.href))
-  // A tab to the right of the open one slides the page in from the right, one to the left from the left
+  // A tapped tab lights up at once, before its page has arrived; it only counts while still on the page it was tapped
+  // from, so it lapses by itself once the move happens.
+  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null)
+  const current = tapped?.from === pathname ? tapped.href : pathname
+  const activeIndex = main.findIndex(i => isActive(current, i.href))
+  // A tab to the right of the open one slides its page in from the right, one to the left from the left
   // (page-transition.tsx); the order is the bar's, then the rail's extras.
   const order = [...main, ...more].map(i => i.href)
-  const here = order.findIndex(h => isActive(pathname, h))
-  const slide = (href: string) => {
+  const go = (href: string) => {
+    const here = order.findIndex(h => isActive(pathname, h))
     const to = order.indexOf(href)
-    return here < 0 || to === here ? undefined : [to > here ? 'nav-forward' : 'nav-back']
+    slideNext(here < 0 || to === here ? '' : to > here ? 'nav-forward' : 'nav-back')
+    setTapped({ href, from: pathname })
   }
 
   const link = ({ href, label, full, Icon }: Item) => {
-    const active = isActive(pathname, href)
+    const active = isActive(current, href)
     return (
       <Link
         href={href}
-        transitionTypes={slide(href)}
-        aria-current={active ? 'page' : undefined}
+        onClick={() => go(href)}
+        aria-current={isActive(pathname, href) ? 'page' : undefined}
         className={`${itemClass} ${active ? 'text-text md:bg-text md:text-bg' : 'text-muted hover:text-text md:bg-surface md:hover:bg-surface-2'}`}
       >
         <ItemBody Icon={Icon} label={label} full={full} active={active} />
@@ -114,7 +120,6 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      style={{ viewTransitionName: 'app-nav' }}
       className={`group/nav fixed inset-x-0 bottom-0 z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width] md:duration-300 ${ease} md:hover:w-60 md:hover:delay-100 md:has-[:focus-visible]:w-60`}
     >
       <Link href="/home" aria-label="Orby home" className={`hidden items-center gap-1 rounded-full md:flex ${focusRing}`}>
@@ -143,13 +148,13 @@ export function AppNav() {
             />
           </li>
           {main.map(({ href, label, full, Icon }) => {
-            const active = isActive(pathname, href)
+            const active = isActive(current, href)
             return (
               <li key={href}>
                 <Link
                   href={href}
-                  transitionTypes={slide(href)}
-                  aria-current={active ? 'page' : undefined}
+                  onClick={() => go(href)}
+                  aria-current={isActive(pathname, href) ? 'page' : undefined}
                   className={`grid size-full place-items-center rounded-pill transition-[color,scale] duration-200 active:scale-90 ${focusRing} ${
                     active ? 'text-text' : 'text-muted hover:text-text'
                   }`}
