@@ -59,7 +59,10 @@ async function accessToken(c: GrowwConfig, fresh = false): Promise<string> {
   })
   const body = (await readJson(res)) as { token?: unknown; payload?: { token?: unknown } } | null
   const token = body?.token ?? body?.payload?.token
-  if (!res.ok || typeof token !== 'string') throw new GrowwError(growwMessage(body, `Groww refused the login (${res.status}).`))
+  if (!res.ok || typeof token !== 'string') {
+    logFailure('login', res.status, body)
+    throw new GrowwError(growwMessage(body, `Groww refused the login (${res.status}).`))
+  }
   cached = { token, until: nextTokenExpiry(Date.now()) }
   return token
 }
@@ -71,7 +74,10 @@ async function growwGet(c: GrowwConfig, path: string): Promise<unknown> {
     const res = await fetch(`${API}${path}`, { headers: { ...HEADERS, Authorization: `Bearer ${token}` }, cache: 'no-store' })
     const body = await readJson(res)
     if (res.status === 401 && !fresh) continue
-    if (!res.ok) throw new GrowwError(growwMessage(body, `Groww did not answer (${res.status}).`))
+    if (!res.ok) {
+      logFailure(path.split('?')[0], res.status, body)
+      throw new GrowwError(growwMessage(body, `Groww did not answer (${res.status}).`))
+    }
     return body
   }
   throw new GrowwError('Groww did not accept the login.')
@@ -136,4 +142,11 @@ export async function growwHoldings(c: GrowwConfig): Promise<Holding[]> {
   const missing = raw.filter(h => !(`NSE_${h.trading_symbol}` in nse)).map(h => `BSE_${h.trading_symbol}`)
   const bse = missing.length ? await lastPrices(c, missing).catch(() => ({})) : {}
   return toHoldings(raw, { ...nse, ...bse }, todayIST())
+}
+
+// For the server logs: which step failed, Groww's status, the shape of its answer and its own message.
+// Never the keys or token: values are not logged, and long token-like strings are cut from the message.
+function logFailure(step: string, status: number, body: unknown) {
+  const keys = body && typeof body === 'object' ? Object.keys(body).join(',') : typeof body
+  console.warn(`groww ${step} failed: status=${status} fields=${keys} message=${growwMessage(body, '-')}`)
 }
