@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { applyPurchase, checkFd, checkPurchase, matchingHolding, toFd, type FdInput, type PurchaseInput } from '@/lib/investing'
+import {
+  applyPurchase,
+  checkFd,
+  checkPurchase,
+  matchingHolding,
+  toFd,
+  updatePrice,
+  type FdInput,
+  type PurchaseInput,
+} from '@/lib/investing'
 import { historyPoints } from '@/lib/portfolio'
 import { holdingValue } from '@/lib/money'
 import type { Holding } from '@/lib/types'
@@ -129,5 +138,36 @@ describe('checkFd and toFd', () => {
     expect(checkFd(fd({ ratePct: 25 }), TODAY)).toMatch(/rate/)
     expect(checkFd(fd({ startDate: '2026-12-20', maturityDate: '2027-12-20' }), TODAY)).toMatch(/start/)
     expect(checkFd(fd({ maturityDate: '2026-01-01' }), TODAY)).toMatch(/maturity/)
+  })
+})
+
+describe('updatePrice', () => {
+  const aapl: Holding = {
+    id: 'h1',
+    kind: 'us-stock',
+    symbol: 'AAPL',
+    name: 'Apple',
+    quantity: 2,
+    buyPrice: 20000,
+    price: 20000,
+    priceDate: '2026-12-10',
+    history: [],
+  }
+  it('moves the value to the new price and fills the days between with the last value', () => {
+    const h = updatePrice(aapl, 23000, '2026-12-13')
+    expect(h.price).toBe(23000)
+    expect(h.priceDate).toBe('2026-12-13')
+    expect(h.history).toEqual([40000, 40000, 40000, 46000])
+    expect(holdingValue(h)).toBe(46000)
+    expect(h.buyPrice).toBe(20000)
+  })
+  it('replaces the value when priced twice on one day', () => {
+    const once = updatePrice(aapl, 23000, '2026-12-13')
+    expect(updatePrice(once, 21000, '2026-12-13').history).toEqual([40000, 40000, 40000, 42000])
+  })
+  it('ignores a price for an earlier day, zero, or a fraction of a cent', () => {
+    expect(updatePrice(aapl, 23000, '2026-12-09')).toBe(aapl)
+    expect(updatePrice(aapl, 0, '2026-12-13')).toBe(aapl)
+    expect(updatePrice(aapl, 1.5, '2026-12-13')).toBe(aapl)
   })
 })

@@ -115,3 +115,16 @@ export function toFd(id: string, i: FdInput): FixedDeposit {
     maturityDate: i.maturityDate,
   }
 }
+
+// A newer price for one holding, typed in by hand: per share or unit, in the holding's own currency (paise, or cents
+// for US stocks). The value history gains the new day, with the days between holding the last known value; a price
+// for an older day than the last one is ignored, and a second price on the same day replaces the first.
+export function updatePrice(h: Holding, price: number, date: string): Holding {
+  if (!Number.isSafeInteger(price) || price <= 0 || !isDate(date) || date < h.priceDate) return h
+  const last = h.history.at(-1) ?? Math.round(h.quantity * h.price)
+  const before = h.history.length > 0 ? h.history : [last]
+  const value = Math.round(h.quantity * price)
+  const gap = Math.round((dayMs(date) - dayMs(h.priceDate)) / DAY_MS)
+  const history = gap === 0 ? [...before.slice(0, -1), value] : [...before, ...Array<number>(gap - 1).fill(last), value]
+  return { ...h, price, priceDate: date, history }
+}

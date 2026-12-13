@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
-import { applyPurchase, checkFd, checkPurchase, toFd, type FdInput, type PurchaseInput } from './investing'
+import { applyPurchase, checkFd, checkPurchase, toFd, updatePrice, type FdInput, type PurchaseInput } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
 import { emptyState, sampleState, THEMES, type OrbyState, type Theme } from './sample-data'
 import { scheduleError } from './schedule'
@@ -61,6 +61,7 @@ export type OrbyAction =
   | { type: 'toggleTask'; id: string }
   | { type: 'removeTask'; id: string }
   | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput }
+  | { type: 'setPrice'; id: string; today: string; price: number }
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
   | { type: 'addAccount'; id: string; entry: AccountInput }
   | { type: 'setBudget'; category: Category; amount: number }
@@ -232,6 +233,9 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'addPurchase':
       if (checkPurchase(action.entry, action.today)) return state
       return { ...state, holdings: applyPurchase(state.holdings, action.entry, action.id) }
+    case 'setPrice':
+      // Today's price only; Groww holdings never reach here, as they are not part of the saved state.
+      return { ...state, holdings: state.holdings.map(h => (h.id === action.id ? updatePrice(h, action.price, action.today) : h)) }
     case 'addFd':
       if (checkFd(action.entry, action.today)) return state
       return { ...state, fds: [...state.fds, toFd(action.id, action.entry)] }
@@ -310,6 +314,7 @@ export interface OrbyApi {
   removeTask(id: string): void
   payDebt(debtId: string, accountId: string, month: string): void
   addPurchase(i: PurchaseInput): void
+  setPrice(holdingId: string, price: number): void
   addFd(i: FdInput): void
   addAccount(i: AccountInput): void
   setBudget(category: Category, amount: number): void
@@ -412,11 +417,13 @@ function fetchGroww(refresh: boolean): Promise<GrowwFeed> {
     .catch(() => ({ status: 'error' as const, message: 'Could not reach Groww. Check your connection.' }))
 }
 
-type AccountState = { kind: 'saved'; state: OrbyState; revision: number } | { kind: 'empty' } | { kind: 'signed-out' } | { kind: 'offline' }
+type AccountState =
+  { kind: 'saved'; state: OrbyState; revision: number } | { kind: 'empty'; name: string } | { kind: 'signed-out' } | { kind: 'offline' }
 
 // The account's copy as Orby data, with the same checks and upgrades as data read from the device.
-function readAccountCopy(body: { state?: unknown; revision?: unknown }): AccountState {
-  if (body.state === null || body.state === undefined) return { kind: 'empty' }
+function readAccountCopy(body: { state?: unknown; revision?: unknown; name?: unknown }): AccountState {
+  if (body.state === null || body.state === undefined)
+    return { kind: 'empty', name: typeof body.name === 'string' ? body.name.trim().slice(0, 60) : '' }
   const read = readState(JSON.stringify(body.state))
   return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state, revision: Number(body.revision) || 0 }
 }
@@ -542,6 +549,12 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
         if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
         return startTransition(() => adopt(account))
       }
+      // A new account starts empty with its own name, never from what this device holds: on a shared device that
+      // could be someone else's money. The device copy is kept in the backup slots.
+      if (account.kind === 'empty') {
+        if (raw !== null) backupUnreadable(raw)
+        return startTransition(() => dispatch({ type: 'hydrate', state: emptyState(localToday(), { name: account.name }) }))
+      }
       holdFirstSave.current = r.holdFirstSave
       startTransition(() => {
         setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
@@ -658,6 +671,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             toggleTask: id => dispatch({ type: 'toggleTask', id }),
             removeTask: id => dispatch({ type: 'removeTask', id }),
             addPurchase: i => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i }),
+            setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
             addAccount: i => dispatch({ type: 'addAccount', id: newId(), entry: i }),
             setBudget: (category, amount) => dispatch({ type: 'setBudget', category, amount }),

@@ -10,12 +10,17 @@ async function userId(request: Request): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-// The signed-in person's saved state and its revision, or state null and revision 0 for a new account.
+// The signed-in person's saved state and its revision, or state null and revision 0 for a new account, which also
+// gets the name it signed up with to start from.
 export async function GET(request: Request) {
-  const id = await userId(request)
-  if (!id) return Response.json({ error: 'Sign in first.' }, { status: 401 })
-  const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [id])
-  return Response.json({ state: rows[0]?.state ?? null, revision: Number(rows[0]?.revision ?? 0) }, { headers: NO_STORE })
+  const session = await auth.api.getSession({ headers: request.headers })
+  if (!session) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id])
+  const state = rows[0]?.state ?? null
+  return Response.json(
+    { state, revision: Number(rows[0]?.revision ?? 0), ...(state === null ? { name: session.user.name ?? '' } : {}) },
+    { headers: NO_STORE },
+  )
 }
 
 // Replaces the saved state, but only if the device saw the latest revision (X-Orby-Revision), so a device holding an

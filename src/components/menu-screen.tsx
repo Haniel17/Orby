@@ -131,11 +131,15 @@ export function MenuScreen() {
             <AppearanceRow />
           </Group>
           <Group id="work-schedule" title="Work schedule">
-            <div className="flex items-start gap-3 p-3">
-              <Tile Icon={Briefcase} tone="bg-pastel-3" />
-              <div className="min-w-0 flex-1">
-                <ScheduleEditor />
+            <div className="flex flex-col gap-4 p-3">
+              <div className="flex items-center gap-3">
+                <Tile Icon={Briefcase} tone="bg-pastel-3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-text">Your shifts</span>
+                  <span className="block text-sm text-muted">Shown on Home and in the planner</span>
+                </span>
               </div>
+              <ScheduleEditor />
             </div>
           </Group>
           <Group id="notifications" title="Notifications">
@@ -207,13 +211,15 @@ function AppearanceRow() {
   const { state, setTheme } = useOrby()
   const current = state.theme ?? 'system'
   return (
-    <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-      <Tile Icon={current === 'dark' ? Moon : Sun} tone="bg-pastel-3" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-text">Theme</span>
-        <span className="block text-sm text-muted">{current === 'system' ? 'Follows your device' : `Always ${current}`}</span>
-      </span>
-      <div role="radiogroup" aria-label="Theme" className="flex shrink-0 gap-1 rounded-pill bg-surface-2 p-1">
+    <div className="flex flex-col gap-3 p-3">
+      <div className="flex items-center gap-3">
+        <Tile Icon={current === 'dark' ? Moon : Sun} tone="bg-pastel-3" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-text">Theme</span>
+          <span className="block text-sm text-muted">{current === 'system' ? 'Follows your device' : `Always ${current}`}</span>
+        </span>
+      </div>
+      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-pill bg-surface-2 p-1">
         {LOOKS.map(({ value, label, Icon }) => (
           <button
             key={value}
@@ -221,7 +227,7 @@ function AppearanceRow() {
             role="radio"
             aria-checked={current === value}
             onClick={() => setTheme(value)}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-pill px-3 text-sm font-semibold transition-colors ${focusRing} ${
+            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-pill px-3 text-sm font-semibold transition-colors ${focusRing} ${
               current === value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'
             }`}
           >

@@ -1,17 +1,18 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { Amount } from '@/components/money'
 import { monthlyFlow } from '@/lib/cashflow'
 import { CATEGORY_LABEL } from '@/lib/categories'
-import { dayOf, formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStart, safeToSpend } from '@/lib/money'
-import { isoOf, monthWeeks } from '@/lib/planner'
+import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStart, safeToSpend } from '@/lib/money'
+import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
+import { SubscriptionReminders } from '@/components/subscriptions'
 import { localNow, reminderStatus, sortTasks } from '@/lib/tasks'
 import type { Category } from '@/lib/types'
 import { upcomingDues } from '@/lib/upcoming'
@@ -19,15 +20,13 @@ import { upcomingDues } from '@/lib/upcoming'
 const PASTELS = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
 const TOP_CATEGORIES = 4
 const COMING_SHOWN = 4
-const CHECKLIST_SHOWN = 5
+const CHECKLIST_SHOWN = 4
 const FLOW_MONTHS = 6
 const FLOW_BAR_PX = 176
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const card = 'min-w-0 rounded-card bg-surface p-5'
 const utc = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { ...o, timeZone: 'UTC' })
-const monthFmt = utc({ month: 'long', year: 'numeric' })
 const shortMonth = utc({ month: 'short' })
 const dayFmt = utc({ weekday: 'long', day: 'numeric', month: 'long' })
 const compactINR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
@@ -64,78 +63,94 @@ export function HomeDashboard() {
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
   const remindersDue = state.tasks.filter(t => reminderStatus(t, localNow(now)) === 'due').length
 
+  // This pay period's spending and its biggest category, and this month's income against spending.
+  const from = isoOf(new Date(periodStart(today, state.payday)))
+  const spentNow = new Map<Category, number>()
+  for (const t of state.txns)
+    if (t.type === 'expense' && t.date >= from && t.date <= isoOf(today))
+      spentNow.set(t.category, (spentNow.get(t.category) ?? 0) + t.amount)
+  const spent = [...spentNow.values()].reduce((a, b) => a + b, 0)
+  const topCategory = [...spentNow.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const month = monthlyFlow(state.txns, today, 1)[0]
+  const kept = month.income - month.spent
+
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <header className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
-            <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
-            <p className="mt-1 text-sm text-muted">Your money and your month, at a glance.</p>
-          </div>
-          <div className="xl:hidden">
-            <HeaderIcons remindersDue={remindersDue} />
-          </div>
+    <div className="flex min-w-0 flex-col gap-5">
+      <header className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
+          <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <Stat label="Net worth">
-            <Amount paise={nw.total} />
-          </Stat>
-          <span aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />
-          <Stat label={`Safe to spend · until ${payday}`}>
-            <Amount paise={safe} />
-          </Stat>
-          <div className="flex w-full gap-2 sm:w-auto">
-            <Link
-              href="/finance?add=expense"
-              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg sm:flex-none ${focusRing}`}
-            >
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-              Add expense
-            </Link>
-            <Link
-              href="/finance?add=income"
-              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-pill bg-surface px-5 text-sm font-semibold text-text hover:bg-surface-2 sm:flex-none ${focusRing}`}
-            >
-              <ArrowDownLeft aria-hidden="true" className="size-4" />
-              Add income
-            </Link>
-          </div>
-          <div className="hidden xl:block">
-            <HeaderIcons remindersDue={remindersDue} />
-          </div>
-        </div>
+        <HeaderIcons remindersDue={remindersDue} />
       </header>
 
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start 2xl:grid-cols-[21rem_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-          <MonthCard today={today} />
-          <ChecklistCard now={localNow(now)} />
-          <ComingUpCard today={today} />
-        </div>
-        {/* Wide screens: Today becomes a tall column beside cash flow and spending, so the width gets used. */}
-        <div className="grid min-w-0 gap-4 md:gap-6 xl:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0 [&>*>section]:h-full">
-          <div className="xl:col-span-2 2xl:col-span-1">
-            <CashFlowCard today={today} />
-          </div>
-          <div>
-            <SpendingCard today={today} />
-          </div>
-          <div className="2xl:col-start-2 2xl:row-span-2 2xl:row-start-1">
-            <TodayCard today={today} />
-          </div>
-        </div>
+      <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
+        <Tile href="/finance" label="Net worth" tone="bg-pastel-3" sub="All you own, less debts">
+          <Amount paise={nw.total} />
+        </Tile>
+        <Tile href="/finance/budgets" label="Safe to spend" tone="bg-pastel-2" sub={`Until payday, ${payday}`}>
+          <Amount paise={safe} />
+        </Tile>
+        <Tile
+          href="/finance/analytics"
+          label="Spent since payday"
+          tone="bg-pastel-1"
+          sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
+        >
+          <Amount paise={spent} />
+        </Tile>
+        <Tile href="/finance/analytics" label="Kept this month" tone="bg-pastel-4" sub={`${formatINR(month.income)} came in`}>
+          <span className={kept < 0 ? 'text-danger' : undefined}>
+            {kept < 0 ? '−' : ''}
+            <Amount paise={Math.abs(kept)} />
+          </span>
+        </Tile>
+      </ul>
+
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
+        <Link
+          href="/finance?add=expense"
+          className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg ${focusRing}`}
+        >
+          <ArrowUpRight aria-hidden="true" className="size-4" />
+          Add expense
+        </Link>
+        <Link
+          href="/finance?add=income"
+          className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-surface px-5 text-sm font-semibold text-text hover:bg-surface-2 ${focusRing}`}
+        >
+          <ArrowDownLeft aria-hidden="true" className="size-4" />
+          Add income
+        </Link>
+      </div>
+
+      <SubscriptionReminders />
+
+      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 [&>section]:h-full">
+        <TodayCard today={today} />
+        <ChecklistCard now={localNow(now)} />
+        <ComingUpCard today={today} />
       </div>
     </div>
   )
 }
 
-function Stat({ label, children }: { label: string; children: ReactNode }) {
+// One figure that opens the page behind it.
+function Tile({ href, label, tone, sub, children }: { href: string; label: string; tone: string; sub: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="text-2xl font-semibold tracking-tight whitespace-nowrap text-text tabular-nums md:text-[1.75rem]">{children}</p>
-    </div>
+    <li className="min-w-0">
+      <Link
+        href={href}
+        className={`flex h-full min-w-0 flex-col gap-2 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 md:p-5 ${focusRing}`}
+      >
+        <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} />
+          <span className="truncate">{label}</span>
+        </span>
+        <span className="truncate text-xl font-semibold tracking-tight text-text tabular-nums md:text-2xl">{children}</span>
+        <span className="truncate text-xs text-muted">{sub}</span>
+      </Link>
+    </li>
   )
 }
 
@@ -176,69 +191,6 @@ function CardLink({ href, children }: { href: string; children: ReactNode }) {
       {children}
       <ArrowRight aria-hidden="true" className="size-3.5" />
     </Link>
-  )
-}
-
-// Month at a glance: this week's row is tinted, today is filled, and days with plans carry a dot.
-function MonthCard({ today }: { today: Date }) {
-  const { state } = useOrby()
-  const [offset, setOffset] = useState(0)
-  const shown = new Date(dayOf(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
-  const todayIso = isoOf(today)
-  const planned = new Set(state.planner.map(p => p.date))
-  const arrow = `grid size-8 place-items-center rounded-full bg-surface text-text hover:bg-bg ${focusRing}`
-
-  return (
-    <section aria-labelledby="month-heading" className="min-w-0 rounded-card bg-surface-2 p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="month-heading" className="text-lg font-semibold text-text" aria-live="polite">
-          {monthFmt.format(shown)}
-        </h2>
-        <div className="flex gap-1.5">
-          <button type="button" aria-label="Previous month" onClick={() => setOffset(o => o - 1)} className={arrow}>
-            <ChevronLeft aria-hidden="true" className="size-4" />
-          </button>
-          <button type="button" aria-label="Next month" onClick={() => setOffset(o => o + 1)} className={arrow}>
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </button>
-        </div>
-      </div>
-      <div aria-hidden="true" className="mt-4 grid grid-cols-7 px-1 text-center text-[0.6875rem] font-medium text-muted">
-        {WEEKDAYS.map(w => (
-          <span key={w}>{w}</span>
-        ))}
-      </div>
-      <ul className="mt-2 flex flex-col gap-0.5">
-        {monthWeeks(shown).map((week, i) => {
-          const thisWeek = week.some(d => d !== null && isoOf(d) === todayIso)
-          return (
-            // Every row is the circles plus an even 4px all round, so this week's band hugs its first and last day.
-            <li key={i} className={`grid grid-cols-7 rounded-pill p-1 ${thisWeek ? 'bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.06)]' : ''}`}>
-              {week.map((d, j) => {
-                if (d === null) return <span key={j} />
-                const iso = isoOf(d)
-                const isToday = iso === todayIso
-                return (
-                  <span
-                    key={iso}
-                    aria-current={isToday ? 'date' : undefined}
-                    className={`relative mx-auto grid size-8 place-items-center rounded-full text-xs tabular-nums ${isToday ? 'bg-pastel-3 font-bold text-on-pastel' : 'text-text'}`}
-                  >
-                    {d.getUTCDate()}
-                    {/* The dot sits clear of the number, in the circle's lower edge. */}
-                    {planned.has(iso) && <span className="absolute bottom-[3px] size-1 rounded-full bg-current" />}
-                    {planned.has(iso) && <span className="sr-only"> (plans)</span>}
-                  </span>
-                )
-              })}
-            </li>
-          )
-        })}
-      </ul>
-      <div className="mt-4">
-        <CardLink href="/planner">Open planner</CardLink>
-      </div>
-    </section>
   )
 }
 

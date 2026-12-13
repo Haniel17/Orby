@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   CalendarClock,
@@ -16,7 +16,7 @@ import {
 import { InvestmentQuickAdd } from '@/components/add-investment-sheet'
 import { LineChart, type LinePoint } from '@/components/line-chart'
 import { Amount } from '@/components/money'
-import { formatINR, formatUSD, holdingValue, localToday, maturityValue, percentShares } from '@/lib/money'
+import { formatINR, formatUSD, holdingValue, localToday, maturityValue, parseRupees, percentShares } from '@/lib/money'
 import {
   ASSET_TYPES,
   RANGES,
@@ -296,7 +296,7 @@ function GrowthView({
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted">Showing {what.toLowerCase()} only. Pick a tab in Holdings to see another.</p>
+      <p className="text-xs text-muted">Showing {what.startsWith('US') ? what : what.toLowerCase()} only. Pick a tab in Holdings to see another.</p>
     </div>
   )
 }
@@ -582,32 +582,99 @@ function Monogram({ text }: { text: string }) {
 }
 
 function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
+  const { setPrice } = useOrby()
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
   const usd = h.kind === 'us-stock'
   const fmt = usd ? formatUSD : formatINR
   const native = holdingValue(h)
   const inr = holdingInr(h, usdInr).value
-  const unit = h.kind === 'mutual-fund' ? 'units' : 'shares'
+  const unit = h.kind === 'mutual-fund' ? 'unit' : 'share'
+  // Groww's holdings carry Groww's own prices; everything entered by hand is priced by hand.
+  const manual = !h.id.startsWith('groww-')
+
+  function save(e: FormEvent) {
+    e.preventDefault()
+    const parsed = parseRupees(text.replace(/^\$\s*/, ''))
+    if (!parsed.ok) return setError(parsed.error)
+    if (parsed.paise <= 0) return setError('Enter a price above zero.')
+    setPrice(h.id, parsed.paise)
+    setEditing(false)
+  }
+
   return (
-    <li className="flex min-w-0 items-center gap-3 py-3">
-      <Monogram text={h.symbol} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-text" title={h.name}>
-          {h.name}
-        </p>
-        <p className="text-xs text-muted tabular-nums">
-          {qtyFmt.format(h.quantity)} {unit} · avg {fmt(h.buyPrice)}
-        </p>
-        <p className="text-xs text-muted tabular-nums">Invested {fmt(costOf(h))}</p>
+    <li className="flex min-w-0 flex-col gap-3 py-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <Monogram text={h.symbol} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-text" title={h.name}>
+            {h.name}
+          </p>
+          <p className="text-xs text-muted tabular-nums">
+            {qtyFmt.format(h.quantity)} {unit}s · bought at {fmt(h.buyPrice)}
+          </p>
+          <p className="text-xs text-muted tabular-nums">
+            Now {fmt(h.price)} a {unit} · {shortDate(h.priceDate)}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end text-right">
+          {usd ? (
+            <Amount cents={native} className="text-sm font-semibold whitespace-nowrap text-text" />
+          ) : (
+            <Amount paise={native} className="text-sm font-semibold whitespace-nowrap text-text" />
+          )}
+          {usd && <span className="text-xs text-muted tabular-nums whitespace-nowrap">≈ {formatINR(inr)}</span>}
+          <GainLine gain={gainLoss(native, costOf(h))} format={fmt} />
+        </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end text-right">
-        {usd ? (
-          <Amount cents={native} className="text-sm font-semibold whitespace-nowrap text-text" />
+      {manual &&
+        (editing ? (
+          <form onSubmit={save} noValidate className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
+            <label htmlFor={`price-${h.id}`} className="text-xs font-medium text-muted">
+              Today&apos;s price a {unit} ({usd ? '$' : '₹'})
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={`price-${h.id}`}
+                value={text}
+                onChange={e => {
+                  setText(e.target.value)
+                  setError('')
+                }}
+                inputMode="decimal"
+                autoFocus
+                placeholder={fmt(h.price).replace(/[^0-9.,]/g, '')}
+                className={`min-w-0 flex-1 rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`}
+              />
+              <button type="submit" className={`rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}>
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className={`rounded-pill bg-surface-2 px-3 text-sm font-medium text-text ${focusRing}`}
+              >
+                Cancel
+              </button>
+            </div>
+            <p role="alert" className="text-xs text-danger empty:hidden">
+              {error}
+            </p>
+          </form>
         ) : (
-          <Amount paise={native} className="text-sm font-semibold whitespace-nowrap text-text" />
-        )}
-        {usd && <span className="text-xs text-muted tabular-nums whitespace-nowrap">≈ {formatINR(inr)}</span>}
-        <GainLine gain={gainLoss(native, costOf(h))} format={fmt} />
-      </div>
+          <button
+            type="button"
+            onClick={() => {
+              setText('')
+              setError('')
+              setEditing(true)
+            }}
+            className={`ml-14 self-start rounded-pill bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bg ${focusRing}`}
+          >
+            Update price<span className="sr-only"> of {h.name}</span>
+          </button>
+        ))}
     </li>
   )
 }

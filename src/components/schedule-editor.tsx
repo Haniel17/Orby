@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Check } from 'lucide-react'
 import { addDays, isoOf } from '@/lib/planner'
 import { localToday } from '@/lib/money'
 import { scheduleError, shiftsBetween } from '@/lib/schedule'
@@ -63,38 +62,51 @@ export function ScheduleEditor() {
   }
 
   const fieldClass =
-    'w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-  // Selected chips also get a check mark and a ring, so the state does not rely on colour alone.
-  const choice = (on: boolean) =>
-    `flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${on ? 'bg-accent font-semibold text-on-accent ring-2 ring-text ring-inset' : 'bg-surface-2 text-text'}`
+    'w-full min-w-0 rounded-2xl bg-surface-2 px-3 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  // The same segmented look as the theme switch in Settings.
+  const segment = (on: boolean) =>
+    `flex min-h-10 cursor-pointer items-center justify-center rounded-pill px-2 text-center text-[0.8125rem] font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${on ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
 
   return (
     <div className="flex flex-col gap-6">
       <form noValidate onSubmit={save} className="flex flex-col gap-5">
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium">Pattern</legend>
-          <div className="flex flex-wrap gap-2">
-            <label className={choice(draft.kind === 'weekly')}>
-              <input type="radio" name="kind" value="weekly" checked={draft.kind === 'weekly'} onChange={() => update({ kind: 'weekly' })} className="sr-only" />
-              {draft.kind === 'weekly' && <Check aria-hidden="true" className="size-4" />}
-              Weekly
-            </label>
-            <label className={choice(draft.kind === 'rotation')}>
-              <input type="radio" name="kind" value="rotation" checked={draft.kind === 'rotation'} onChange={() => update({ kind: 'rotation' })} className="sr-only" />
-              {draft.kind === 'rotation' && <Check aria-hidden="true" className="size-4" />}
-              Rotation
-            </label>
+          <legend className="mb-2 text-sm font-medium">Pattern</legend>
+          <div className="grid grid-cols-2 gap-1 rounded-pill bg-surface-2 p-1">
+            {(
+              [
+                ['weekly', 'Fixed days'],
+                ['rotation', 'On / off rotation'],
+              ] as const
+            ).map(([kind, label]) => (
+              <label key={kind} className={segment(draft.kind === kind)}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value={kind}
+                  checked={draft.kind === kind}
+                  onChange={() => update({ kind })}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
           </div>
         </fieldset>
 
         {draft.kind === 'weekly' ? (
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm font-medium">Working days</legend>
-            <div className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-sm font-medium">Working days</legend>
+            <div className="grid grid-cols-7 gap-1.5">
               {DAY_ORDER.map(d => {
                 const on = draft.days.includes(d)
                 return (
-                  <label key={d} className={choice(on)}>
+                  <label
+                    key={d}
+                    className={`grid aspect-square cursor-pointer place-items-center rounded-full text-xs font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+                      on ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted'
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       name="day"
@@ -103,8 +115,8 @@ export function ScheduleEditor() {
                       onChange={e => update({ days: e.target.checked ? [...draft.days, d] : draft.days.filter(x => x !== d) })}
                       className="sr-only"
                     />
-                    {on && <Check aria-hidden="true" className="size-4" />}
-                    {DAY_NAME[d]}
+                    <span aria-hidden="true">{DAY_NAME[d].slice(0, 2)}</span>
+                    <span className="sr-only">{DAY_NAME[d]}</span>
                   </label>
                 )
               })}
@@ -116,19 +128,46 @@ export function ScheduleEditor() {
               <label htmlFor="rot-on" className="text-sm font-medium">
                 Days on
               </label>
-              <input id="rot-on" name="on" type="number" inputMode="numeric" min={1} max={60} value={draft.on} onChange={e => update({ on: e.target.value })} className={fieldClass} />
+              <input
+                id="rot-on"
+                name="on"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={60}
+                value={draft.on}
+                onChange={e => update({ on: e.target.value })}
+                className={fieldClass}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="rot-off" className="text-sm font-medium">
                 Days off
               </label>
-              <input id="rot-off" name="off" type="number" inputMode="numeric" min={1} max={60} value={draft.off} onChange={e => update({ off: e.target.value })} className={fieldClass} />
+              <input
+                id="rot-off"
+                name="off"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={60}
+                value={draft.off}
+                onChange={e => update({ off: e.target.value })}
+                className={fieldClass}
+              />
             </div>
             <div className="col-span-2 flex flex-col gap-1.5">
               <label htmlFor="rot-anchor" className="text-sm font-medium">
                 A day you work
               </label>
-              <input id="rot-anchor" name="anchor" type="date" value={draft.anchor} onChange={e => update({ anchor: e.target.value })} className={fieldClass} />
+              <input
+                id="rot-anchor"
+                name="anchor"
+                type="date"
+                value={draft.anchor}
+                onChange={e => update({ anchor: e.target.value })}
+                className={fieldClass}
+              />
             </div>
           </div>
         )}
@@ -138,13 +177,27 @@ export function ScheduleEditor() {
             <label htmlFor="shift-start" className="text-sm font-medium">
               Starts
             </label>
-            <input id="shift-start" name="start" type="time" value={draft.start} onChange={e => update({ start: e.target.value })} className={fieldClass} />
+            <input
+              id="shift-start"
+              name="start"
+              type="time"
+              value={draft.start}
+              onChange={e => update({ start: e.target.value })}
+              className={fieldClass}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="shift-end" className="text-sm font-medium">
               Ends
             </label>
-            <input id="shift-end" name="end" type="time" value={draft.end} onChange={e => update({ end: e.target.value })} className={fieldClass} />
+            <input
+              id="shift-end"
+              name="end"
+              type="time"
+              value={draft.end}
+              onChange={e => update({ end: e.target.value })}
+              className={fieldClass}
+            />
           </div>
         </div>
 
@@ -154,7 +207,10 @@ export function ScheduleEditor() {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className="min-h-11 rounded-pill bg-accent px-6 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <button
+            type="submit"
+            className="min-h-11 w-full rounded-pill sm:w-auto bg-accent px-6 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             Save schedule
           </button>
           {saved && (
