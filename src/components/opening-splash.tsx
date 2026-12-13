@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties } from 'react'
-import { ARCS, MOON, MOON_R, RING_WIDTH } from '@/components/mark'
+import { FOLD_SHIFT, FoldGradient, RIBBONS, VIEWBOX } from '@/components/mark'
 import { useOrbyOptional } from '@/lib/store'
 
-const MIN_FROM_LOAD_MS = 1000 // a fast load still gets the whole intro: arcs sweep in, the moon lands, the name settles
+const MIN_FROM_LOAD_MS = 1050 // a fast load still gets the whole intro: ribbons pour in, the sphere turns, the name settles
 const MIN_ON_SCREEN_MS = 500 // a slow load still shows the mark before it leaves, never a blink
 const GROWW_WAIT_MS = 2000 // from page load: Groww holdings get this long to arrive, so the numbers don't change after
 const LEAVE_MS = 700 // matches the leave animations in globals.css (.splash[data-splash='leave'])
@@ -44,19 +44,25 @@ export function OpeningSplash() {
     <div aria-hidden="true" data-splash={phase} className="splash fixed inset-0 z-[100] grid place-items-center overflow-hidden">
       <div className="splash-backdrop absolute inset-0 bg-bg" />
       <div className="relative flex flex-col items-center gap-6">
-        <div className="splash-mark relative size-28">
-          <div className="splash-breathe relative size-full">
-            <svg viewBox="0 0 100 100" className={layer}>
-              <rect width="100" height="100" rx="27" fill="var(--mark-tile)" />
-            </svg>
-            {ARCS.map((a, i) => (
-              <svg key={a.color} viewBox="0 0 100 100" className={`splash-arc ${layer}`} style={{ '--i': i } as CSSProperties}>
-                <path d={a.d} fill="none" stroke={a.color} strokeWidth={RING_WIDTH} strokeLinecap="round" />
-              </svg>
-            ))}
-            <svg viewBox="0 0 100 100" className={`splash-moon ${layer}`}>
-              <circle cx={MOON.cx} cy={MOON.cy} r={MOON_R} fill="#f6f1e5" />
-            </svg>
+        <div className="splash-mark relative size-32 text-text">
+          <div className="splash-breathe size-full">
+            {/* The sphere's round clip; the ribbons pour in through it from above and below in turn. */}
+            <div className="splash-sphere relative isolate size-full overflow-hidden rounded-full">
+              {RIBBONS.map((d, i) => (
+                <svg
+                  key={i}
+                  viewBox={VIEWBOX}
+                  className={`splash-ribbon ${layer}`}
+                  style={{ '--i': i, '--dir': i % 2 ? 1 : -1 } as CSSProperties}
+                >
+                  <defs>
+                    <FoldGradient id={`splash-fold-${i}`} />
+                  </defs>
+                  <path d={d} transform={FOLD_SHIFT} fill={`url(#splash-fold-${i})`} />
+                  <path d={d} fill="currentColor" />
+                </svg>
+              ))}
+            </div>
           </div>
         </div>
         <span className="splash-word text-3xl font-bold tracking-tight text-text">Orby</span>
