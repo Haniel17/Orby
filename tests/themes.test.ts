@@ -10,7 +10,6 @@ const TOKENS = [
   '--pastel-1', '--pastel-2', '--pastel-3', '--pastel-4',
   '--danger', '--success', '--warning', '--border',
   '--radius-card', '--radius-pill', '--header-from', '--header-to', '--on-header', '--on-pastel', '--font-sans',
-  '--rail', '--on-rail', '--rail-muted', '--rail-active',
 ]
 
 const decls = new Map<string, string>()
@@ -54,12 +53,6 @@ describe('design tokens', () => {
     expect(contrast(get('--on-accent'), get('--accent'))).toBeGreaterThanOrEqual(4.5)
     for (const n of [1, 2, 3, 4]) expect(contrast(get('--on-pastel'), get(`--pastel-${n}`)), `pastel-${n}`).toBeGreaterThanOrEqual(4.5)
     for (const t of ['--header-from', '--header-to']) expect(contrast(get('--on-header'), get(t)), t).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('side menu text, quiet labels and active item meet WCAG AA on the menu panel', () => {
-    for (const t of ['--on-rail', '--rail-muted', '--rail-active']) {
-      expect(contrast(get(t), get('--rail')), `${t} on rail`).toBeGreaterThanOrEqual(4.5)
-    }
   })
 })
 

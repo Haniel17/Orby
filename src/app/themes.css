@@ -25,9 +25,4 @@
   --on-header: #141414;
   --on-pastel: #141414;
   --font-sans: var(--font-jakarta);
-  /* Side menu panel on laptops: the black slab with a pink active item. */
-  --rail: #141414;
-  --on-rail: #f6f1e5;
-  --rail-muted: #a8a399;
-  --rail-active: #f3a9d0;
 }

@@ -22,10 +22,6 @@
   --color-header-to: var(--header-to);
   --color-on-header: var(--on-header);
   --color-on-pastel: var(--on-pastel);
-  --color-rail: var(--rail);
-  --color-on-rail: var(--on-rail);
-  --color-rail-muted: var(--rail-muted);
-  --color-rail-active: var(--rail-active);
 }
 
 /* Radius utilities read the theme variables directly; a theme key of the same name would be self-referential. */

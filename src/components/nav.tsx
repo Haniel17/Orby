@@ -21,25 +21,18 @@ const MORE: Item[] = [
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
-const groupLabel = 'hidden px-4 pt-1 pb-2 text-xs font-medium text-rail-muted lg:block'
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const itemClass = [
   'flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[0.6875rem] font-medium transition-colors',
   focusRing,
-  'md:relative md:min-h-12 md:rounded-xl md:px-0 md:text-xs md:focus-visible:outline-rail-active lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-sm',
+  'md:size-12 md:min-h-0 md:rounded-full md:p-0',
 ].join(' ')
 
-// Phone: the active state is a capsule around the icon, so it stays inside the bar. 768px+: a tinted row with a bar on its left edge.
+// Phone: the active state is a capsule around the icon, so it stays inside the bar. 768px+: the round button itself fills black.
 function ItemBody({ Icon, label, active }: { Icon: LucideIcon; label: string; active: boolean }) {
   return (
     <>
-      {active && (
-        <span
-          aria-hidden="true"
-          className="absolute top-1/2 left-0 hidden h-5 w-0.5 -translate-y-1/2 rounded-full bg-rail-active md:block"
-        />
-      )}
       <span
         className={`grid h-8 w-14 place-items-center rounded-pill transition-colors md:h-auto md:w-auto ${
           active ? 'bg-accent text-on-accent md:bg-transparent md:text-current' : ''
@@ -47,12 +40,23 @@ function ItemBody({ Icon, label, active }: { Icon: LucideIcon; label: string; ac
       >
         <Icon aria-hidden="true" className="size-5" />
       </span>
-      <span className={`md:sr-only lg:not-sr-only ${active ? 'font-semibold' : ''}`}>{label}</span>
+      <span className={`md:sr-only ${active ? 'font-semibold' : ''}`}>{label}</span>
     </>
   )
 }
 
-// Phone: bottom bar whose last item pulls out a menu. 768px+: side rail, icons only. 1024px+: side menu with labels.
+// Orby's mark: a ring with a small body in orbit.
+function Logo() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" className="size-12 text-text">
+      <circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" strokeWidth="3" />
+      <circle cx="24" cy="24" r="7" fill="currentColor" />
+      <circle cx="37" cy="11" r="5" className="fill-pastel-1" stroke="currentColor" strokeWidth="2.5" />
+    </svg>
+  )
+}
+
+// Phone: bottom bar whose last item pulls out a menu. 768px+: a slim rail of round icon buttons, labels as tooltips.
 export function AppNav() {
   const pathname = usePathname()
   // Null until the stored state is read; the nav then shows every item, as before.
@@ -66,8 +70,9 @@ export function AppNav() {
     return (
       <Link
         href={href}
+        title={label}
         aria-current={active ? 'page' : undefined}
-        className={`${itemClass} ${active ? 'text-text md:bg-white/[0.07] md:text-rail-active' : 'text-muted hover:text-text md:text-rail-muted md:hover:text-on-rail'}`}
+        className={`${itemClass} ${active ? 'text-text md:bg-text md:text-bg' : 'text-muted hover:text-text md:bg-surface md:hover:bg-surface-2'}`}
       >
         <ItemBody Icon={Icon} label={label} active={active} />
       </Link>
@@ -77,25 +82,19 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-3 md:left-3 md:w-20 md:overflow-y-auto md:rounded-[1.75rem] md:border-0 md:bg-rail md:pb-0 md:backdrop-blur-none lg:w-60"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:items-center md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:py-6 md:backdrop-blur-none"
     >
-      <div className="hidden items-center justify-center gap-2 pt-7 pb-6 text-2xl font-semibold tracking-tight text-on-rail md:flex lg:justify-start lg:px-7">
-        <span className="md:sr-only lg:not-sr-only">Orby</span>
-        <span aria-hidden="true" className="size-3 rounded-full bg-rail-active lg:size-2.5 lg:self-end lg:mb-1.5" />
-      </div>
-      <ul className="flex justify-around px-1 pt-1.5 pb-1 md:flex-col md:gap-1 md:px-2 md:pb-4 lg:px-4">
-        <li aria-hidden="true" className={groupLabel}>
-          General
-        </li>
+      <Link href="/home" title="Orby home" className={`hidden rounded-full md:block ${focusRing}`}>
+        <Logo />
+        <span className="sr-only">Orby home</span>
+      </Link>
+      <ul className="flex justify-around px-1 pt-1.5 pb-1 md:my-auto md:flex-col md:gap-3 md:p-0">
         {main.map(item => (
           <li key={item.href} className="flex-1 md:flex-none">
             {link(item)}
           </li>
         ))}
-        <li aria-hidden="true" className={`${groupLabel} lg:mt-6`}>
-          Tools
-        </li>
-        {MORE.map(item => (
+        {MORE.filter(i => i.href !== '/menu').map(item => (
           <li key={item.href} className="hidden md:block">
             {link(item)}
           </li>
@@ -111,6 +110,11 @@ export function AppNav() {
             <ItemBody Icon={Menu} label="Menu" active={moreActive} />
           </button>
         </li>
+      </ul>
+      <ul className="hidden border-t border-border pt-5 md:block">
+        {MORE.filter(i => i.href === '/menu').map(item => (
+          <li key={item.href}>{link(item)}</li>
+        ))}
       </ul>
       <MoreSheet open={open} onClose={() => setOpen(false)} openTasks={orby?.state.tasks.filter(t => !t.done).length} />
     </nav>
