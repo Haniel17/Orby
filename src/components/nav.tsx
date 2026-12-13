@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   ChartLine,
+  ChevronRight,
   ChartPie,
   Clock,
   CreditCard,
@@ -208,18 +209,51 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const openTasks = orby?.state.tasks.filter(t => !t.done).length
   const on = (m?: 'debts' | 'investments') => m === undefined || modules?.[m] !== false
 
+  // Opening shows the dialog and its CSS grow-in runs. Closing marks it data-closing so it shrinks back into the button,
+  // and only then really closes it (straight away when the user asks for less motion).
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal()
-    if (!open && d.open) d.close()
+    if (open) {
+      // Reopened mid-close: dropping data-closing swaps the shrink back to the grow-in.
+      delete d.dataset.closing
+      if (!d.open) d.showModal()
+      return
+    }
+    if (!d.open || d.dataset.closing !== undefined) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return d.close()
+    d.dataset.closing = ''
+    const finish = () => {
+      delete d.dataset.closing
+      d.close()
+    }
+    const onEnd = (e: AnimationEvent) => {
+      if (e.target === d) finish()
+    }
+    d.addEventListener('animationend', onEnd)
+    // shortcut: a fallback in case the browser skips the animation (e.g. tab hidden).
+    const timer = window.setTimeout(finish, 400)
+    return () => {
+      d.removeEventListener('animationend', onEnd)
+      window.clearTimeout(timer)
+    }
   }, [open])
 
+  // Escape asks to close like the other ways out, so it animates too; 'close' keeps the parent in step if the dialog
+  // closes any other way.
   useEffect(() => {
     const d = ref.current
     if (!d) return
+    const cancel = (e: Event) => {
+      e.preventDefault()
+      onClose()
+    }
+    d.addEventListener('cancel', cancel)
     d.addEventListener('close', onClose)
-    return () => d.removeEventListener('close', onClose)
+    return () => {
+      d.removeEventListener('cancel', cancel)
+      d.removeEventListener('close', onClose)
+    }
   }, [onClose])
 
   const quick: SheetLink[] = [
@@ -276,34 +310,43 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       onClick={e => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="m-0 max-h-[88dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:hidden"
+      data-menu=""
+      // A floating panel just above the navbar that grows out of the round menu button; only the panel scrolls.
+      className="fixed inset-x-3 top-auto bottom-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] m-0 max-h-[min(70dvh,36rem)] w-auto max-w-none origin-bottom-right overflow-y-auto overscroll-contain rounded-[1.75rem] border border-border bg-surface p-0 text-text shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] backdrop:bg-black/35 open:animate-[menu-in_420ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_220ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_220ms_ease-in_forwards] md:hidden"
     >
-      <div className="px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-        <div aria-hidden="true" className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border" />
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="more-title" className="text-xl font-bold tracking-tight">
-            Menu
-          </h2>
-          <button type="button" onClick={onClose} className={`grid size-10 place-items-center rounded-full bg-surface-2 ${focusRing}`}>
-            <X aria-hidden="true" className="size-5" />
-            <span className="sr-only">Close menu</span>
-          </button>
-        </div>
+      <div className="sticky top-0 z-10 flex items-center justify-between bg-surface/85 px-5 pt-4 pb-3 backdrop-blur-md">
+        <h2 id="more-title" className="text-xl font-bold tracking-tight">
+          Menu
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`grid size-10 place-items-center rounded-full bg-surface-2 transition-transform active:scale-90 ${focusRing}`}
+        >
+          <X aria-hidden="true" className="size-5" />
+          <span className="sr-only">Close menu</span>
+        </button>
+      </div>
 
-        <section aria-labelledby="menu-quick">
-          <h3 id="menu-quick" className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+      <div className="px-3 pb-3">
+        <section aria-labelledby="menu-quick" className="px-2">
+          <h3 id="menu-quick" className="sr-only">
             Quick add
           </h3>
           <ul className="grid grid-cols-3 gap-2">
-            {quick.map(({ href, label, Icon }) => (
-              <li key={href}>
+            {quick.map(({ href, label, Icon }, i) => (
+              <li
+                key={href}
+                className="animate-[row-in_360ms_cubic-bezier(0.22,1,0.36,1)_both]"
+                style={{ animationDelay: `${60 + i * 30}ms` }}
+              >
                 <Link
                   href={href}
                   scroll={false}
                   onClick={onClose}
-                  className={`flex flex-col items-center gap-2 rounded-2xl bg-text px-2 py-3.5 text-sm font-semibold text-bg transition-opacity active:opacity-80 ${focusRing}`}
+                  className={`flex items-center justify-center gap-1.5 rounded-pill bg-text px-2 py-3 text-sm font-semibold text-bg transition-transform active:scale-95 ${focusRing}`}
                 >
-                  <Icon aria-hidden="true" className="size-5" />
+                  <Icon aria-hidden="true" className="size-4" />
                   <span>
                     <span className="sr-only">Add </span>
                     {label}
@@ -314,35 +357,42 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           </ul>
         </section>
 
-        {groups.map(g => (
-          <section key={g.title} aria-labelledby={`menu-${g.title}`} className="mt-5">
-            <h3 id={`menu-${g.title}`} className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+        {groups.map((g, gi) => (
+          <section key={g.title} aria-labelledby={`menu-${g.title}`} className="mt-4">
+            <h3 id={`menu-${g.title}`} className="mb-1 px-3 text-xs font-semibold tracking-wide text-muted uppercase">
               {g.title}
             </h3>
-            <ul className="grid grid-cols-2 gap-2">
-              {g.links.map(({ href, label, Icon, detail }) => {
+            <ul className="flex flex-col">
+              {g.links.map(({ href, label, Icon, detail }, li) => {
                 const active = !href.includes('?') && !href.includes('#') && isActive(pathname, href)
+                // Rows cascade in after the panel starts growing; capped so long lists don't keep you waiting.
+                const order = Math.min(gi * 3 + li, 12)
                 return (
-                  <li key={href} className="min-w-0">
+                  <li
+                    key={href}
+                    className="animate-[row-in_360ms_cubic-bezier(0.22,1,0.36,1)_both]"
+                    style={{ animationDelay: `${120 + order * 25}ms` }}
+                  >
                     <Link
                       href={href}
                       onClick={onClose}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex h-full min-h-14 min-w-0 items-center gap-2.5 rounded-2xl p-2.5 transition-colors ${focusRing} ${
-                        active ? 'bg-text text-bg' : 'bg-surface-2 hover:bg-bg'
+                      className={`flex min-h-13 items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors ${focusRing} ${
+                        active ? 'bg-text text-bg' : 'hover:bg-surface-2 active:bg-surface-2'
                       }`}
                     >
                       <span
-                        className={`grid size-8 shrink-0 place-items-center rounded-full ${active ? 'bg-bg text-text' : 'bg-surface text-text'}`}
+                        className={`grid size-9 shrink-0 place-items-center rounded-full ${active ? 'bg-bg text-text' : 'bg-surface-2 text-text'}`}
                       >
                         <Icon aria-hidden="true" className="size-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm leading-tight font-semibold">{label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[0.9375rem] leading-tight font-semibold">{label}</span>
                         {detail && (
                           <span className={`mt-0.5 block text-xs leading-tight ${active ? 'text-bg/70' : 'text-muted'}`}>{detail}</span>
                         )}
                       </span>
+                      <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${active ? 'text-bg/60' : 'text-muted'}`} />
                     </Link>
                   </li>
                 )
