@@ -1,21 +1,38 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Play, RotateCcw, Trophy, Undo2 } from 'lucide-react'
 import { initials } from '@/components/avatar'
 import { canStep, clock, lastClue, neighbours, solves, type Puzzle } from '@/lib/trail'
 
 // Trail, the daily puzzle (lib/trail.ts): draw one line from 1 through every square, passing the numbers in order.
 // Drag on a phone or with a mouse; tap a square on the line to go back to it; arrow keys work too. The server keeps the
-// clock (api/trail), and the leaderboard lists everyone with an account.
+// clock (api/trail). Before Start: the rules and today's leaderboard. While playing: the board. Once solved: the board
+// celebrates for a moment, then gives way to your result and the leaderboard, with a countdown to the next Trail.
 
 type Entry = { name: string; ms: number | null; me: boolean }
-type Payload = { day: string; started: boolean; ms: number | null; elapsed: number; puzzle: Puzzle | null; board: Entry[] }
+type Payload = {
+  day: string
+  started: boolean
+  ms: number | null
+  elapsed: number
+  grid: { size: number; numbers: number }
+  puzzle: Puzzle | null
+  board: Entry[]
+}
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const MEDALS = ['bg-pastel-3', 'bg-pastel-2', 'bg-pastel-1']
 const LINE_KEY = 'orby:trail:'
+const CELEBRATE_MS = 1400
+const IST_MS = 330 * 60_000
+const DAY_MS = 86_400_000
+
+// Each day's line takes one of the pastels, deepened a little so it reads on the light board too.
+const TONES = ['--pastel-2', '--pastel-1', '--pastel-3']
+const toneOf = (day: string) => TONES[Number(day.slice(8, 10)) % TONES.length]
+const toneFor = (day: string) => `color-mix(in oklab, var(${toneOf(day)}) 80%, var(--text))`
 
 function savedLine(day: string): number[] {
   try {
@@ -40,23 +57,23 @@ export function TrailScreen() {
   const [busy, setBusy] = useState(false)
   const [path, setPath] = useState<number[]>([])
   const [since, setSince] = useState(0) // this device's clock time when the server's clock started
+  const [celebrating, setCelebrating] = useState(false)
 
   function take(p: Payload) {
     setSince(Date.now() - p.elapsed)
     setData(p)
   }
+  function fresh(p: Payload) {
+    take(p)
+    setPath(savedLine(p.day))
+  }
 
   useEffect(() => {
-    call().then(
-      p => {
-        take(p)
-        setPath(savedLine(p.day))
-      },
-      e => setError(e.message),
-    )
+    call().then(fresh, e => setError(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, [])
 
-  // The line is kept on this device for the day, so a reload mid-game (or after solving) shows it again.
+  // The line is kept on this device for the day, so a reload mid-game shows it again.
   useEffect(() => {
     if (data?.started) localStorage.setItem(LINE_KEY + data.day, JSON.stringify(path))
   }, [path, data?.started, data?.day])
@@ -77,16 +94,36 @@ export function TrailScreen() {
   const open = data !== null && data.ms === null
   const day = data?.day ?? ''
   useEffect(() => {
-    if (puzzle && open && solves(puzzle, path)) post({ action: 'finish', day, path }).then(take, e => setError((e as Error).message))
+    if (puzzle && open && solves(puzzle, path))
+      post({ action: 'finish', day, path }).then(
+        p => {
+          take(p)
+          setCelebrating(true)
+        },
+        e => setError((e as Error).message),
+      )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new line should send it
   }, [path])
 
+  useEffect(() => {
+    if (!celebrating) return
+    const id = setTimeout(() => setCelebrating(false), CELEBRATE_MS)
+    return () => clearTimeout(id)
+  }, [celebrating])
+
   const solvedMs = data?.ms ?? null
-  const rank = solvedMs === null ? 0 : (data?.board.filter(e => e.ms !== null && e.ms < solvedMs).length ?? 0) + 1
-  const finishers = data?.board.filter(e => e.ms !== null).length ?? 0
+  const view = !data ? 'loading' : !data.started || !data.puzzle ? 'intro' : solvedMs === null || celebrating ? 'play' : 'done'
+  const tone = toneFor(day || '2026-01-01')
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8">
+    <div
+      style={{ '--trail': tone, '--trail-soft': `var(${toneOf(day || '2026-01-01')})` } as CSSProperties}
+      className={
+        view === 'done'
+          ? 'mx-auto flex w-full max-w-2xl flex-col gap-5'
+          : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8'
+      }
+    >
       <section aria-labelledby="trail-heading" className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -95,7 +132,7 @@ export function TrailScreen() {
               Trail
             </h1>
           </div>
-          {data?.started && <Timer since={since} stopped={solvedMs} />}
+          {view === 'play' && <Timer since={since} stopped={solvedMs} />}
         </header>
 
         {error && (
@@ -104,56 +141,23 @@ export function TrailScreen() {
           </p>
         )}
 
-        {!data ? (
-          <div aria-busy="true" className="aspect-square w-full max-w-[28rem] animate-pulse rounded-card bg-surface" />
-        ) : !data.started || !data.puzzle ? (
-          <Intro onStart={start} busy={busy} />
-        ) : (
-          <>
-            {solvedMs !== null && (
-              <div className="trail-win flex max-w-[28rem] items-center gap-3 rounded-card bg-pastel-3 p-4 text-on-pastel">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-on-pastel text-pastel-3">
-                  <Trophy aria-hidden="true" className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-lg font-semibold">Solved in {clock(solvedMs)}</p>
-                  <p className="text-sm">
-                    {rank === 1 ? 'Fastest today so far!' : `#${rank} of ${finishers} today.`} A new Trail comes at midnight.
-                  </p>
-                </div>
-              </div>
-            )}
-            <Board puzzle={data.puzzle} path={path} onPath={setPath} locked={solvedMs !== null} />
-            {solvedMs === null && (
-              <div className="flex max-w-[28rem] gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPath(p => p.slice(0, -1))}
-                  disabled={path.length === 0}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-40 ${focusRing}`}
-                >
-                  <Undo2 aria-hidden="true" className="size-4" />
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPath([])}
-                  disabled={path.length === 0}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-40 ${focusRing}`}
-                >
-                  <RotateCcw aria-hidden="true" className="size-4" />
-                  Clear
-                </button>
-                <p className="ml-auto self-center text-sm font-medium text-muted tabular-nums">
-                  {path.length}/{data.puzzle.size ** 2}
-                </p>
-              </div>
-            )}
-          </>
+        {view === 'loading' && (
+          <div aria-busy="true" className="aspect-square w-full max-w-[30rem] animate-pulse rounded-card bg-surface" />
         )}
+        {view === 'intro' && data && <Intro grid={data.grid} onStart={start} busy={busy} />}
+        {view === 'play' && data?.puzzle && <Game puzzle={data.puzzle} path={path} onPath={setPath} solved={solvedMs !== null} />}
       </section>
 
-      <Leaderboard board={data?.board ?? null} />
+      {view === 'done' && data && solvedMs !== null && (
+        <Leaderboard board={data.board} top={<Result ms={solvedMs} board={data.board} onNewDay={() => call().then(fresh)} />} />
+      )}
+      {(view === 'intro' || view === 'loading') && <Leaderboard board={data?.board ?? null} />}
+      {/* While playing, the board has the phone to itself; a laptop keeps the leaderboard alongside. */}
+      {view === 'play' && (
+        <div className="hidden lg:block">
+          <Leaderboard board={data?.board ?? null} />
+        </div>
+      )}
     </div>
   )
 }
@@ -172,9 +176,15 @@ function Timer({ since, stopped }: { since: number; stopped: number | null }) {
   )
 }
 
-function Intro({ onStart, busy }: { onStart: () => void; busy: boolean }) {
+function Intro({ grid, onStart, busy }: { grid: Payload['grid']; onStart: () => void; busy: boolean }) {
   return (
-    <div className="flex max-w-[28rem] flex-col gap-5 rounded-card bg-surface p-5 md:p-6">
+    <div className="flex w-full max-w-[30rem] flex-col gap-5 rounded-card bg-surface p-5 md:p-6">
+      <div className="flex flex-wrap gap-2 text-sm font-semibold text-on-pastel">
+        <span className="rounded-pill bg-pastel-2 px-3 py-1">
+          Today: {grid.size}×{grid.size}
+        </span>
+        <span className="rounded-pill bg-pastel-4 px-3 py-1">{grid.numbers} numbers</span>
+      </div>
       <ExampleBoard />
       <ol className="flex flex-col gap-2.5 text-sm text-text">
         {[
@@ -197,7 +207,9 @@ function Intro({ onStart, busy }: { onStart: () => void; busy: boolean }) {
         <Play aria-hidden="true" className="size-4 fill-current" />
         {busy ? 'Starting…' : 'Start today’s Trail'}
       </button>
-      <p className="-mt-2 text-center text-xs text-muted">The clock starts when you press Start. One go a day.</p>
+      <p className="-mt-2 text-center text-xs text-muted">
+        The clock starts when you press Start. One go a day, a new Trail every midnight.
+      </p>
     </div>
   )
 }
@@ -206,7 +218,70 @@ function Intro({ onStart, busy }: { onStart: () => void; busy: boolean }) {
 const EXAMPLE: Puzzle = { size: 3, clues: { 0: 1, 5: 2, 6: 3, 8: 4 } }
 const EXAMPLE_LINE = [0, 1, 2, 5, 4, 3, 6, 7, 8]
 function ExampleBoard() {
-  return <Board puzzle={EXAMPLE} path={EXAMPLE_LINE} onPath={() => {}} locked small />
+  return (
+    <div className="mx-auto w-full max-w-40" style={{ '--trail': toneFor('2026-01-01') } as CSSProperties}>
+      <Board puzzle={EXAMPLE} path={EXAMPLE_LINE} onPath={() => {}} locked small />
+    </div>
+  )
+}
+
+// The board with what's next above it and Undo / Clear below.
+function Game({
+  puzzle,
+  path,
+  onPath,
+  solved,
+}: {
+  puzzle: Puzzle
+  path: number[]
+  onPath: (change: (line: number[]) => number[]) => void
+  solved: boolean
+}) {
+  const total = puzzle.size ** 2
+  const reached = path.filter(c => puzzle.clues[c] !== undefined).length
+  const last = lastClue(puzzle)
+  const button = `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-40 sm:flex-none ${focusRing}`
+  return (
+    <div className="flex w-full max-w-[30rem] flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <p className="inline-flex items-center gap-2 text-sm font-medium text-muted">
+          {solved ? (
+            'Solved!'
+          ) : (
+            <>
+              Next
+              <span className="grid size-7 place-items-center rounded-full bg-text text-xs font-bold text-bg tabular-nums">
+                {Math.min(reached + 1, last)}
+              </span>
+            </>
+          )}
+        </p>
+        <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="h-full rounded-full bg-(--trail) transition-[width] duration-200 ease-out"
+            style={{ width: `${(path.length / total) * 100}%` }}
+          />
+        </div>
+        <p className="text-sm font-semibold text-text tabular-nums">
+          {path.length}
+          <span className="font-normal text-muted">/{total}</span>
+        </p>
+      </div>
+      <Board puzzle={puzzle} path={path} onPath={onPath} locked={solved} />
+      {!solved && (
+        <div className="flex gap-2.5">
+          <button type="button" onClick={() => onPath(p => p.slice(0, -1))} disabled={path.length === 0} className={button}>
+            <Undo2 aria-hidden="true" className="size-4" />
+            Undo
+          </button>
+          <button type="button" onClick={() => onPath(() => [])} disabled={path.length === 0} className={button}>
+            <RotateCcw aria-hidden="true" className="size-4" />
+            Clear
+          </button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function Board({
@@ -227,7 +302,9 @@ function Board({
   const total = size * size
   const head = path[path.length - 1]
   const reached = path.filter(c => clues[c] !== undefined).length
-  const centre = (cell: number) => `${(cell % size) + 0.5},${Math.floor(cell / size) + 0.5}`
+  const on = new Set(path)
+  const x = (cell: number) => (cell % size) + 0.5
+  const y = (cell: number) => Math.floor(cell / size) + 0.5
 
   function cellAt(e: PointerEvent<HTMLDivElement>): number | null {
     const r = e.currentTarget.getBoundingClientRect()
@@ -293,6 +370,7 @@ function Board({
 
   const done = path.length === total && clues[head] === lastClue(puzzle)
   const stop = () => (drawing.current = false)
+  const stroke = small ? 0.3 : size >= 7 ? 0.32 : 0.36
 
   return (
     <div
@@ -308,61 +386,124 @@ function Board({
       onPointerUp={stop}
       onPointerCancel={stop}
       onKeyDown={small ? undefined : key}
-      className={`relative aspect-square w-full touch-none rounded-card bg-surface-2 select-none ${
-        small ? 'max-w-40 self-center p-1' : `max-w-[28rem] p-1.5 ${locked ? '' : 'cursor-pointer'} ${focusRing}`
+      className={`relative aspect-square w-full touch-none overflow-hidden bg-surface ring-1 ring-text/8 select-none ${
+        small ? 'rounded-2xl' : `rounded-card ${locked ? '' : 'cursor-pointer'} ${focusRing}`
       } ${done && !small ? 'trail-done' : ''}`}
     >
-      <div className="grid size-full gap-1" style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}>
+      <svg aria-hidden="true" viewBox={`0 0 ${size} ${size}`} className="pointer-events-none absolute inset-0 size-full">
+        {/* Squares the line has covered take a wash of its colour. */}
         {Array.from({ length: total }, (_, cell) => (
-          <span
+          <rect
             key={cell}
-            className={`rounded-[22%] transition-colors duration-150 ${path.includes(cell) ? 'bg-pastel-2/45' : 'bg-surface'}`}
+            x={cell % size}
+            y={Math.floor(cell / size)}
+            width={1}
+            height={1}
+            fill="var(--trail)"
+            opacity={on.has(cell) ? 0.24 : 0}
+            className="transition-opacity duration-200"
           />
         ))}
-      </div>
-
-      {/* The line, drawn over the squares in square units. */}
-      <svg
-        aria-hidden="true"
-        viewBox={`0 0 ${size} ${size}`}
-        className={`pointer-events-none absolute ${small ? 'inset-1 size-[calc(100%-0.5rem)]' : 'inset-1.5 size-[calc(100%-0.75rem)]'}`}
-      >
+        {/* Hairline grid. */}
+        {Array.from({ length: size - 1 }, (_, i) => (
+          <g key={i} stroke="var(--text)" strokeOpacity={0.08} strokeWidth={small ? 0.03 : 0.02}>
+            <line x1={i + 1} x2={i + 1} y1={0} y2={size} />
+            <line y1={i + 1} y2={i + 1} x1={0} x2={size} />
+          </g>
+        ))}
         {path.length > 1 && (
           <polyline
-            points={path.map(centre).join(' ')}
+            points={path.map(c => `${x(c)},${y(c)}`).join(' ')}
             fill="none"
-            stroke="var(--pastel-2)"
-            strokeWidth={0.4}
+            stroke="var(--trail)"
+            strokeWidth={stroke}
             strokeLinecap="round"
             strokeLinejoin="round"
+            className={done && !small ? 'trail-shine' : undefined}
           />
-        )}
-        {path.length > 0 && !locked && (
-          <circle cx={(head % size) + 0.5} cy={Math.floor(head / size) + 0.5} r={0.24} fill="var(--pastel-2)" className="trail-head" />
         )}
         {Object.entries(clues).map(([cell, n]) => {
           const c = Number(cell)
+          const passed = on.has(c)
+          const next = !locked && !small && n === reached + 1
           return (
-            <g key={cell} transform={`translate(${(c % size) + 0.5} ${Math.floor(c / size) + 0.5})`}>
-              <circle r={0.3} fill="var(--text)" />
-              {path.includes(c) && <circle r={0.36} fill="none" stroke="var(--text)" strokeWidth={0.05} opacity={0.35} />}
-              <text textAnchor="middle" dominantBaseline="central" fontSize={0.3} fontWeight={700} fill="var(--bg)">
+            <g key={cell} transform={`translate(${x(c)} ${y(c)})`}>
+              {next && <circle r={0.34} fill="none" stroke="var(--text)" strokeWidth={0.04} className="trail-next" />}
+              <circle r={0.3} fill={passed ? 'var(--trail)' : 'var(--text)'} className="transition-[fill] duration-200" />
+              <text
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={0.3}
+                fontWeight={700}
+                fill={passed ? 'var(--on-pastel)' : 'var(--bg)'}
+                className="tabular-nums transition-[fill] duration-200"
+              >
                 {n}
               </text>
             </g>
           )
         })}
+        {/* The end of the line, while drawing: a bead that breathes. */}
+        {path.length > 0 && !locked && clues[head] === undefined && (
+          <g transform={`translate(${x(head)} ${y(head)})`}>
+            <circle r={0.2} fill="var(--trail)" className="trail-head" />
+            <circle r={0.09} fill="var(--surface)" />
+          </g>
+        )}
       </svg>
     </div>
   )
 }
 
-function Leaderboard({ board }: { board: Entry[] | null }) {
+// Your result at the top of the leaderboard once solved, with the countdown to tomorrow's Trail.
+function Result({ ms, board, onNewDay }: { ms: number; board: Entry[]; onNewDay: () => void }) {
+  const finishers = board.filter(e => e.ms !== null).length
+  const rank = board.filter(e => e.ms !== null && e.ms < ms).length + 1
+  return (
+    <div className="rounded-2xl bg-(--trail-soft) p-4 text-on-pastel md:p-5">
+      <div className="flex items-center gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-on-pastel text-(--trail-soft)">
+          <Trophy aria-hidden="true" className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-medium opacity-75">You solved today’s Trail in</p>
+          <p className="text-4xl leading-tight font-semibold tracking-tight tabular-nums">{clock(ms)}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-on-pastel/15 pt-3 text-sm">
+        <p className="font-semibold">{rank === 1 ? 'Fastest today so far' : `#${rank} of ${finishers} today`}</p>
+        <NextTrail onNewDay={onNewDay} />
+      </div>
+    </div>
+  )
+}
+
+function NextTrail({ onNewDay }: { onNewDay: () => void }) {
+  const [now, setNow] = useState(() => Date.now())
+  const next = (Math.floor((now + IST_MS) / DAY_MS) + 1) * DAY_MS - IST_MS // the next midnight, Indian time
+  const [due] = useState(next)
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  useEffect(() => {
+    if (now >= due) onNewDay()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at midnight
+  }, [now >= due])
+  return (
+    <p className="shrink-0 font-medium opacity-75">
+      Next in <span className="font-semibold tabular-nums">{clock(Math.max(0, due - now))}</span>
+    </p>
+  )
+}
+
+function Leaderboard({ board, top }: { board: Entry[] | null; top?: ReactNode }) {
   const played = board?.filter(e => e.ms !== null) ?? []
   const waiting = board?.filter(e => e.ms === null) ?? []
   return (
-    <section aria-labelledby="board-heading" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
-      <div className="flex items-baseline justify-between gap-3">
+    <section aria-labelledby="board-heading" className={`min-w-0 rounded-card bg-surface p-4 md:p-6 ${top ? 'trail-win' : ''}`}>
+      {top}
+      <div className={`flex items-baseline justify-between gap-3 px-1 ${top ? 'mt-5' : ''}`}>
         <h2 id="board-heading" className="text-base font-semibold text-text">
           Today’s leaderboard
         </h2>
@@ -375,13 +516,14 @@ function Leaderboard({ board }: { board: Entry[] | null }) {
       {!board ? (
         <div aria-busy="true" className="mt-4 h-48 animate-pulse rounded-2xl bg-surface-2" />
       ) : (
-        <ol className="mt-3 flex flex-col">
+        <ol className="mt-3 flex flex-col gap-0.5">
           {[...played, ...waiting].map((e, i) => {
             const rank = e.ms === null ? null : i + 1
             return (
               <li
                 key={i}
-                className={`flex min-h-13 items-center gap-3 rounded-2xl px-2 py-2 ${e.me ? 'bg-surface-2' : ''} ${e.ms === null ? 'opacity-60' : ''}`}
+                style={{ '--i': i } as CSSProperties}
+                className={`trail-row flex min-h-13 items-center gap-3 rounded-2xl px-2 py-2 ${e.me ? 'bg-surface-2' : ''} ${e.ms === null ? 'opacity-60' : ''}`}
               >
                 <span
                   className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums ${

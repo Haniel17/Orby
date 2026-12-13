@@ -9,13 +9,25 @@ describe('Trail puzzle', () => {
     expect(makePuzzle('2026-12-14', 'other').clues).not.toEqual(a.clues)
   })
 
-  it('always has a solution through every square, with 10 numbers in order', () => {
-    for (let d = 1; d <= 60; d++) {
-      const p = makePuzzle(`2027-01-${String(d).padStart(2, '0')}`, 'seed')
-      expect(new Set(p.solution).size).toBe(36)
-      expect(lastClue(p)).toBe(10)
+  it('keeps the first puzzles before the change: 6 by 6 with 10 numbers', () => {
+    const p = makePuzzle('2026-12-14', 'seed')
+    expect(p.size).toBe(6)
+    expect(lastClue(p)).toBe(10)
+    expect(solves(p, p.solution)).toBe(true)
+  })
+
+  it('varies from day to day: size follows the week, the numbers and the line change, and it is always solvable', () => {
+    const seen = new Set<string>()
+    for (let d = 0; d < 90; d++) {
+      const day = new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10)
+      const p = makePuzzle(day, 'seed')
+      expect(p.size).toBe([7, 5, 6, 6, 6, 7, 7][new Date(`${day}T00:00:00Z`).getUTCDay()])
+      expect(new Set(p.solution).size).toBe(p.size ** 2)
+      expect(lastClue(p)).toBeGreaterThanOrEqual(6)
       expect(solves(p, p.solution)).toBe(true)
+      seen.add(JSON.stringify(p.clues))
     }
+    expect(seen.size).toBe(90)
   })
 
   it('refuses lines that skip squares, jump, repeat or take numbers out of order', () => {

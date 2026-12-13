@@ -2,8 +2,13 @@
 // from 1 to the last. Everyone gets the same puzzle each day (Indian date). The puzzle is made from a secret seed on the
 // server, so it cannot be worked out ahead of the Start button; the checker is shared and only needs the clues.
 
-export const SIZE = 6
-const CLUES_BETWEEN = 8 // numbered squares between the first and the last
+export const SIZE = 6 // the size before VARIETY_FROM
+const CLUES_BETWEEN = 8 // numbered squares between the first and the last, before VARIETY_FROM
+// From this day each puzzle varies: its size follows the week (Monday gentlest, the weekend biggest), the count of
+// numbers varies, and the line is drawn at random. Earlier days keep the first puzzles, so a game in progress when this
+// shipped was not swapped under anyone.
+export const VARIETY_FROM = '2026-12-15'
+const WEEK_SIZE = [7, 5, 6, 6, 6, 7, 7] // Sunday … Saturday
 
 export type Puzzle = { size: number; clues: Record<number, number> } // cell index → its number
 
@@ -71,15 +76,37 @@ function wanderingPath(size: number, rand: () => number): number[] {
   }
 }
 
+// A random line through every square: start from a snake and apply many "backbite" moves (join an end to a square
+// next door and reverse the loop that makes), which wanders evenly over all such lines rather than hugging the edges.
+function randomPath(size: number, rand: () => number): number[] {
+  const total = size * size
+  const path = Array.from({ length: total }, (_, i) => {
+    const r = Math.floor(i / size)
+    return r * size + (r % 2 ? size - 1 - (i % size) : i % size)
+  })
+  for (let move = 0; move < total * total * 4; move++) {
+    if (rand() < 0.5) path.reverse()
+    const end = path[total - 1]
+    const next = neighbours(end, size)
+    const at = path.indexOf(next[Math.floor(rand() * next.length)])
+    if (at === total - 2) continue
+    for (let i = at + 1, j = total - 1; i < j; i++, j--) [path[i], path[j]] = [path[j], path[i]]
+  }
+  return path
+}
+
 // The day's puzzle and one solution. `secret` keeps the seed private to the server.
-export function makePuzzle(day: string, secret: string, size = SIZE): Puzzle & { solution: number[] } {
+export function makePuzzle(day: string, secret: string): Puzzle & { solution: number[] } {
   const rand = random(hash(`${day}:${secret}`))
-  const solution = wanderingPath(size, rand)
+  const varied = day >= VARIETY_FROM
+  const size = varied ? WEEK_SIZE[new Date(`${day}T00:00:00Z`).getUTCDay()] : SIZE
+  const solution = varied ? randomPath(size, rand) : wanderingPath(size, rand)
+  const between = varied ? Math.round(size * size * (0.18 + rand() * 0.08)) : CLUES_BETWEEN
   const last = solution.length - 1
   const spots = [0]
-  for (let i = 1; i <= CLUES_BETWEEN; i++) {
-    const even = (i * last) / (CLUES_BETWEEN + 1)
-    const jitter = Math.round((rand() - 0.5) * (last / (CLUES_BETWEEN + 1)) * 0.8)
+  for (let i = 1; i <= between; i++) {
+    const even = (i * last) / (between + 1)
+    const jitter = Math.round((rand() - 0.5) * (last / (between + 1)) * 0.8)
     spots.push(Math.min(last - 1, Math.max(spots[spots.length - 1] + 1, Math.round(even) + jitter)))
   }
   spots.push(last)

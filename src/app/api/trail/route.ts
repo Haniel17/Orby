@@ -1,5 +1,5 @@
 import { auth, db } from '@/lib/auth'
-import { makePuzzle, solves, trailDay } from '@/lib/trail'
+import { lastClue, makePuzzle, solves, trailDay } from '@/lib/trail'
 
 // Trail, the daily puzzle (lib/trail.ts). The server keeps the time: the clock starts when the person presses Start
 // (which is also the first time they see the puzzle) and stops when they send a line that solves it, so times on the
@@ -49,12 +49,14 @@ async function payload(userId: string, day: string) {
     ),
   ])
   const row = mine.rows[0]
-  const { clues, size } = makePuzzle(day, secret())
+  const puzzle = makePuzzle(day, secret())
+  const { clues, size } = puzzle
   return {
     day,
     started: Boolean(row),
     ms: row?.ms ?? null,
     elapsed: row ? Math.round(Number(row.elapsed)) : 0,
+    grid: { size, numbers: lastClue(puzzle) }, // what kind of day it is, shown before Start
     puzzle: row ? { size, clues } : null, // only once the clock is running
     board: board.rows.map(r => ({ name: shortName(r.name ?? ''), ms: r.ms ?? null, me: r.id === userId })),
   }
