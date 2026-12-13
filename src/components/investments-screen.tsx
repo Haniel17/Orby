@@ -33,13 +33,11 @@ import {
   type Gain,
   type PortfolioSummary,
   type Range,
-  type TabId,
 } from '@/lib/portfolio'
 import { useOrby, type GrowwFeed } from '@/lib/store'
 import type { FixedDeposit, Holding } from '@/lib/types'
 
-const TABS: { value: TabId; label: string; empty: string }[] = [
-  { value: 'all', label: 'All', empty: 'No investments yet.' },
+const TABS: { value: AssetType; label: string; empty: string }[] = [
   { value: 'in-stock', label: 'Indian stocks', empty: 'No Indian stocks yet.' },
   { value: 'us-stock', label: 'US stocks', empty: 'No US stocks yet.' },
   { value: 'mutual-fund', label: 'Mutual funds', empty: 'No mutual funds yet.' },
@@ -89,18 +87,17 @@ const chip = (active: boolean) =>
 
 export function InvestmentsScreen() {
   const { state, groww, refreshGroww } = useOrby()
-  const [tab, setTab] = useState<TabId>('all')
+  const [tab, setTab] = useState<AssetType>('in-stock')
   const [range, setRange] = useState<Range>('ALL')
   const [view, setView] = useState<View>('growth')
   const asOf = localToday().toISOString().slice(0, 10)
   const usdInr = state.usdInr.rate
-  // With Groww connected this page shows Groww's data only: its stocks (state.holdings, from withGroww) and no
-  // hand-entered deposits or add buttons. The saved data keeps everything, for when Groww is off.
+  // With Groww connected, Indian stocks are Groww's (state.holdings, from withGroww); the rest is entered by hand.
   const live = groww.status === 'ok'
-  const fds = live ? [] : state.fds
+  const fds = state.fds
   const summary = summarize({ holdings: state.holdings, fds, usdInr })
   const priceDate = state.holdings.reduce((latest, h) => (h.priceDate > latest ? h.priceDate : latest), '')
-  const series = chartSeries({ holdings: state.holdings, fds, usdInr, asOf, tab: live ? 'all' : tab })
+  const series = chartSeries({ holdings: state.holdings, fds, usdInr, asOf, tab })
 
   // Until Groww answers, show nothing rather than numbers that are about to be replaced.
   if (groww.status === 'loading')
@@ -124,7 +121,7 @@ export function InvestmentsScreen() {
         {view === 'contributors' && <ContributorsView holdings={state.holdings} usdInr={usdInr} />}
         <p className="text-xs text-muted">
           {live
-            ? 'From your Groww account.'
+            ? `Indian stocks from your Groww account. 1 USD = ${rupeesPerUsd(usdInr)}. Fixed deposits counted at principal.`
             : `${priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = ${rupeesPerUsd(usdInr)} as of ${fmtDate(state.usdInr.date)}. Fixed deposits counted at principal.`}
         </p>
       </section>
@@ -132,7 +129,7 @@ export function InvestmentsScreen() {
         <GrowwStatus feed={groww} onRefresh={refreshGroww} />
         <MaturityNote fds={fds} asOf={asOf} />
         <HoldingsCard
-          tab={live ? 'all' : tab}
+          tab={tab}
           onTab={setTab}
           holdings={state.holdings}
           fds={fds}
@@ -192,29 +189,27 @@ function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; 
           {formatINR(Math.abs(amount))}
           {pct !== null && ` (${signOf(amount)}${Math.abs(pct).toFixed(2)}%)`}
         </span>
-        <span className="font-normal text-muted">{live ? 'on your Groww stocks' : 'on stocks and funds'}</span>
+        <span className="font-normal text-muted">on stocks and funds</span>
       </p>
       <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
-      {!live && (
-        <div className="mt-5 grid grid-cols-2 gap-2.5">
-          <Link
-            href="/investments?add=in-stock"
-            scroll={false}
-            className={`${addPill} bg-accent text-on-accent shadow-[0_8px_24px_-10px_color-mix(in_oklab,var(--accent)_70%,transparent)] hover:brightness-110`}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Add investment
-          </Link>
-          <Link
-            href="/investments?add=fd"
-            scroll={false}
-            className={`${addPill} border border-border bg-surface text-text hover:bg-surface-2`}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            Fixed deposit
-          </Link>
-        </div>
-      )}
+      <div className="mt-5 grid grid-cols-2 gap-2.5">
+        <Link
+          href={`/investments?add=${live ? 'us-stock' : 'in-stock'}`}
+          scroll={false}
+          className={`${addPill} bg-accent text-on-accent shadow-[0_8px_24px_-10px_color-mix(in_oklab,var(--accent)_70%,transparent)] hover:brightness-110`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add investment
+        </Link>
+        <Link
+          href="/investments?add=fd"
+          scroll={false}
+          className={`${addPill} border border-border bg-surface text-text hover:bg-surface-2`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Fixed deposit
+        </Link>
+      </div>
     </div>
   )
 }
@@ -260,7 +255,7 @@ function GrowthView({
   onRange,
   asOf,
 }: {
-  tab: TabId
+  tab: AssetType
   series: { date: string; value: number }[]
   range: Range
   onRange: (r: Range) => void
@@ -275,7 +270,7 @@ function GrowthView({
     if (!prev || t - Date.parse(`${prev.date}T00:00:00Z`) <= STEP_GAP_MS) return [pt]
     return [{ x: shortDate(p.date), y: prev.value, t: t - 1 }, pt]
   })
-  const what = tab === 'all' ? 'Total value' : (TABS.find(t => t.value === tab)?.label ?? 'Value')
+  const what = TABS.find(t => t.value === tab)?.label ?? 'Value'
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {points.length >= 2 ? (
@@ -301,7 +296,7 @@ function GrowthView({
           </button>
         ))}
       </div>
-      {tab !== 'all' && <p className="text-xs text-muted">Showing {what.toLowerCase()} only. Pick All in Holdings for everything.</p>}
+      <p className="text-xs text-muted">Showing {what.toLowerCase()} only. Pick a tab in Holdings to see another.</p>
     </div>
   )
 }
@@ -496,19 +491,20 @@ function HoldingsCard({
   summary,
   live,
 }: {
-  tab: TabId
-  onTab: (t: TabId) => void
+  tab: AssetType
+  onTab: (t: AssetType) => void
   holdings: Holding[]
   fds: FixedDeposit[]
   usdInr: number
   asOf: string
   summary: PortfolioSummary
-  live: boolean // Groww is the only source: no adding by hand, and one list needs no type tabs
+  live: boolean // Groww is connected: its Indian stocks can't be added by hand
 }) {
   const current = TABS.find(t => t.value === tab) ?? TABS[0]
-  const shownHoldings = holdings.filter(h => tab === 'all' || h.kind === tab)
-  const shownFds = tab === 'all' || tab === 'fd' ? fds : []
-  const tabValue = tab === 'all' ? summary.value : summary.byType[tab].value
+  const shownHoldings = holdings.filter(h => h.kind === tab)
+  const shownFds = tab === 'fd' ? fds : []
+  const tabValue = summary.byType[tab].value
+  const groww = live && tab === 'in-stock'
   const empty = shownHoldings.length === 0 && shownFds.length === 0
 
   return (
@@ -519,9 +515,9 @@ function HoldingsCard({
         </h2>
         <div className="flex items-center gap-3">
           <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
-          {!live && (
+          {!groww && (
             <Link
-              href={`/investments?add=${tab === 'all' ? 'in-stock' : tab}`}
+              href={`/investments?add=${tab}`}
               scroll={false}
               className={`grid size-9 place-items-center rounded-full bg-accent text-on-accent ${focusRing}`}
             >
@@ -532,32 +528,30 @@ function HoldingsCard({
         </div>
       </div>
       {/* Underlined tabs, as in the reference; one scrolling row on a phone. */}
-      {!live && (
-        <div
-          role="group"
-          aria-label="Investment type"
-          className="-mx-5 flex gap-5 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {TABS.map(t => (
-            <button
-              key={t.value}
-              type="button"
-              aria-pressed={tab === t.value}
-              onClick={() => onTab(t.value)}
-              className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-sm whitespace-nowrap transition-colors ${focusRing} ${
-                tab === t.value ? 'border-text font-semibold text-text' : 'border-transparent font-medium text-muted hover:text-text'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        role="group"
+        aria-label="Investment type"
+        className="-mx-5 flex gap-5 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {TABS.map(t => (
+          <button
+            key={t.value}
+            type="button"
+            aria-pressed={tab === t.value}
+            onClick={() => onTab(t.value)}
+            className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-sm whitespace-nowrap transition-colors ${focusRing} ${
+              tab === t.value ? 'border-text font-semibold text-text' : 'border-transparent font-medium text-muted hover:text-text'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
       {tab === 'us-stock' && (
         <p className="text-xs text-muted">US stocks are shown in dollars, with rupees beside them at 1 USD = {rupeesPerUsd(usdInr)}.</p>
       )}
       {empty ? (
-        <p className="py-6 text-center text-sm text-muted">{current.empty}</p>
+        <p className="py-6 text-center text-sm text-muted">{groww ? 'No Indian stocks in your Groww account.' : current.empty}</p>
       ) : (
         <ul className="flex flex-col">
           {shownHoldings.map(h => (

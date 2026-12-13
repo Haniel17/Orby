@@ -76,7 +76,10 @@ function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClos
 }
 
 function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => void }) {
-  const [kind, setKind] = useState<InvestKind>(initial)
+  // With Groww connected, Indian stocks come from Groww only.
+  const live = useOrby().groww.status === 'ok'
+  const kinds = live ? KINDS.filter(k => k.value !== 'in-stock') : KINDS
+  const [kind, setKind] = useState<InvestKind>(live && initial === 'in-stock' ? 'us-stock' : initial)
   return (
     <div className="flex flex-col gap-5 p-6">
       <div className="flex items-center justify-between gap-3">
@@ -89,7 +92,7 @@ function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => vo
         </button>
       </div>
       <div role="group" aria-label="What you bought" className="grid grid-cols-2 gap-2">
-        {KINDS.map(k => (
+        {kinds.map(k => (
           <button
             key={k.value}
             type="button"

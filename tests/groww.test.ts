@@ -46,10 +46,11 @@ describe('toHoldings', () => {
 
 describe('withGroww', () => {
   const s = sampleState()
-  it('shows only Groww holdings and leaves the rest of the state alone', () => {
+  it('takes Indian stocks from Groww, keeps hand-entered US stocks and funds, and leaves the rest alone', () => {
     const groww = toHoldings([{ isin: 'I', trading_symbol: 'INFY', quantity: 1, average_price: 1500 }], {}, '2026-12-13')
     const merged = withGroww(s, { status: 'ok', at: 0, holdings: groww, livePrices: false, funds: null, positions: null, orders: null })
-    expect(merged.holdings).toEqual(groww)
+    expect(merged.holdings).toEqual([...groww, ...s.holdings.filter(h => h.kind !== 'in-stock')])
+    expect(merged.holdings.some(h => h.kind === 'us-stock') && merged.holdings.some(h => h.kind === 'mutual-fund')).toBe(true)
     expect({ ...merged, holdings: s.holdings }).toEqual(s)
   })
   it('leaves state alone when Groww is off, loading or failing', () => {

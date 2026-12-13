@@ -384,7 +384,8 @@ export type GrowwFeed =
 // set aside, here and in net worth. Pure: the saved state keeps them, and they come back if Groww is turned off.
 export function withGroww(state: OrbyState, feed: GrowwFeed): OrbyState {
   if (feed.status !== 'ok') return state
-  return { ...state, holdings: feed.holdings }
+  // Groww owns Indian stocks; US stocks and funds stay as entered by hand.
+  return { ...state, holdings: [...feed.holdings, ...state.holdings.filter(h => h.kind !== 'in-stock')] }
 }
 
 // Never throws: any failure becomes a feed the screen can explain.
