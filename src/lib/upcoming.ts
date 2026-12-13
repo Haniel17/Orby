@@ -1,4 +1,4 @@
-import { periodOccurrences } from './money'
+import { debtDue, periodOccurrences } from './money'
 import type { OrbyState } from './sample-data'
 
 const DAY_MS = 86_400_000
@@ -37,7 +37,7 @@ export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
   // Debts are only tracked when the debts module is on.
   for (const d of state.modules.debts ? state.debts : []) {
     for (const o of periodOccurrences(d.dueDay, today, state.payday)) {
-      if (d.paid?.[o.month] === undefined) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due: o.date })
+      if (debtDue(d) > 0 && d.paid?.[o.month] === undefined) push({ id: d.id, name: d.name, amount: debtDue(d), kind: 'debt', due: o.date })
     }
   }
 

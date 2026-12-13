@@ -76,6 +76,12 @@ describe('upcomingDues', () => {
     ])
   })
 
+  it('lists a debt at what is owed when that is below the monthly due, and not at all once owed is 0', () => {
+    const owed = (amount: number) => withItems([], [{ ...debt({ id: 'd', name: 'Loan', dueDay: 15 }), owed: amount }])
+    expect(upcomingDues(owed(7000), TODAY)).toEqual([{ id: 'd', name: 'Loan', amount: 7000, date: '2026-12-15', daysLeft: 2, kind: 'debt' }])
+    expect(upcomingDues(owed(0), TODAY)).toEqual([])
+  })
+
   it('lists an unpaid debt from earlier in the period as overdue, and an earlier paid one not at all', () => {
     const s = withItems([], [debt({ id: 'd', name: 'Old loan', dueDay: 5 })])
     expect(upcomingDues(s, TODAY)).toEqual([{ id: 'd', name: 'Old loan', amount: 20000, date: '2026-12-05', daysLeft: -8, kind: 'debt' }])
@@ -102,7 +108,7 @@ describe('upcomingDues', () => {
 
   it('counts daysLeft and tags commitments and debts', () => {
     const due = upcomingDues(
-      withItems([commitment({ id: 'c', name: 'Gym', dueDay: 16, amount: 150000 })], [debt({ id: 'd', name: 'Car loan', dueDay: 15, monthlyDue: 1200000 })]),
+      withItems([commitment({ id: 'c', name: 'Gym', dueDay: 16, amount: 150000 })], [debt({ id: 'd', name: 'Car loan', dueDay: 15, monthlyDue: 1200000, owed: 38000000 })]),
       TODAY,
     )
     expect(due).toEqual([

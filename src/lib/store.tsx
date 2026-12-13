@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
-import { localToday, periodOccurrences } from './money'
+import { debtDue, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime, scheduleError } from './schedule'
@@ -276,7 +276,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       const d = state.debts.find(x => x.id === action.debtId)
       const occurrence = d && periodOccurrences(d.dueDay, today, state.payday).find(o => o.month === action.month)
       // Pays the monthly due, or what is still owed if that is less; the expense and the owed reduction are the same amount.
-      const amount = d ? Math.min(d.monthlyDue, d.owed) : 0
+      const amount = d ? debtDue(d) : 0
       if (!d || !occurrence || amount <= 0 || d.paid?.[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
       return {
         ...state,

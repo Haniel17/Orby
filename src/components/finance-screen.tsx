@@ -28,6 +28,7 @@ import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
+  debtDue,
   formatINR,
   localToday,
   netWorth,
@@ -490,7 +491,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
             {d.name}
           </p>
           <p className="text-xs text-muted">
-            {DEBT_KIND[d.kind]} · {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(nextDue))} · <Amount paise={d.monthlyDue} />
+            {DEBT_KIND[d.kind]} · {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(nextDue))} · <Amount paise={debtDue(d)} />
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -528,7 +529,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
               </select>
             </label>
           )}
-          {chosen !== undefined && wouldOverdraw(chosen, state.txns, d.monthlyDue) && (
+          {chosen !== undefined && wouldOverdraw(chosen, state.txns, debtDue(d)) && (
             <p className="text-xs text-warning">{chosen.nickname} may not cover this payment.</p>
           )}
           <div className="flex flex-wrap items-center gap-3">

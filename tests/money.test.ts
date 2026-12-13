@@ -356,6 +356,15 @@ describe('each monthly due belongs to exactly one pay period', () => {
     expect(reserved([debt(5), debt(20)])).toBe(432000)
   })
 
+  it('reserves only what is owed: nothing once owed is 0, and the balance when it is below the monthly due', () => {
+    const debt = (owed: number): Debt => ({ id: 'd', kind: 'loan', name: 'Loan', owed, monthlyDue: 34000, dueDay: 20 })
+    const reserved = (d: Debt) =>
+      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts: [d], savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-12-13'), payday: 1 })
+    expect(reserved(debt(0))).toBe(500000)
+    expect(reserved(debt(20000))).toBe(480000)
+    expect(reserved(debt(50000))).toBe(466000)
+  })
+
   it('reserves nothing for a debt whose occurrence is already paid in the period', () => {
     const paid: Debt = { id: 'd', kind: 'emi', name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay: 5, paid: { '2026-12': 'a1' } }
     expect(

@@ -163,6 +163,11 @@ export function periodOccurrences(dueDay: number, today: Date, payday: number): 
   return occurrencesBetween(dueDay, periodStart(today, payday), nextPayday(today, payday).getTime())
 }
 
+// What one occurrence of a debt asks for: the monthly due, or what is still owed if that is less. Nothing once owed is 0.
+export function debtDue(d: Debt): number {
+  return Math.min(d.monthlyDue, d.owed)
+}
+
 // The first occurrence on or after `from`, shown for a period that has none.
 export function nextOccurrence(dueDay: number, from: number): number {
   const f = new Date(from)
@@ -186,7 +191,7 @@ export function safeToSpend(i: {
     i.commitments.map(c => c.amount * periodOccurrences(c.dueDay, i.today, i.payday).filter(o => c.paid[o.month] === undefined).length),
   )
   const debtDues = sum(
-    i.debts.map(d => d.monthlyDue * periodOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
+    i.debts.map(d => debtDue(d) * periodOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
   )
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
 
