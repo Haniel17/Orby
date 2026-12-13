@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppNav } from '@/components/nav'
+import { OpeningSplash } from '@/components/opening-splash'
 import { RecoveryNotice } from '@/components/recovery-notice'
 import { SaveStatus } from '@/components/save-status'
 import { OrbyGate, OrbyProvider } from '@/lib/store'
@@ -7,6 +8,7 @@ import { OrbyGate, OrbyProvider } from '@/lib/store'
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <OrbyProvider>
+      <OpeningSplash />
       <div className="group/app min-h-dvh">
         <AppNav />
         {/* Content clears the bottom bar on phones and the side rail from 768px, and slides over with the rail as it opens (same timing as nav.tsx). */}

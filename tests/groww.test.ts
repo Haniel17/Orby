@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { nextTokenExpiry, toHoldings } from '@/lib/groww'
+import { withGroww, type GrowwFeed } from '@/lib/store'
+import { sampleState } from '@/lib/sample-data'
+import { totp } from '@/lib/totp'
+
+// RFC 6238 appendix B: key "12345678901234567890" (base32 below), SHA-1, 8 digits.
+const RFC_KEY = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+
+describe('totp', () => {
+  it('matches the RFC 6238 test vectors', () => {
+    expect(totp(RFC_KEY, 59_000, 8)).toBe('94287082')
+    expect(totp(RFC_KEY, 1_111_111_109_000, 8)).toBe('07081804')
+    expect(totp(RFC_KEY, 20_000_000_000_000, 8)).toBe('65353130')
+  })
+  it('gives six digits by default and ignores spaces and case', () => {
+    expect(totp('gezd gnbv gy3t qojq gezd gnbv gy3t qojq', 59_000)).toBe('287082')
+  })
+  it('rejects a key that is not base32', () => {
+    expect(() => totp('not-a-key!', 0)).toThrow()
+  })
+})
+
+describe('nextTokenExpiry', () => {
+  it('ends tokens five minutes before the next 6 AM IST', () => {
+    const before = Date.UTC(2026, 11, 13, 0, 0) // 5:30 AM IST
+    expect(nextTokenExpiry(before)).toBe(Date.UTC(2026, 11, 13, 0, 25))
+    const after = Date.UTC(2026, 11, 13, 10, 0) // 3:30 PM IST
+    expect(nextTokenExpiry(after)).toBe(Date.UTC(2026, 11, 14, 0, 25))
+  })
+})
+
+describe('toHoldings', () => {
+  const raw = [
+    { isin: 'INE002A01018', trading_symbol: 'RELIANCE', quantity: 10, average_price: 2400.5 },
+    { isin: 'INE467B01029', trading_symbol: 'TCS', quantity: 2, average_price: 3500 },
+    { isin: 'X', trading_symbol: 'GONE', quantity: 0, average_price: 10 },
+  ]
+  it('converts rupees to paise, prefers NSE, falls back to cost, drops empty holdings', () => {
+    const h = toHoldings(raw, { NSE_RELIANCE: 2500.25, BSE_RELIANCE: 1 }, '2026-12-13')
+    expect(h.map(x => x.symbol)).toEqual(['RELIANCE', 'TCS']) // biggest first
+    expect(h[0]).toMatchObject({ id: 'groww-INE002A01018', kind: 'in-stock', quantity: 10, buyPrice: 240050, price: 250025 })
+    expect(h[1]).toMatchObject({ buyPrice: 350000, price: 350000, priceDate: '2026-12-13', history: [] })
+  })
+})
+
+describe('withGroww', () => {
+  const s = sampleState()
+  it('swaps typed-in Indian stocks for Groww ones and keeps everything else', () => {
+    const groww = toHoldings([{ isin: 'I', trading_symbol: 'INFY', quantity: 1, average_price: 1500 }], {}, '2026-12-13')
+    const merged = withGroww(s, { status: 'ok', at: 0, holdings: groww })
+    expect(merged.holdings.filter(h => h.kind === 'in-stock')).toEqual(groww)
+    expect(merged.holdings.filter(h => h.kind !== 'in-stock')).toEqual(s.holdings.filter(h => h.kind !== 'in-stock'))
+  })
+  it('leaves state alone when Groww is off, loading or failing', () => {
+    for (const feed of [{ status: 'off' }, { status: 'loading' }, { status: 'error', message: 'x' }] as GrowwFeed[]) {
+      expect(withGroww(s, feed)).toBe(s)
+    }
+  })
+})

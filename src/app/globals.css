@@ -106,6 +106,35 @@ body {
   }
 }
 
+/* The opening animation (components/opening-splash.tsx): the orb rises out of the dark, then swells and
+   dissolves while the black fades, so the app emerges from it. */
+@keyframes splash-orb-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(8px);
+  }
+}
+@keyframes splash-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    letter-spacing: 0.2em;
+  }
+}
+@keyframes splash-orb-out {
+  to {
+    opacity: 0;
+    transform: scale(2.2);
+    filter: blur(10px);
+  }
+}
+@keyframes splash-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes sheet-up {
   from {
     transform: translateY(24px);

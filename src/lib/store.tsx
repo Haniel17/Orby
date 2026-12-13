@@ -1,6 +1,17 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { applyPurchase, checkFd, checkPurchase, toFd, type FdInput, type PurchaseInput } from './investing'
@@ -10,7 +21,7 @@ import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
-import type { Category, SchedulePattern } from './types'
+import type { Category, Holding, SchedulePattern } from './types'
 
 export { sampleState }
 export type { OrbyState }
@@ -289,6 +300,9 @@ export interface OrbyApi {
   saveError: boolean
   // True when the last copy to the account failed; this device still has the change.
   syncError: boolean
+  // Holdings from Groww (in state.holdings when connected) and how fetching them went.
+  groww: GrowwFeed
+  refreshGroww(): void
 }
 
 const OrbyContext = createContext<OrbyApi | null>(null)
@@ -344,6 +358,27 @@ export function recoverSavedData(
   return { state: read.state, recovered: read.recovered, copyKept, holdFirstSave: read.recovered && !copyKept }
 }
 
+export type GrowwFeed =
+  | { status: 'loading' }
+  | { status: 'off' } // no keys set, or this is not the owner's account
+  | { status: 'ok'; at: number; holdings: Holding[]; refreshing?: boolean }
+  | { status: 'error'; message: string }
+
+// With Groww connected, its holdings replace the Indian stocks typed in by hand, so nothing is counted twice.
+// Pure: the saved state keeps the typed-in ones, and they come back if Groww is turned off.
+export function withGroww(state: OrbyState, feed: GrowwFeed): OrbyState {
+  if (feed.status !== 'ok') return state
+  return { ...state, holdings: [...state.holdings.filter(h => h.kind !== 'in-stock'), ...feed.holdings] }
+}
+
+// Never throws: any failure becomes a feed the screen can explain.
+function fetchGroww(refresh: boolean): Promise<GrowwFeed> {
+  return fetch(refresh ? '/api/groww?refresh' : '/api/groww', { cache: 'no-store' })
+    .then(res => (res.ok ? res.json() : { status: 'off' }))
+    .then((body: GrowwFeed) => (body.status === 'ok' || body.status === 'error' ? body : { status: 'off' as const }))
+    .catch(() => ({ status: 'error' as const, message: 'Could not reach Groww. Check your connection.' }))
+}
+
 type AccountState = { kind: 'saved'; state: OrbyState } | { kind: 'empty' } | { kind: 'signed-out' } | { kind: 'offline' }
 
 // shortcut: offline on load means this visit stays on the device only, until the next reload reaches the account.
@@ -381,6 +416,17 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
 
   // Read storage only after mount, so server and client render the same markup. The account's copy wins over this
   // device's; a new account starts from this device's data, which the save effect then copies up.
+  // Groww holdings are fetched alongside the account and never saved: Groww stays the one source of truth for them.
+  const [groww, setGroww] = useState<GrowwFeed>({ status: 'loading' })
+  const loadGroww = useCallback((refresh: boolean) => {
+    // A refresh keeps showing the last holdings while it works.
+    if (refresh) setGroww(g => (g.status === 'ok' ? { ...g, refreshing: true } : { status: 'loading' }))
+    fetchGroww(refresh).then(setGroww)
+  }, [])
+  useEffect(() => {
+    fetchGroww(false).then(setGroww)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     const raw = readStored()
@@ -432,7 +478,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       state === null
         ? null
         : {
-            state,
+            state: withGroww(state, groww),
+            groww,
+            refreshGroww: () => loadGroww(true),
             ready: true,
             addExpense: i =>
               dispatch({
@@ -494,7 +542,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             saveError,
             syncError,
           },
-    [state, saveError, syncError, recovery],
+    [state, saveError, syncError, recovery, groww, loadGroww],
   )
 
   // Always render children so the static shell reaches the server HTML; the context is null until loaded.

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { Orb } from '@/components/orb'
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -77,15 +78,9 @@ function ItemBody({ Icon, label, full, active }: { Icon: LucideIcon; label: stri
   )
 }
 
-// Orby's mark: a ring with a small body in orbit.
-export function Logo() {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" className="size-12 text-text">
-      <circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" strokeWidth="3" />
-      <circle cx="24" cy="24" r="7" fill="currentColor" />
-      <circle cx="37" cy="11" r="5" className="fill-pastel-1" stroke="currentColor" strokeWidth="2.5" />
-    </svg>
-  )
+// Orby's mark: the animated orb (orb.tsx).
+export function Logo({ size = 48 }: { size?: number }) {
+  return <Orb size={size} />
 }
 
 // Phone: a floating glass tab bar plus a round button that pulls out a menu. 768px+: a slim rail of round icon buttons that slides open on hover or keyboard focus to show each page's name.

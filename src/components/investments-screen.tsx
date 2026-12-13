@@ -2,7 +2,17 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarClock, ChartColumnBig, ChartLine, ChartPie, Plus, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
+import {
+  CalendarClock,
+  ChartColumnBig,
+  ChartLine,
+  ChartPie,
+  Plus,
+  RefreshCw,
+  TrendingDown,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react'
 import { InvestmentQuickAdd } from '@/components/add-investment-sheet'
 import { LineChart, type LinePoint } from '@/components/line-chart'
 import { Amount } from '@/components/money'
@@ -25,7 +35,7 @@ import {
   type Range,
   type TabId,
 } from '@/lib/portfolio'
-import { useOrby } from '@/lib/store'
+import { useOrby, type GrowwFeed } from '@/lib/store'
 import type { FixedDeposit, Holding } from '@/lib/types'
 
 const TABS: { value: TabId; label: string; empty: string }[] = [
@@ -78,7 +88,7 @@ const chip = (active: boolean) =>
   }`
 
 export function InvestmentsScreen() {
-  const { state } = useOrby()
+  const { state, groww, refreshGroww } = useOrby()
   const [tab, setTab] = useState<TabId>('all')
   const [range, setRange] = useState<Range>('ALL')
   const [view, setView] = useState<View>('growth')
@@ -103,6 +113,7 @@ export function InvestmentsScreen() {
         </p>
       </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+        <GrowwStatus feed={groww} onRefresh={refreshGroww} />
         <MaturityNote fds={state.fds} asOf={asOf} />
         <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} fds={state.fds} usdInr={usdInr} asOf={asOf} summary={summary} />
       </div>
@@ -642,6 +653,45 @@ export function DepositsScreen() {
         </section>
         <MaturityNote fds={state.fds} asOf={asOf} />
       </div>
+    </div>
+  )
+}
+
+// Where the Indian stocks come from. Hidden until Groww keys are set for this account.
+function GrowwStatus({ feed, onRefresh }: { feed: GrowwFeed; onRefresh(): void }) {
+  if (feed.status === 'off') return null
+  const busy = feed.status === 'loading' || (feed.status === 'ok' && feed.refreshing)
+  const time = feed.status === 'ok' ? new Date(feed.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : ''
+  return (
+    <div role="status" className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
+      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${feed.status === 'error' ? 'bg-red-500' : 'bg-accent'}`} />
+      <p className="min-w-0 flex-1">
+        {feed.status === 'loading' && 'Connecting to Groww…'}
+        {feed.status === 'ok' && (
+          <>
+            <span className="font-semibold">Groww connected</span>
+            <span className="text-muted">
+              {' '}
+              · {feed.holdings.length} {feed.holdings.length === 1 ? 'stock' : 'stocks'} · live prices at {time}. Indian stocks come from
+              Groww.
+            </span>
+          </>
+        )}
+        {feed.status === 'error' && (
+          <>
+            <span className="font-semibold">Groww didn&rsquo;t answer.</span> <span className="text-muted">{feed.message}</span>
+          </>
+        )}
+      </p>
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={busy}
+        aria-label="Refresh Groww holdings"
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-bg text-text disabled:opacity-50"
+      >
+        <RefreshCw aria-hidden="true" className={`size-4 ${busy ? 'animate-spin' : ''}`} />
+      </button>
     </div>
   )
 }
