@@ -23,6 +23,11 @@
   --on-header: #1b1530;
   --on-pastel: #1b1530;
   --font-sans: var(--font-manrope);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #08080a;
+  --on-rail: #f4f2ee;
+  --rail-muted: #a3a1a8;
+  --rail-active: #c9b8f5;
 }
 
 [data-theme="her"] {
@@ -48,6 +53,11 @@
   --on-header: #2e1f45;
   --on-pastel: #2e1f45;
   --font-sans: var(--font-quicksand);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #4b3560;
+  --on-rail: #fdf1f5;
+  --rail-muted: #d8c6e4;
+  --rail-active: #f6bfd5;
 }
 
 [data-theme="professional"] {
@@ -73,6 +83,11 @@
   --on-header: #1b2433;
   --on-pastel: #1b2433;
   --font-sans: var(--font-ibm-plex-sans);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #1b2433;
+  --on-rail: #ffffff;
+  --rail-muted: #aab6c8;
+  --rail-active: #9cc1ff;
 }
 
 [data-theme="f1"] {
@@ -98,6 +113,11 @@
   --on-header: #f2f2f2;
   --on-pastel: #0b0b0d;
   --font-sans: var(--font-chakra-petch);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #000000;
+  --on-rail: #f2f2f2;
+  --rail-muted: #9a9aa2;
+  --rail-active: #ff4d47;
 }
 
 [data-theme="midnight"] {
@@ -123,6 +143,11 @@
   --on-header: #e8ecf8;
   --on-pastel: #0a1128;
   --font-sans: var(--font-manrope);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #050a1a;
+  --on-rail: #e8ecf8;
+  --rail-muted: #9aa6c7;
+  --rail-active: #8fb6ff;
 }
 
 [data-theme="ocean"] {
@@ -148,6 +173,11 @@
   --on-header: #0e3a44;
   --on-pastel: #0e3a44;
   --font-sans: var(--font-manrope);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #0e3a44;
+  --on-rail: #ffffff;
+  --rail-muted: #a9cdd4;
+  --rail-active: #7fe0ea;
 }
 
 [data-theme="sunrise"] {
@@ -173,4 +203,9 @@
   --on-header: #3d2314;
   --on-pastel: #3d2314;
   --font-sans: var(--font-nunito);
+  /* Side menu panel on laptops: a dark slab in every theme, as in the reference. */
+  --rail: #3d2314;
+  --on-rail: #fff6ee;
+  --rail-muted: #d9b9a3;
+  --rail-active: #ffb38f;
 }

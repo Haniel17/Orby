@@ -21,18 +21,25 @@ const MORE: Item[] = [
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
+const groupLabel = 'hidden px-4 pt-1 pb-2 text-xs font-medium text-rail-muted lg:block'
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const itemClass = [
   'flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[0.6875rem] font-medium transition-colors',
   focusRing,
-  'md:min-h-12 md:rounded-pill md:px-0 md:text-xs lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-sm',
+  'md:relative md:min-h-12 md:rounded-xl md:px-0 md:text-xs md:focus-visible:outline-rail-active lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-sm',
 ].join(' ')
 
-// Phone: the active state is a capsule around the icon, so it stays inside the bar. 768px+: the whole item.
+// Phone: the active state is a capsule around the icon, so it stays inside the bar. 768px+: a tinted row with a bar on its left edge.
 function ItemBody({ Icon, label, active }: { Icon: LucideIcon; label: string; active: boolean }) {
   return (
     <>
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1/2 left-0 hidden h-5 w-0.5 -translate-y-1/2 rounded-full bg-rail-active md:block"
+        />
+      )}
       <span
         className={`grid h-8 w-14 place-items-center rounded-pill transition-colors md:h-auto md:w-auto ${
           active ? 'bg-accent text-on-accent md:bg-transparent md:text-current' : ''
@@ -60,7 +67,7 @@ export function AppNav() {
       <Link
         href={href}
         aria-current={active ? 'page' : undefined}
-        className={`${itemClass} ${active ? 'text-text md:bg-accent md:text-on-accent' : 'text-muted hover:text-text'}`}
+        className={`${itemClass} ${active ? 'text-text md:bg-white/[0.07] md:text-rail-active' : 'text-muted hover:text-text md:text-rail-muted md:hover:text-on-rail'}`}
       >
         <ItemBody Icon={Icon} label={label} active={active} />
       </Link>
@@ -70,15 +77,24 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-0 md:left-0 md:w-20 md:border-t-0 md:border-r md:bg-surface md:pb-0 md:backdrop-blur-none lg:w-60"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-3 md:left-3 md:w-20 md:overflow-y-auto md:rounded-[1.75rem] md:border-0 md:bg-rail md:pb-0 md:backdrop-blur-none lg:w-60"
     >
-      <div className="hidden px-4 pt-6 pb-4 text-xl font-semibold text-text lg:block">Orby</div>
-      <ul className="flex justify-around px-1 pt-1.5 pb-1 md:flex-col md:gap-2 md:px-2 md:pt-4 md:pb-0 lg:px-3">
+      <div className="hidden items-center justify-center gap-2 pt-7 pb-6 text-2xl font-semibold tracking-tight text-on-rail md:flex lg:justify-start lg:px-7">
+        <span className="md:sr-only lg:not-sr-only">Orby</span>
+        <span aria-hidden="true" className="size-3 rounded-full bg-rail-active lg:size-2.5 lg:self-end lg:mb-1.5" />
+      </div>
+      <ul className="flex justify-around px-1 pt-1.5 pb-1 md:flex-col md:gap-1 md:px-2 md:pb-4 lg:px-4">
+        <li aria-hidden="true" className={groupLabel}>
+          General
+        </li>
         {main.map(item => (
           <li key={item.href} className="flex-1 md:flex-none">
             {link(item)}
           </li>
         ))}
+        <li aria-hidden="true" className={`${groupLabel} lg:mt-6`}>
+          Tools
+        </li>
         {MORE.map(item => (
           <li key={item.href} className="hidden md:block">
             {link(item)}

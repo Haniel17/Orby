@@ -11,6 +11,7 @@ const TOKENS = [
   '--pastel-1', '--pastel-2', '--pastel-3', '--pastel-4',
   '--danger', '--success', '--warning', '--border',
   '--radius-card', '--radius-pill', '--header-from', '--header-to', '--on-header', '--on-pastel', '--font-sans',
+  '--rail', '--on-rail', '--rail-muted', '--rail-active',
 ]
 
 function declarations(id: string): Map<string, string> {
@@ -81,6 +82,13 @@ describe('theme tokens', () => {
       const decls = declarations(id)
       for (const n of [1, 2, 3, 4]) {
         expect(contrast(decls.get('--on-pastel')!, decls.get(`--pastel-${n}`)!), `${id} pastel-${n}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`${id} side menu text, quiet labels and active item meet WCAG AA on the menu panel`, () => {
+      const decls = declarations(id)
+      for (const t of ['--on-rail', '--rail-muted', '--rail-active']) {
+        expect(contrast(decls.get(t)!, decls.get('--rail')!), `${id} ${t} on rail`).toBeGreaterThanOrEqual(4.5)
       }
     })
 

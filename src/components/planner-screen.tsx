@@ -2,7 +2,17 @@
 
 import { useEffect, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ListChecks,
+  Pencil,
+  Plus,
+  Receipt,
+  type LucideIcon,
+} from 'lucide-react'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
 import { dayOf, localToday } from '@/lib/money'
 import { addDays, isoOf, itemsOn, minuteSpan, mondayOf, monthWeeks, splitClusters, type PlanItem, type Span } from '@/lib/planner'
@@ -12,6 +22,8 @@ import type { OrbyState } from '@/lib/sample-data'
 type View = 'day' | 'month'
 
 const HOUR_PX = 56
+// Laptop week grid: taller hours so cards have room for an icon, a title and a time.
+const WEEK_HOUR_PX = 80
 const DAY_START = 7 * 60
 const DAY_END = 22 * 60
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -23,12 +35,19 @@ const rangeFmt = utcFmt({ day: 'numeric', month: 'short' })
 const KIND_LABEL: Record<PlanItem['kind'], string> = { task: 'Task', event: 'Event', due: 'Due', shift: 'Work' }
 // Pastel fills per kind. Ink comes from --on-pastel, which each theme sets to pass AA on every pastel.
 const KIND_FILL: Record<PlanItem['kind'], string> = { task: 'bg-pastel-2', event: 'bg-pastel-1', due: 'bg-pastel-3', shift: 'bg-pastel-4' }
+const KIND_ICON: Record<PlanItem['kind'], LucideIcon> = { task: ListChecks, event: CalendarDays, due: Receipt, shift: BriefcaseBusiness }
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 // Selected states also get a ring and bold text, so the state is not carried by colour alone.
 const selectedCue = 'bg-accent font-semibold text-on-accent ring-2 ring-inset ring-text'
 const pad = (n: number) => String(n).padStart(2, '0')
 const timeText = (i: PlanItem) => (i.start === undefined ? '' : i.end ? `${i.start}–${i.end}` : i.start)
 const countText = (n: number) => (n === 0 ? 'nothing planned' : n === 1 ? '1 item' : `${n} items`)
+const dayMonth = (d: Date) => `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`
+// ISO week number: the week belongs to the year of its Thursday.
+const isoWeek = (d: Date) => {
+  const thu = addDays(d, 3 - ((d.getUTCDay() + 6) % 7))
+  return 1 + Math.floor((thu.getTime() - Date.UTC(thu.getUTCFullYear(), 0, 1)) / (7 * 86_400_000))
+}
 const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
 const minOf = (group: Span[]) => Math.min(...group.map(s => s.start))
 // The chip scrolls to its overlap list and moves focus there, so the list is reachable from the column.
@@ -57,6 +76,7 @@ export function PlannerScreen() {
   const [sheet, setSheet] = useState<SheetTarget | null>(null)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const items = itemsOn(state, selected)
+  const first = state.profile.name.trim().split(/\s+/)[0]
   const openItem = (item: PlanItem) => {
     const entry = state.planner.find(e => e.id === item.entryId)
     if (entry) setSheet({ mode: 'edit', entry })
@@ -64,58 +84,71 @@ export function PlannerScreen() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold wrap-break-word text-text">Stay on top of your week</h1>
+          <h1 className="text-2xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">
+            {first ? `Stay up to date, ${first}` : 'Stay up to date'}
+          </h1>
           <p className="mt-1 text-sm text-muted">{monthFmt.format(selected)}</p>
-          <Link href="/menu#work-schedule" className="mt-2 inline-block text-sm font-semibold text-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            Work schedule
-          </Link>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={() => setPick(null)} className={`min-h-11 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}>
-            Today
-          </button>
+        <div className="flex shrink-0 items-center gap-2">
           <button
             id="planner-add"
             type="button"
             onClick={() => setSheet({ mode: 'new', date: selectedIso })}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg ${focusRing}`}
           >
             <Plus aria-hidden="true" className="size-4" />
             Add event
           </button>
+          <Link
+            href="/menu#work-schedule"
+            aria-label="Edit work schedule"
+            title="Work schedule"
+            className={`grid size-11 place-items-center rounded-pill bg-surface text-text hover:bg-surface-2 ${focusRing}`}
+          >
+            <Pencil aria-hidden="true" className="size-4" />
+          </Link>
         </div>
       </header>
 
-      <div role="group" aria-label="View" className="flex gap-2">
-        {(['day', 'month'] as const).map(v => {
-          const on = view === v
-          return (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setView(v)}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill px-5 text-sm capitalize ${focusRing} ${on ? selectedCue : 'bg-surface-2 font-medium text-text'}`}
-            >
-              {on && <Check aria-hidden="true" className="size-4" />}
-              {v}
-            </button>
-          )
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {view === 'day' ? <WeekRange selected={selected} onWeek={n => choose(addDays(selected, n))} /> : <span />}
+        <div role="group" aria-label="View" className="flex items-center gap-1 rounded-pill bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setPick(null)}
+            className={`min-h-10 rounded-pill px-4 text-sm font-medium text-muted hover:text-text ${focusRing}`}
+          >
+            Today
+          </button>
+          {(['day', 'month'] as const).map(v => {
+            const on = view === v
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setView(v)}
+                className={`min-h-10 rounded-pill px-4 text-sm ${focusRing} ${on ? 'bg-text font-semibold text-bg' : 'font-medium text-muted hover:text-text'}`}
+              >
+                {v === 'month' ? (
+                  'Month'
+                ) : (
+                  <>
+                    {/* Phones show one day at a time; from 768px the same view is the whole week. */}
+                    <span className="md:hidden">Day</span>
+                    <span className="hidden md:inline">Week</span>
+                  </>
+                )}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {view === 'day' ? (
-        <DayView
-          state={state}
-          selected={selected}
-          todayIso={todayIso}
-          nowMin={nowMin}
-          items={items}
-          onSelect={choose}
-          onOpen={openItem}
-        />
+        <DayView state={state} selected={selected} todayIso={todayIso} nowMin={nowMin} items={items} onSelect={choose} onOpen={openItem} />
       ) : (
         <MonthView
           state={state}
@@ -130,6 +163,25 @@ export function PlannerScreen() {
       )}
 
       <PlannerSheet target={sheet} onClose={() => setSheet(null)} />
+    </div>
+  )
+}
+
+// Laptop week switcher: the dark pill with the week's dates between its arrows.
+function WeekRange({ selected, onWeek }: { selected: Date; onWeek(n: number): void }) {
+  const mon = mondayOf(selected)
+  const arrow = `grid size-9 place-items-center rounded-pill hover:bg-bg/15 ${focusRing}`
+  return (
+    <div className="hidden items-center gap-1 rounded-pill bg-text p-1 text-bg md:flex">
+      <button type="button" aria-label="Previous week" onClick={() => onWeek(-7)} className={arrow}>
+        <ChevronLeft aria-hidden="true" className="size-4" />
+      </button>
+      <p className="px-1 text-sm font-semibold tabular-nums" aria-live="polite">
+        {rangeFmt.format(mon)} – {rangeFmt.format(addDays(mon, 6))}
+      </p>
+      <button type="button" aria-label="Next week" onClick={() => onWeek(7)} className={arrow}>
+        <ChevronRight aria-hidden="true" className="size-4" />
+      </button>
     </div>
   )
 }
@@ -185,7 +237,7 @@ function DayView({
 
       {/* 768px and up: the plan's week grid, with each day in its own column. */}
       <div className="hidden md:block">
-        <WeekGrid state={state} week={week} selected={selected} todayIso={todayIso} nowMin={nowMin} onSelect={onSelect} onWeek={onWeek} onOpen={onOpen} />
+        <WeekGrid state={state} week={week} selected={selected} todayIso={todayIso} nowMin={nowMin} onSelect={onSelect} onOpen={onOpen} />
       </div>
     </>
   )
@@ -195,7 +247,9 @@ function DayView({
 function ItemChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
   const body = (
     <>
-      <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-semibold text-on-pastel ${KIND_FILL[item.kind]}`}>{KIND_LABEL[item.kind]}</span>
+      <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-semibold text-on-pastel ${KIND_FILL[item.kind]}`}>
+        {KIND_LABEL[item.kind]}
+      </span>
       <span className="min-w-0 text-sm font-medium break-words text-text">{item.title}</span>
     </>
   )
@@ -226,7 +280,12 @@ function WeekStrip({
   const selectedIso = isoOf(selected)
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <button type="button" aria-label="Previous week" onClick={() => onWeek(-7)} className={`grid size-11 shrink-0 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+      <button
+        type="button"
+        aria-label="Previous week"
+        onClick={() => onWeek(-7)}
+        className={`grid size-11 shrink-0 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}
+      >
         <ChevronLeft aria-hidden="true" className="size-5" />
       </button>
       <div role="group" aria-label="Week" className="grid min-w-0 flex-1 grid-cols-7 gap-1">
@@ -253,7 +312,12 @@ function WeekStrip({
           )
         })}
       </div>
-      <button type="button" aria-label="Next week" onClick={() => onWeek(7)} className={`grid size-11 shrink-0 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+      <button
+        type="button"
+        aria-label="Next week"
+        onClick={() => onWeek(7)}
+        className={`grid size-11 shrink-0 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}
+      >
         <ChevronRight aria-hidden="true" className="size-5" />
       </button>
     </div>
@@ -278,7 +342,7 @@ function Timeline({ items, onOpen }: { items: PlanItem[]; onOpen(i: PlanItem): v
             <span className="absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums">{pad(h)}:00</span>
           </div>
         ))}
-        <Blocks items={items} fromH={fromH} maxLanes={3} onOpen={onOpen} />
+        <Blocks items={items} fromH={fromH} hourPx={HOUR_PX} maxLanes={3} onOpen={onOpen} />
       </div>
       {over.map((group, i) => (
         <OverlapGroup key={i} id={`phone-overlap-${i}`} group={group} onOpen={onOpen} />
@@ -287,7 +351,7 @@ function Timeline({ items, onOpen }: { items: PlanItem[]; onOpen(i: PlanItem): v
   )
 }
 
-// Week grid column: the same blocks, with a two-lane cap because each column is narrow.
+// Laptop week: day cards across the top, then each day's blocks in its own column, two lanes at most.
 function WeekGrid({
   state,
   week,
@@ -295,7 +359,6 @@ function WeekGrid({
   todayIso,
   nowMin,
   onSelect,
-  onWeek,
   onOpen,
 }: {
   state: OrbyState
@@ -304,7 +367,6 @@ function WeekGrid({
   todayIso: string
   nowMin: number
   onSelect(d: Date): void
-  onWeek(n: number): void
   onOpen(i: PlanItem): void
 }) {
   const selectedIso = isoOf(selected)
@@ -317,28 +379,19 @@ function WeekGrid({
   const last = Math.max(DAY_END, ...spans.map(s => s.end))
   const fromH = Math.floor(first / 60)
   const hours = Array.from({ length: Math.ceil(last / 60) - fromH }, (_, i) => fromH + i)
-  const nowTop = ((nowMin - fromH * 60) / 60) * HOUR_PX
-  const showNow = nowMin >= fromH * 60 && nowMin < Math.ceil(last / 60) * 60
-  const cols8 = 'grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] gap-1'
+  const nowTop = ((nowMin - fromH * 60) / 60) * WEEK_HOUR_PX
+  const showNow = cols.some(c => c.iso === todayIso) && nowMin >= fromH * 60 && nowMin < Math.ceil(last / 60) * 60
+  const cols8 = 'grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] gap-2'
   const overs = cols.map(c => splitClusters(c.timed, 2).over)
 
   return (
     <>
-      <section aria-label="Week" className="flex flex-col gap-3 rounded-card bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" aria-label="Previous week" onClick={() => onWeek(-7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
-            <ChevronLeft aria-hidden="true" className="size-5" />
-          </button>
-          <p className="text-sm font-semibold text-text">
-            {rangeFmt.format(week[0])} – {rangeFmt.format(week[6])}
-          </p>
-          <button type="button" aria-label="Next week" onClick={() => onWeek(7)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
-            <ChevronRight aria-hidden="true" className="size-5" />
-          </button>
-        </div>
-
+      <section aria-label="Week" className="flex flex-col gap-3">
         <div className={cols8}>
-          <span aria-hidden="true" />
+          <div aria-hidden="true" className="flex flex-col items-center justify-center text-xs leading-tight text-muted">
+            <span>W</span>
+            <span className="tabular-nums">{isoWeek(week[0])}</span>
+          </div>
           {cols.map((c, i) => {
             const isSelected = c.iso === selectedIso
             const n = c.untimed.length + c.timed.length
@@ -350,10 +403,12 @@ function WeekGrid({
                 aria-current={c.iso === todayIso ? 'date' : undefined}
                 aria-label={`${dayLabelFmt.format(c.d)}, ${countText(n)}`}
                 onClick={() => onSelect(c.d)}
-                className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl text-xs ${focusRing} ${isSelected ? selectedCue : 'bg-surface-2 text-text'} ${c.iso === todayIso && !isSelected ? 'ring-1 ring-text' : ''}`}
+                className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs transition-colors ${focusRing} ${
+                  isSelected ? 'bg-text text-bg' : 'bg-surface text-text hover:bg-surface-2'
+                } ${c.iso === todayIso && !isSelected ? 'ring-2 ring-accent ring-inset' : ''}`}
               >
-                <span className="font-medium">{WEEKDAYS[i]}</span>
-                <span className="text-sm font-semibold tabular-nums">{c.d.getUTCDate()}</span>
+                <span className={`font-medium tracking-wide uppercase ${isSelected ? '' : 'text-muted'}`}>{WEEKDAYS[i]}</span>
+                <span className="text-base font-semibold tabular-nums">{dayMonth(c.d)}</span>
               </button>
             )
           })}
@@ -361,7 +416,7 @@ function WeekGrid({
 
         {cols.some(c => c.untimed.length > 0) && (
           <div className={`${cols8} items-start`}>
-            <span className="pt-1 text-xs text-muted">All day</span>
+            <span className="pt-1.5 text-center text-xs text-muted">All day</span>
             {cols.map(c => (
               <ul key={c.iso} className="flex min-w-0 flex-col gap-1">
                 {c.untimed.map(i => (
@@ -374,41 +429,56 @@ function WeekGrid({
           </div>
         )}
 
-        <div className={cols8} style={{ height: hours.length * HOUR_PX }}>
-          <div className="relative">
-            {hours.map(h => (
-              <span key={h} className="absolute -top-2.5 right-1 text-xs text-muted tabular-nums" style={{ top: (h - fromH) * HOUR_PX }}>
-                {pad(h)}:00
-              </span>
+        <div className="relative">
+          <div className={cols8} style={{ height: hours.length * WEEK_HOUR_PX }}>
+            <div className="relative border-r border-border">
+              {hours.map(h => (
+                <span
+                  key={h}
+                  // The now pill sits in this gutter; an hour label right under it hides so the two never overlap.
+                  className={`absolute right-2 -translate-y-1/2 text-xs text-muted tabular-nums ${showNow && Math.abs(nowMin - h * 60) < 15 ? 'opacity-0' : ''}`}
+                  style={{ top: (h - fromH) * WEEK_HOUR_PX }}
+                >
+                  {pad(h)}:00
+                </span>
+              ))}
+            </div>
+            {cols.map((c, i) => (
+              <div key={c.iso} className={`relative min-w-0 rounded-2xl ${c.iso === selectedIso ? 'bg-surface/70' : 'bg-surface/30'}`}>
+                <Blocks items={c.timed} fromH={fromH} hourPx={WEEK_HOUR_PX} maxLanes={2} onOpen={onOpen} />
+                {overs[i].map((group, j) => (
+                  <button
+                    key={j}
+                    type="button"
+                    onClick={() => focusOverlap(`week-overlap-${c.iso}-${j}`)}
+                    className={`absolute inset-x-1 z-20 truncate rounded-pill border border-border bg-surface px-2 py-0.5 text-left text-[0.65rem] font-semibold text-text ${focusRing}`}
+                    style={{ top: ((minOf(group) - fromH * 60) / 60) * WEEK_HOUR_PX + 2 }}
+                  >
+                    +{group.length} listed below
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
-          {cols.map((c, i) => (
-            <div key={c.iso} className="relative min-w-0 rounded-xl bg-surface-2">
-              {hours.map(h => (
-                <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX }} />
-              ))}
-              <Blocks items={c.timed} fromH={fromH} maxLanes={2} onOpen={onOpen} />
-              {overs[i].map((group, j) => (
-                <button
-                  key={j}
-                  type="button"
-                  onClick={() => focusOverlap(`week-overlap-${c.iso}-${j}`)}
-                  className={`absolute inset-x-1 z-20 truncate rounded-pill border border-border bg-surface px-2 py-0.5 text-left text-[0.65rem] font-semibold text-text ${focusRing}`}
-                  style={{ top: ((minOf(group) - fromH * 60) / 60) * HOUR_PX + 2 }}
-                >
-                  +{group.length} listed below
-                </button>
-              ))}
-              {showNow && c.iso === todayIso && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-text" style={{ top: nowTop }} />
-              )}
+          {showNow && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-30" style={{ top: nowTop }}>
+              <span className="absolute left-1 -translate-y-1/2 rounded-pill bg-pastel-1 px-1.5 py-0.5 text-[0.65rem] font-semibold text-on-pastel tabular-nums">
+                {hm(nowMin)}
+              </span>
+              <span className="absolute right-0 left-[3.75rem] border-t-2 border-dashed border-text/50" />
             </div>
-          ))}
+          )}
         </div>
       </section>
       {cols.flatMap((c, i) =>
         overs[i].map((group, j) => (
-          <OverlapGroup key={`${c.iso}-${j}`} id={`week-overlap-${c.iso}-${j}`} day={`${WEEKDAYS[i]} ${c.d.getUTCDate()}`} group={group} onOpen={onOpen} />
+          <OverlapGroup
+            key={`${c.iso}-${j}`}
+            id={`week-overlap-${c.iso}-${j}`}
+            day={`${WEEKDAYS[i]} ${c.d.getUTCDate()}`}
+            group={group}
+            onOpen={onOpen}
+          />
         )),
       )}
     </>
@@ -426,21 +496,34 @@ function AllDayChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
 }
 
 // Positions the clusters that fit inside a column of hours starting at fromH, side by side.
-function Blocks({ items, fromH, maxLanes, onOpen }: { items: PlanItem[]; fromH: number; maxLanes: number; onOpen(i: PlanItem): void }) {
+function Blocks({
+  items,
+  fromH,
+  hourPx,
+  maxLanes,
+  onOpen,
+}: {
+  items: PlanItem[]
+  fromH: number
+  hourPx: number
+  maxLanes: number
+  onOpen(i: PlanItem): void
+}) {
   const { fit, lanes } = splitClusters(items, maxLanes)
-  const yOf = (min: number) => ((min - fromH * 60) / 60) * HOUR_PX
+  const yOf = (min: number) => ((min - fromH * 60) / 60) * hourPx
 
   return (
     <>
       {fit.map(s => {
         const lane = lanes.get(s.item.key) ?? { lane: 0, lanes: 1, cluster: 0 }
+        const height = Math.max(40, ((s.end - s.start) / 60) * hourPx - 4)
         const style: CSSProperties = {
-          top: yOf(s.start) + 1,
-          height: Math.max(40, ((s.end - s.start) / 60) * HOUR_PX - 3),
+          top: yOf(s.start) + 2,
+          height,
           left: `calc(${(lane.lane / lane.lanes) * 100}% + 2px)`,
           width: `calc(${100 / lane.lanes}% - 4px)`,
         }
-        return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} />
+        return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} compact={height < 76} />
       })}
     </>
   )
@@ -466,26 +549,39 @@ function OverlapGroup({ id, day, group, onOpen }: { id: string; day?: string; gr
   )
 }
 
+// A card per item: an icon badge when there is room, then the title and its time.
 function BlockCard({
   item,
   onOpen,
   className = '',
   style,
   full = false,
+  compact = false,
 }: {
   item: PlanItem
   onOpen(i: PlanItem): void
   className?: string
   style?: CSSProperties
   full?: boolean
+  compact?: boolean
 }) {
+  const Icon = KIND_ICON[item.kind]
   const body = (
     <>
-      <span className="block text-[0.7rem] font-semibold tabular-nums">{timeText(item)}</span>
-      <span className={`block min-w-0 text-sm leading-snug font-medium break-words ${full ? '' : 'line-clamp-3'}`}>{item.title}</span>
+      {!compact && (
+        <span aria-hidden="true" className="mb-1.5 grid size-7 place-items-center rounded-full bg-white/55">
+          <Icon className="size-3.5" />
+        </span>
+      )}
+      <span
+        className={`block min-w-0 text-[0.8125rem] leading-snug font-semibold break-words ${full ? '' : compact ? 'line-clamp-1' : 'line-clamp-3'}`}
+      >
+        {item.title}
+      </span>
+      <span className="mt-0.5 block text-[0.7rem] font-medium tabular-nums opacity-80">{timeText(item)}</span>
     </>
   )
-  const cls = `overflow-hidden rounded-2xl px-2.5 py-1.5 text-left text-on-pastel ${KIND_FILL[item.kind]} ${className}`
+  const cls = `overflow-hidden rounded-2xl text-left text-on-pastel ${compact ? 'px-2.5 py-1' : 'px-3 py-2.5'} ${KIND_FILL[item.kind]} ${className}`
   if (item.entryId === undefined) {
     return (
       <div className={cls} style={style}>
@@ -494,7 +590,12 @@ function BlockCard({
     )
   }
   return (
-    <button type="button" onClick={() => onOpen(item)} className={`${cls} ${focusRing}`} style={style}>
+    <button
+      type="button"
+      onClick={() => onOpen(item)}
+      className={`${cls} transition-[filter] hover:brightness-95 ${focusRing}`}
+      style={style}
+    >
       {body}
     </button>
   )
@@ -522,13 +623,23 @@ function MonthView({
   return (
     <section aria-label="Month" className="rounded-card bg-surface p-4 sm:p-5 md:mx-auto md:w-full md:max-w-3xl">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-label="Previous month" onClick={() => moveMonth(-1)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+        <button
+          type="button"
+          aria-label="Previous month"
+          onClick={() => moveMonth(-1)}
+          className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}
+        >
           <ChevronLeft aria-hidden="true" className="size-5" />
         </button>
         <p className="text-base font-semibold text-text" aria-live="polite">
           {monthFmt.format(selected)}
         </p>
-        <button type="button" aria-label="Next month" onClick={() => moveMonth(1)} className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}>
+        <button
+          type="button"
+          aria-label="Next month"
+          onClick={() => moveMonth(1)}
+          className={`grid size-11 place-items-center rounded-pill bg-surface-2 text-text ${focusRing}`}
+        >
           <ChevronRight aria-hidden="true" className="size-5" />
         </button>
       </div>
