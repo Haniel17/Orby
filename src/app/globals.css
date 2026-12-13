@@ -55,6 +55,16 @@ body {
   color: var(--on-accent);
 }
 
+/* The phone bar's active pill stretches as it slides to a new tab, then settles, like a drop of liquid. */
+@keyframes liquid {
+  40% {
+    transform: scale(1.22, 0.86);
+  }
+  70% {
+    transform: scale(0.96, 1.04);
+  }
+}
+
 @keyframes sheet-up {
   from {
     transform: translateY(24px);
