@@ -5,21 +5,25 @@ export interface Account {
   name: string
   nickname: string
   last4?: string
+  bank?: string // IFSC prefix from banks.ts, for the bank's logo and name
   kind: 'bank' | 'cash'
   openingBalance: number
 }
 
+// A savings goal: money the user has set aside towards a target, tracked here rather than moved between accounts.
+export interface Goal {
+  id: string
+  name: string
+  target: number // paise
+  saved: number // paise, never below 0
+  due?: string // YYYY-MM-DD
+}
+
+// Monthly spending limits by category, in paise; a category with no limit is absent.
+export type Budgets = Partial<Record<Category, number>>
+
 export type Category =
-  | 'petrol'
-  | 'food'
-  | 'going-out'
-  | 'shopping'
-  | 'travel'
-  | 'rent'
-  | 'subscriptions'
-  | 'salary'
-  | 'extra-income'
-  | 'other'
+  'petrol' | 'food' | 'going-out' | 'shopping' | 'travel' | 'rent' | 'subscriptions' | 'salary' | 'extra-income' | 'other'
 
 export interface Transaction {
   id: string

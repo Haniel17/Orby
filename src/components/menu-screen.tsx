@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Avatar } from '@/components/avatar'
+import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
 import { useOrby } from '@/lib/store'
@@ -27,6 +28,12 @@ export function MenuScreen() {
       <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <ProfileCard />
+          <Card id="data" title="Your data">
+            <p className="text-sm text-muted">
+              Download every transaction as a spreadsheet file. It opens in Excel, Numbers or Google Sheets.
+            </p>
+            <ExportCsvButton className="mt-4" />
+          </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <Card id="work-schedule" title="Work schedule">
@@ -114,12 +121,23 @@ function ProfileCard() {
                 Remove photo
               </button>
             )}
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseFile} className="hidden" tabIndex={-1} aria-hidden="true" />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={chooseFile}
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
           </div>
         </div>
         <p className="text-sm text-muted">JPEG, PNG or WebP up to 2 MB. It stays on this device.</p>
         {photoMsg && (
-          <p role={photoMsg.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${photoMsg.tone === 'error' ? 'text-danger' : 'text-success'}`}>
+          <p
+            role={photoMsg.tone === 'error' ? 'alert' : 'status'}
+            className={`text-sm ${photoMsg.tone === 'error' ? 'text-danger' : 'text-success'}`}
+          >
             {photoMsg.text}
           </p>
         )}
@@ -166,7 +184,11 @@ function ModuleSwitches() {
   const { state, setModule } = useOrby()
   const rows = [
     { key: 'debts' as const, label: 'Debts', hint: 'Counts debts in net worth, safe to spend and Coming up.' },
-    { key: 'investments' as const, label: 'Investments', hint: 'Shows the Invest tab, and counts holdings and fixed deposits in net worth.' },
+    {
+      key: 'investments' as const,
+      label: 'Investments',
+      hint: 'Shows the Invest tab, and counts holdings and fixed deposits in net worth.',
+    },
   ]
   return (
     <div className="flex flex-col divide-y divide-border">

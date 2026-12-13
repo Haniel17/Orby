@@ -8,6 +8,8 @@ import { debtDues, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime, scheduleError } from './schedule'
+import { checkAccountInput, guessBank, toAccount, type AccountInput } from './accounts'
+import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import type { Category, SchedulePattern } from './types'
 
 export { sampleState }
@@ -42,7 +44,12 @@ const PHOTO = /^data:image\/(jpeg|png|webp);base64,/
 const HOLDING_KINDS = ['in-stock', 'us-stock', 'mutual-fund']
 const DEBT_KINDS = ['loan', 'credit-card', 'emi']
 
-const isAccount = (a: unknown) => isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance)
+const isAccount = (a: unknown) =>
+  isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance) && (a.bank === undefined || isStr(a.bank))
+const isGoal = (g: unknown) =>
+  isObj(g) && isStr(g.id) && isStr(g.name) && isNum(g.target) && isNum(g.saved) && (g.due === undefined || isDate(g.due))
+const isBudgets = (b: unknown) =>
+  isObj(b) && Object.entries(b).every(([k, v]) => BUDGET_CATEGORIES.includes(k as Category) && Number.isSafeInteger(v) && (v as number) > 0)
 const isTxn = (t: unknown) =>
   isObj(t) &&
   isStr(t.id) &&
@@ -119,7 +126,10 @@ function isOrbyState(x: unknown): x is OrbyState {
     all(x.fds, isFd) &&
     all(x.planner, isPlanner) &&
     // Saved before tasks existed: no list, which loads as empty.
-    (x.tasks === undefined || all(x.tasks, isTask))
+    (x.tasks === undefined || all(x.tasks, isTask)) &&
+    // Saved before budgets and goals existed: none of either.
+    (x.budgets === undefined || isBudgets(x.budgets)) &&
+    (x.goals === undefined || all(x.goals, isGoal))
   )
 }
 
@@ -135,7 +145,18 @@ export function readState(raw: string | null): { state: OrbyState; recovered: bo
     if (isOrbyState(parsed)) {
       // Debts saved before period payments existed have no paid map; they start with none.
       return {
-        state: { ...parsed, debts: parsed.debts.map(d => ({ ...d, paid: d.paid ?? {} })), tasks: parsed.tasks ?? [] },
+        state: {
+          ...parsed,
+          // Bank accounts saved before banks existed get theirs from the account name when it is clear.
+          accounts: parsed.accounts.map(a => {
+            const bank = guessBank(a)
+            return bank ? { ...a, bank } : a
+          }),
+          debts: parsed.debts.map(d => ({ ...d, paid: d.paid ?? {} })),
+          tasks: parsed.tasks ?? [],
+          budgets: parsed.budgets ?? {},
+          goals: parsed.goals ?? [],
+        },
         recovered: false,
       }
     }
@@ -200,6 +221,11 @@ export type OrbyAction =
   | { type: 'removeTask'; id: string }
   | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput }
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
+  | { type: 'addAccount'; id: string; entry: AccountInput }
+  | { type: 'setBudget'; category: Category; amount: number }
+  | { type: 'addGoal'; id: string; today: string; entry: GoalInput }
+  | { type: 'moveGoalMoney'; id: string; amount: number }
+  | { type: 'removeGoal'; id: string }
 
 const NAME_MAX = 60
 // The same rule the date inputs enforce: a real calendar date, and not after today.
@@ -361,6 +387,25 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'addFd':
       if (checkFd(action.entry, action.today)) return state
       return { ...state, fds: [...state.fds, toFd(action.id, action.entry)] }
+    case 'addAccount':
+      if (checkAccountInput(action.entry)) return state
+      return { ...state, accounts: [...state.accounts, toAccount(action.id, action.entry)] }
+    case 'setBudget': {
+      // 0 clears the limit.
+      if (!BUDGET_CATEGORIES.includes(action.category) || !Number.isSafeInteger(action.amount) || action.amount < 0) return state
+      const budgets = { ...state.budgets }
+      if (action.amount === 0) delete budgets[action.category]
+      else budgets[action.category] = action.amount
+      return { ...state, budgets }
+    }
+    case 'addGoal':
+      if (checkGoalInput(action.entry, action.today)) return state
+      return { ...state, goals: [...state.goals, toGoal(action.id, action.entry)] }
+    case 'moveGoalMoney':
+      if (!Number.isSafeInteger(action.amount) || action.amount === 0) return state
+      return { ...state, goals: state.goals.map(g => (g.id === action.id ? moveGoalMoney(g, action.amount) : g)) }
+    case 'removeGoal':
+      return { ...state, goals: state.goals.filter(g => g.id !== action.id) }
     case 'setName': {
       const name = action.name.trim()
       if (name === '' || name.length > NAME_MAX) return state
@@ -405,6 +450,11 @@ export interface OrbyApi {
   payDebt(debtId: string, accountId: string, month: string): void
   addPurchase(i: PurchaseInput): void
   addFd(i: FdInput): void
+  addAccount(i: AccountInput): void
+  setBudget(category: Category, amount: number): void
+  addGoal(i: GoalInput): void
+  moveGoalMoney(id: string, amount: number): void
+  removeGoal(id: string): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
   // True when that unreadable copy was written to a backup key; false if it could not be kept.
@@ -562,6 +612,11 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             removeTask: id => dispatch({ type: 'removeTask', id }),
             addPurchase: i => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i }),
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
+            addAccount: i => dispatch({ type: 'addAccount', id: newId(), entry: i }),
+            setBudget: (category, amount) => dispatch({ type: 'setBudget', category, amount }),
+            addGoal: i => dispatch({ type: 'addGoal', id: newId(), today: todayISO(), entry: i }),
+            moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),
+            removeGoal: id => dispatch({ type: 'removeGoal', id }),
             saveError,
           },
     [state, saveError, recovery],

@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from 'react'
 import { AnalyticsCard, CommitmentsCard, DebtsCard, MyCards } from '@/components/finance-screen'
 import { CashFlowCard, SpendingCard } from '@/components/home-dashboard'
+import { BankBadge, shortBankName } from '@/components/bank-badge'
 import { Amount } from '@/components/money'
+import { bankByCode } from '@/lib/banks'
 import { accountBalance, localToday, periodStart } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import type { FixedCommitment } from '@/lib/types'
@@ -87,11 +89,14 @@ export function AccountsScreen() {
                       active ? 'bg-surface-2' : 'hover:bg-surface-2/60'
                     }`}
                   >
+                    <BankBadge bank={a.bank} kind={a.kind} className="size-10" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-text">{a.nickname}</p>
                       <p className="text-xs text-muted">
-                        {a.kind === 'cash' ? 'Cash' : `Bank${a.last4 ? ` · •••• ${a.last4}` : ''}`} · in <Amount paise={moneyIn} /> · out{' '}
-                        <Amount paise={moneyOut} />
+                        {a.kind === 'cash'
+                          ? 'Cash'
+                          : `${shortBankName(bankByCode(a.bank)?.name ?? 'Bank')}${a.last4 ? ` · •••• ${a.last4}` : ''}`}{' '}
+                        · in <Amount paise={moneyIn} /> · out <Amount paise={moneyOut} />
                       </p>
                     </div>
                     <Amount paise={accountBalance(a, state.txns)} className="shrink-0 font-semibold whitespace-nowrap text-text" />

@@ -17,6 +17,8 @@ export const FINANCE_SECTIONS: FinanceSection[] = [
   { href: '/finance/transactions', label: 'Transactions' },
   { href: '/finance/analytics', label: 'Analytics' },
   { href: '/finance/accounts', label: 'Accounts' },
+  { href: '/finance/budgets', label: 'Budgets' },
+  { href: '/finance/goals', label: 'Goals' },
   { href: '/finance/bills', label: 'Bills' },
   { href: '/finance/subscriptions', label: 'Subscriptions' },
   { href: '/finance/debts', label: 'Debts', module: 'debts' },

@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   Banknote,
   Check,
+  Plus,
   ChevronDown,
   Coins,
   Minus,
@@ -28,9 +29,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { AccountCarousel } from '@/components/account-carousel'
+import { AddAccountSheet } from '@/components/add-account-sheet'
 import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
 import { Amount } from '@/components/money'
+import { BudgetsCard, GoalsCard } from '@/components/plans-screens'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
@@ -47,6 +50,7 @@ import {
   type Occurrence,
 } from '@/lib/money'
 import { useOrby } from '@/lib/store'
+import { txnMatches } from '@/lib/transactions'
 import type { Category, Debt, FixedCommitment, Transaction } from '@/lib/types'
 
 const DAY_MS = 86_400_000
@@ -97,6 +101,8 @@ export function FinanceScreen() {
         <MyCards selectedId={selectedId} onSelect={setSelectedId} />
       </div>
       <AnalyticsCard />
+      <BudgetsCard />
+      <GoalsCard />
       <CommitmentsCard id="fixed" title="Fixed this month" groups={['rent', 'travel', 'subscriptions']} />
       <DebtsCard />
       {/* Last on the page: the newest few for the selected card, with the way into the full list. */}
@@ -268,16 +274,27 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
   const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
   const [opened, setOpened] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
   return (
     <section id="accounts" aria-labelledby="accounts-heading" className="min-w-0 scroll-mt-6">
-      <div className="mb-3 flex min-w-0 items-baseline justify-between gap-3">
-        <h2 id="accounts-heading" className="text-lg font-semibold text-text">
-          My cards
-        </h2>
-        <p className="min-w-0 truncate text-sm text-muted">
-          Total <Amount paise={total} className="font-semibold text-text" />
-        </p>
+      <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="accounts-heading" className="text-lg font-semibold text-text">
+            My cards
+          </h2>
+          <p className="truncate text-sm text-muted">
+            Total <Amount paise={total} className="font-semibold text-text" />
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text transition-colors hover:bg-surface ${cardFocus}`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add card
+        </button>
       </div>
       {selected ? (
         <>
@@ -288,6 +305,7 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
         <p className="rounded-card bg-surface p-5 text-sm text-muted">No accounts yet.</p>
       )}
       <CardActionSheet account={accounts.find(a => a.id === opened) ?? null} onClose={() => setOpened(null)} />
+      <AddAccountSheet open={adding} onClose={() => setAdding(false)} />
     </section>
   )
 }
@@ -931,7 +949,7 @@ function LatestTransactions({ selectedId }: { selectedId: string }) {
   )
 }
 
-// Every transaction, narrowed by account, by kind and by a search over the note and category.
+// Every transaction, narrowed by account, by kind and by a search over the note, category, card and amount.
 export function TransactionsScreen() {
   const { state } = useOrby()
   const [accountId, setAccountId] = useState('all')
@@ -944,9 +962,7 @@ export function TransactionsScreen() {
       t =>
         (accountId === 'all' || t.accountId === accountId || t.toAccountId === accountId) &&
         (kind === 'all' || t.type === kind) &&
-        (q === '' ||
-          (t.note ?? '').toLowerCase().includes(q) ||
-          (t.type === 'transfer' ? 'transfer' : CATEGORY_LABEL[t.category].toLowerCase()).includes(q)),
+        txnMatches(t, q, state.accounts),
     ),
   )
   const spent = matches.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
@@ -991,7 +1007,7 @@ export function TransactionsScreen() {
             type="search"
             value={query}
             onChange={e => reset(setQuery)(e.target.value)}
-            placeholder="Search notes or categories"
+            placeholder="Search notes, amounts, cards…"
             className="h-11 w-full rounded-pill bg-surface pr-4 pl-10 text-sm text-text placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
         </label>

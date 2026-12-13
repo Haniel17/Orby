@@ -3,10 +3,14 @@
 import { useEffect, useRef } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Amount } from '@/components/money'
+import { BankBadge, shortBankName } from '@/components/bank-badge'
+import { bankByCode } from '@/lib/banks'
 
 export interface CarouselAccount {
   id: string
   nickname: string
+  name: string
+  bank?: string
   kind: 'bank' | 'cash'
   last4?: string
   balance: number // paise
@@ -95,13 +99,16 @@ export function AccountCarousel({
               className={`relative flex min-h-48 w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-[1.75rem] p-5 text-on-pastel transition-transform duration-200 ease-out ${TONES[i % TONES.length]}`}
               style={{ transform: `scale(${active ? 1 : 0.92})` }}
             >
-              <div className="flex min-w-0 items-start justify-between gap-3">
-                <p className="min-w-0 truncate text-base font-semibold" title={a.nickname}>
-                  {a.nickname}
-                </p>
-                <span className="shrink-0 rounded-pill bg-black/10 px-2.5 py-0.5 text-xs font-medium">
-                  {a.kind === 'cash' ? 'Cash' : 'Bank'}
-                </span>
+              <div className="flex min-w-0 items-center gap-3">
+                <BankBadge bank={a.bank} kind={a.kind} className="size-10" />
+                <div className="min-w-0">
+                  <p className="truncate text-base leading-tight font-semibold" title={a.nickname}>
+                    {a.nickname}
+                  </p>
+                  <p className="truncate text-xs font-medium opacity-75">
+                    {a.kind === 'cash' ? 'Cash' : shortBankName(bankByCode(a.bank)?.name ?? a.name)}
+                  </p>
+                </div>
               </div>
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
