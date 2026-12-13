@@ -1,9 +1,8 @@
 import Link from 'next/link'
-import type { LucideIcon } from 'lucide-react'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-// The tile set every module shares: a dark progress hero, a titled row of progress tiles, and tappable list rows.
+// The tile set Home and Tasks share: a dark progress hero and a titled row of progress tiles.
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const pctOf = (done: number, total: number) => (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0)
@@ -136,45 +135,5 @@ export function ProgressTile({
         </span>
       </Link>
     </li>
-  )
-}
-
-// A list row as a card: an icon in a soft square, a title, "kind · time", and a chevron when it opens something.
-export function RowTile({
-  Icon,
-  title,
-  meta,
-  tone = 'bg-surface-2',
-  onOpen,
-  highlight = false,
-}: {
-  Icon: LucideIcon
-  title: string
-  meta: string
-  tone?: string
-  onOpen?: () => void
-  highlight?: boolean
-}) {
-  const body = (
-    <>
-      <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-2xl text-on-pastel ${tone}`}>
-        <Icon className="size-[1.125rem]" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium break-words text-text">{title}</span>
-        <span className="text-xs text-muted">{meta}</span>
-      </span>
-      {onOpen && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
-    </>
-  )
-  const cls = `flex min-h-16 w-full min-w-0 items-center gap-3 rounded-card px-3.5 py-3 text-left ${
-    highlight ? 'bg-pastel-4/40 ring-1 ring-inset ring-border' : 'bg-surface'
-  }`
-  return onOpen ? (
-    <button type="button" onClick={onOpen} className={`${cls} transition-colors hover:bg-surface-2 ${focusRing}`}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
   )
 }
