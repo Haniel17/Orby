@@ -1,0 +1,10 @@
+.claude
+.impeccable
+.superpowers
+.next
+node_modules
+docs
+tests
+.env*
+*.pem
+*.tsbuildinfo
