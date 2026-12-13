@@ -12,15 +12,19 @@ import {
   Gauge,
   HandCoins,
   LineChart,
+  LogOut,
   Pencil,
   ShieldCheck,
   Target,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
+import { authClient } from '@/lib/auth-client'
+import { KEY } from '@/lib/saved-state'
 import { useOrby } from '@/lib/store'
 
 const NAME_MAX = 60
@@ -135,8 +139,46 @@ export function MenuScreen() {
               <span className="shrink-0 rounded-pill bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Soon</span>
             </div>
           </Group>
+          <Group id="account" title="Account">
+            <AccountRow />
+          </Group>
         </div>
       </div>
+    </div>
+  )
+}
+
+function AccountRow() {
+  const { data } = authClient.useSession()
+  const [busy, setBusy] = useState(false)
+  async function signOut() {
+    setBusy(true)
+    await authClient.signOut()
+    // This device's copy belongs to the account; the next person to sign in here starts from their own.
+    try {
+      localStorage.removeItem(KEY)
+    } catch {
+      // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
+    }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the signed-out account's data from memory
+    window.location.assign('/sign-in')
+  }
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+      <Tile Icon={UserRound} tone="bg-pastel-4" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">Signed in</span>
+        <span className="block truncate text-sm text-muted">{data?.user.email ?? '…'}</span>
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={signOut}
+        className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text disabled:opacity-60 ${focusRing}`}
+      >
+        <LogOut aria-hidden="true" className="size-4" />
+        {busy ? 'Signing out…' : 'Sign out'}
+      </button>
     </div>
   )
 }

@@ -78,7 +78,7 @@ function ItemBody({ Icon, label, full, active }: { Icon: LucideIcon; label: stri
 }
 
 // Orby's mark: a ring with a small body in orbit.
-function Logo() {
+export function Logo() {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" className="size-12 text-text">
       <circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" strokeWidth="3" />

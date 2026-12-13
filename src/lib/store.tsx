@@ -2,194 +2,19 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
-import { checkTaskInput, isTask, toTask, type TaskInput } from './tasks'
+import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { applyPurchase, checkFd, checkPurchase, toFd, type FdInput, type PurchaseInput } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
-import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
-import { isIsoDate, isTime, scheduleError } from './schedule'
-import { checkAccountInput, guessBank, toAccount, type AccountInput } from './accounts'
+import { scheduleError } from './schedule'
+import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
+import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
 import type { Category, SchedulePattern } from './types'
 
 export { sampleState }
 export type { OrbyState }
-
-const KEY = 'orby:v1'
-// Kept once when saved data cannot be read, so a corrupt blob is never the only copy.
-export const BACKUP_KEY = 'orby:v1.backup'
-
-// Shape checks on the fields screens read; a stored blob failing any of them is discarded.
-type Obj = Record<string, unknown>
-const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null
-const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x)
-const isStr = (x: unknown): boolean => typeof x === 'string'
-const isBool = (x: unknown): boolean => typeof x === 'boolean'
-// Amounts owed or due are never negative.
-const isMoney = (x: unknown): boolean => isNum(x) && (x as number) >= 0
-// A YYYY-MM-DD text that is a real calendar day: 2026-02-31 is refused by the round trip through Date.
-const isDate = (x: unknown): boolean => {
-  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
-  const [y, m, d] = x.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1, d))
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
-}
-const isDay = (x: unknown): boolean => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 31
-const isCategory = (x: unknown): boolean => isStr(x) && Object.hasOwn(CATEGORY_LABEL, x as string)
-const isOneOf = (x: unknown, values: string[]): boolean => isStr(x) && values.includes(x as string)
-const all = (v: unknown, f: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(f)
-// An occurrence month (YYYY-MM of the due date) to the account paid from; absent means nothing was paid.
-const isPaidMap = (p: unknown): boolean => p === undefined || (isObj(p) && Object.values(p).every(isStr))
-const PHOTO = /^data:image\/(jpeg|png|webp);base64,/
-const HOLDING_KINDS = ['in-stock', 'us-stock', 'mutual-fund']
-const DEBT_KINDS = ['loan', 'credit-card', 'emi']
-
-const isAccount = (a: unknown) =>
-  isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance) && (a.bank === undefined || isStr(a.bank))
-const isGoal = (g: unknown) =>
-  isObj(g) && isStr(g.id) && isStr(g.name) && isNum(g.target) && isNum(g.saved) && (g.due === undefined || isDate(g.due))
-const isBudgets = (b: unknown) =>
-  isObj(b) && Object.entries(b).every(([k, v]) => BUDGET_CATEGORIES.includes(k as Category) && Number.isSafeInteger(v) && (v as number) > 0)
-const isTxn = (t: unknown) =>
-  isObj(t) &&
-  isStr(t.id) &&
-  isDate(t.date) &&
-  isNum(t.amount) &&
-  (t.type === 'expense' || t.type === 'income' || t.type === 'transfer') &&
-  isStr(t.accountId) &&
-  isCategory(t.category)
-const isCommitment = (c: unknown) =>
-  isObj(c) && isStr(c.id) && isStr(c.name) && isStr(c.group) && isNum(c.amount) && isDay(c.dueDay) && isStr(c.accountId) && isObj(c.paid)
-const isDebt = (d: unknown) =>
-  isObj(d) &&
-  isStr(d.id) &&
-  isOneOf(d.kind, DEBT_KINDS) &&
-  isStr(d.name) &&
-  isMoney(d.owed) &&
-  isMoney(d.monthlyDue) &&
-  isDay(d.dueDay) &&
-  (d.accountId === undefined || isStr(d.accountId)) &&
-  isPaidMap(d.paid)
-const isHolding = (h: unknown) =>
-  isObj(h) &&
-  isStr(h.id) &&
-  isOneOf(h.kind, HOLDING_KINDS) &&
-  isStr(h.symbol) &&
-  isNum(h.quantity) &&
-  isNum(h.price) &&
-  isDate(h.priceDate) &&
-  all(h.history, isNum)
-const isFd = (f: unknown) =>
-  isObj(f) && isStr(f.id) && isNum(f.principal) && isNum(f.ratePct) && isDate(f.startDate) && isDate(f.maturityDate)
-const isOptTime = (x: unknown) => x === undefined || isTime(x)
-const isPlanner = (p: unknown) =>
-  isObj(p) &&
-  isStr(p.id) &&
-  isDate(p.date) &&
-  isStr(p.title) &&
-  ['task', 'event', 'shift', 'due'].includes(p.kind as string) &&
-  isOptTime(p.start) &&
-  isOptTime(p.end)
-// Checked in full because the Planner and Home read every field to expand the schedule.
-const isSchedule = (s: unknown) => {
-  if (!isObj(s) || !isTime(s.start) || !isTime(s.end)) return false
-  if (s.kind === 'weekly') return all(s.days, d => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6)
-  if (s.kind === 'rotation') return Number.isInteger(s.on) && Number.isInteger(s.off) && isIsoDate(s.anchor)
-  return false
-}
-
-function isOrbyState(x: unknown): x is OrbyState {
-  if (!isObj(x) || x.version !== 1) return false
-  return (
-    isDay(x.payday) &&
-    isNum(x.salary) &&
-    isObj(x.profile) &&
-    isStr(x.profile.name) &&
-    (x.profile.photo === undefined || (isStr(x.profile.photo) && PHOTO.test(x.profile.photo as string))) &&
-    isObj(x.savings) &&
-    isOneOf(x.savings.mode, ['amount', 'percent']) &&
-    Number.isSafeInteger(x.savings.value) &&
-    (x.savings.value as number) >= 0 &&
-    isObj(x.usdInr) &&
-    isNum(x.usdInr.rate) &&
-    isDate(x.usdInr.date) &&
-    isSchedule(x.schedule) &&
-    isObj(x.modules) &&
-    isBool(x.modules.debts) &&
-    isBool(x.modules.investments) &&
-    isObj(x.lastAccountByCategory) &&
-    all(x.accounts, isAccount) &&
-    all(x.txns, isTxn) &&
-    all(x.commitments, isCommitment) &&
-    all(x.debts, isDebt) &&
-    all(x.holdings, isHolding) &&
-    all(x.fds, isFd) &&
-    all(x.planner, isPlanner) &&
-    // Saved before tasks existed: no list, which loads as empty.
-    (x.tasks === undefined || all(x.tasks, isTask)) &&
-    // Saved before budgets and goals existed: none of either.
-    (x.budgets === undefined || isBudgets(x.budgets)) &&
-    (x.goals === undefined || all(x.goals, isGoal))
-  )
-}
-
-// Money entered by the user must be a whole, positive number of paise/cents.
-const validMoney = (n: number) => Number.isSafeInteger(n) && n > 0
-
-// Pure. Nothing stored is sample data; anything unreadable or from another version falls back to sample data
-// and is reported as recovered, so the caller can keep a copy of the raw text.
-export function readState(raw: string | null): { state: OrbyState; recovered: boolean } {
-  if (raw === null) return { state: sampleState(), recovered: false }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (isOrbyState(parsed)) {
-      // Debts saved before period payments existed have no paid map; they start with none.
-      return {
-        state: {
-          ...parsed,
-          // Bank accounts saved before banks existed get theirs from the account name when it is clear.
-          accounts: parsed.accounts.map(a => {
-            const bank = guessBank(a)
-            return bank ? { ...a, bank } : a
-          }),
-          debts: parsed.debts.map(d => ({ ...d, paid: d.paid ?? {} })),
-          tasks: parsed.tasks ?? [],
-          budgets: parsed.budgets ?? {},
-          goals: parsed.goals ?? [],
-        },
-        recovered: false,
-      }
-    }
-  } catch {
-    // Unparseable JSON is handled below like any other invalid blob.
-  }
-  return { state: sampleState(), recovered: true }
-}
-
-export function loadState(raw: string | null): OrbyState {
-  return readState(raw).state
-}
-
-const MAX_BACKUPS = 10
-
-// Keeps the raw text under the first free backup key (orby:v1.backup, then .2, .3, ...). Existing copies are never
-// overwritten. Returns true only when this text is held: newly written, or already held under some key.
-export function keepUnreadableBackup(storage: Pick<Storage, 'getItem' | 'setItem'>, raw: string): boolean {
-  try {
-    for (let i = 1; i <= MAX_BACKUPS; i++) {
-      const key = i === 1 ? BACKUP_KEY : `${BACKUP_KEY}.${i}`
-      const held = storage.getItem(key)
-      if (held === raw) return true
-      if (held === null) {
-        storage.setItem(key, raw)
-        return true
-      }
-    }
-  } catch {
-    // Storage refused the read or write (quota, privacy mode): nothing was kept.
-  }
-  return false
-}
+export { BACKUP_KEY, keepUnreadableBackup, loadState, readState } from './saved-state'
 
 export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
@@ -462,6 +287,8 @@ export interface OrbyApi {
   dismissRecovered(): void
   // True when the last write to this device's storage failed (for example, the quota is full).
   saveError: boolean
+  // True when the last copy to the account failed; this device still has the change.
+  syncError: boolean
 }
 
 const OrbyContext = createContext<OrbyApi | null>(null)
@@ -517,6 +344,24 @@ export function recoverSavedData(
   return { state: read.state, recovered: read.recovered, copyKept, holdFirstSave: read.recovered && !copyKept }
 }
 
+type AccountState = { kind: 'saved'; state: OrbyState } | { kind: 'empty' } | { kind: 'signed-out' } | { kind: 'offline' }
+
+// shortcut: offline on load means this visit stays on the device only, until the next reload reaches the account.
+async function fetchAccountState(): Promise<AccountState> {
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' })
+    if (res.status === 401) return { kind: 'signed-out' }
+    if (!res.ok) return { kind: 'offline' }
+    const body: { state: unknown } = await res.json()
+    if (body.state === null) return { kind: 'empty' }
+    // The same checks and upgrades as data read from the device.
+    const read = readState(JSON.stringify(body.state))
+    return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state }
+  } catch {
+    return { kind: 'offline' }
+  }
+}
+
 export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
   // A reducer rather than useState, so the read result can be set from the mount effect without a cascading render.
@@ -529,13 +374,34 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
 
   // Set on startup when unreadable data could not be backed up; cleared by the first save that is skipped.
   const holdFirstSave = useRef(false)
+  // True once the account answered, so changes are copied to it; false when it could not be reached on load.
+  const synced = useRef(false)
+  const pushTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [syncError, setSyncError] = useReducer((_: boolean, next: boolean) => next, false)
 
-  // Read storage only after mount, so server and client render the same markup.
+  // Read storage only after mount, so server and client render the same markup. The account's copy wins over this
+  // device's; a new account starts from this device's data, which the save effect then copies up.
   useEffect(() => {
-    const r = recoverSavedData(readStored(), backupUnreadable)
-    holdFirstSave.current = r.holdFirstSave
-    setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
-    dispatch({ type: 'hydrate', state: r.state })
+    let cancelled = false
+    const raw = readStored()
+    const r = recoverSavedData(raw, backupUnreadable)
+    fetchAccountState().then(account => {
+      if (cancelled) return
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
+      if (account.kind === 'signed-out') return window.location.assign('/sign-in')
+      synced.current = account.kind !== 'offline'
+      if (account.kind === 'saved') {
+        // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
+        if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
+        return dispatch({ type: 'hydrate', state: account.state })
+      }
+      holdFirstSave.current = r.holdFirstSave
+      setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
+      dispatch({ type: 'hydrate', state: r.state })
+    })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -551,6 +417,14 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       // Quota or privacy mode: the change stays in memory for this visit, and the UI says so.
       setSaveFailed(true)
     }
+    if (!synced.current) return
+    // Quick runs of changes (typing, toggles) go up as one save.
+    clearTimeout(pushTimer.current)
+    pushTimer.current = setTimeout(() => {
+      fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) })
+        .then(res => setSyncError(!res.ok))
+        .catch(() => setSyncError(true))
+    }, 800)
   }, [state])
 
   const api = useMemo<OrbyApi | null>(
@@ -618,8 +492,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),
             removeGoal: id => dispatch({ type: 'removeGoal', id }),
             saveError,
+            syncError,
           },
-    [state, saveError, recovery],
+    [state, saveError, syncError, recovery],
   )
 
   // Always render children so the static shell reaches the server HTML; the context is null until loaded.
