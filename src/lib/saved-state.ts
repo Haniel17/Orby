@@ -49,7 +49,9 @@ const isTxn = (t: unknown) =>
   isNum(t.amount) &&
   (t.type === 'expense' || t.type === 'income' || t.type === 'transfer') &&
   isStr(t.accountId) &&
-  isCategory(t.category)
+  isCategory(t.category) &&
+  (t.past === undefined || t.past === true) &&
+  (t.reversed === undefined || t.reversed === true)
 const isCommitment = (c: unknown) =>
   isObj(c) &&
   isStr(c.id) &&

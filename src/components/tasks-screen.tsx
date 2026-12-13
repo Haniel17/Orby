@@ -4,7 +4,17 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Bell, BellRing, CalendarDays, Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { localToday } from '@/lib/money'
 import { useOrby } from '@/lib/store'
-import { checkTaskInput, localNow, reminderStatus, sortTasks, TASK_TITLE_MAX, type TaskCheck, type TaskInput } from '@/lib/tasks'
+import { HeroTile } from '@/components/tiles'
+import {
+  checkTaskInput,
+  localNow,
+  reminderStatus,
+  sortTasks,
+  TASK_TITLE_MAX,
+  weekProgress,
+  type TaskCheck,
+  type TaskInput,
+} from '@/lib/tasks'
 import type { Task } from '@/lib/types'
 
 type Filter = 'open' | 'done' | 'all'
@@ -50,6 +60,7 @@ export function TasksScreen() {
   const today = isoToday()
   const open = state.tasks.filter(t => !t.done).length
   const done = state.tasks.length - open
+  const week = weekProgress(state.tasks, today)
   const dueReminders = state.tasks.filter(t => reminderStatus(t, now) === 'due')
   const shown = sortTasks(state.tasks).filter(t => (filter === 'all' ? true : filter === 'done' ? t.done : !t.done))
 
@@ -61,6 +72,15 @@ export function TasksScreen() {
           {open} to do · {done} done
         </p>
       </header>
+
+      <HeroTile
+        label={week.label}
+        done={week.done}
+        total={week.total}
+        unit="tasks done"
+        href="/planner"
+        action={week.total === 0 ? 'Plan your week' : 'Plan it'}
+      />
 
       {dueReminders.length > 0 && (
         <div role="status" className="flex items-start gap-3 rounded-card bg-pastel-3 px-4 py-3 text-on-pastel">
@@ -92,7 +112,11 @@ export function TasksScreen() {
       <section aria-label="Task list" className="rounded-card bg-surface px-2 py-1">
         {shown.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-muted">
-            {filter === 'done' ? 'Nothing finished yet.' : filter === 'open' ? 'All clear. Nothing left to do.' : 'No tasks yet. Write one above.'}
+            {filter === 'done'
+              ? 'Nothing finished yet.'
+              : filter === 'open'
+                ? 'All clear. Nothing left to do.'
+                : 'No tasks yet. Write one above.'}
           </p>
         ) : (
           <ul className="flex flex-col divide-y divide-border">
@@ -224,7 +248,9 @@ function TaskRow({ task, now, today }: { task: Task; now: string; today: string 
       </label>
 
       <div className="min-w-0 flex-1">
-        <p className={`text-[0.9375rem] leading-snug wrap-break-word ${task.done ? 'text-muted line-through' : 'text-text'}`}>{task.title}</p>
+        <p className={`text-[0.9375rem] leading-snug wrap-break-word ${task.done ? 'text-muted line-through' : 'text-text'}`}>
+          {task.title}
+        </p>
         {(task.due !== undefined || task.remindAt !== undefined) && (
           <p className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
             {task.due !== undefined && (
@@ -312,10 +338,17 @@ function TaskEditor({ task, onDone }: { task: Task; onDone: () => void }) {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" className={`inline-flex h-10 items-center rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent ${focusRing}`}>
+          <button
+            type="submit"
+            className={`inline-flex h-10 items-center rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent ${focusRing}`}
+          >
             Save
           </button>
-          <button type="button" onClick={onDone} className={`inline-flex h-10 items-center gap-1 rounded-pill bg-surface-2 px-4 text-sm font-medium text-text ${focusRing}`}>
+          <button
+            type="button"
+            onClick={onDone}
+            className={`inline-flex h-10 items-center gap-1 rounded-pill bg-surface-2 px-4 text-sm font-medium text-text ${focusRing}`}
+          >
             <X aria-hidden="true" className="size-4" />
             Cancel
           </button>

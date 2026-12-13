@@ -31,6 +31,7 @@ export function formatUSD(cents: number): string {
 export function accountBalance(a: Account, txns: Transaction[]): number {
   let balance = a.openingBalance
   for (const t of txns) {
+    if (t.past || t.reversed) continue
     if (t.type === 'income' && t.accountId === a.id) balance += t.amount
     else if (t.type === 'expense' && t.accountId === a.id) balance -= t.amount
     else if (t.type === 'transfer') {

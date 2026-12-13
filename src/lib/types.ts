@@ -35,6 +35,8 @@ export interface Transaction {
   category: Category
   note?: string
   litres?: number
+  past?: true // recorded for history only: the account's opening balance already includes it
+  reversed?: true // cancelled: kept in the list, left out of balances, spending and net worth
 }
 
 export interface FixedCommitment {

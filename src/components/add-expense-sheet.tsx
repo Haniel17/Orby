@@ -76,12 +76,14 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
   const [litres, setLitres] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today)
+  const [pastOn, setPastOn] = useState(false)
+  const past = pastOn && date < today
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({})
 
   const parsed = parseRupees(amount)
   const account = state.accounts.find(a => a.id === accountId)
   const balance = account ? accountBalance(account, state.txns) : 0
-  const overdraw = kind === 'expense' && parsed.ok && account !== undefined && wouldOverdraw(account, state.txns, parsed.paise)
+  const overdraw = !past && kind === 'expense' && parsed.ok && account !== undefined && wouldOverdraw(account, state.txns, parsed.paise)
   const isPetrol = kind === 'expense' && category === 'petrol'
 
   // The last account used for a category is pre-selected, until the user picks one themselves.
@@ -117,9 +119,10 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
         note: note.trim() || undefined,
         litres: isPetrol && litreText !== '' ? Number(litreText) : undefined,
         date,
+        past,
       })
     } else {
-      addIncome({ amount: parsed.paise, category: category as 'salary' | 'extra-income', accountId: account.id, date })
+      addIncome({ amount: parsed.paise, category: category as 'salary' | 'extra-income', accountId: account.id, date, past })
     }
     onDone()
   }
@@ -282,6 +285,7 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
             {errors.date}
           </p>
         )}
+        {date < today && <PastToggle id="entry-past" checked={pastOn} onChange={setPastOn} />}
       </div>
 
       {kind === 'expense' && (
@@ -334,12 +338,14 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today)
+  const [pastOn, setPastOn] = useState(false)
+  const past = pastOn && date < today
   const [errors, setErrors] = useState<Partial<Record<TransferField, string>>>({})
 
   const parsed = parseRupees(amount)
   const from = state.accounts.find(a => a.id === fromId)
   const balance = from ? accountBalance(from, state.txns) : 0
-  const overdraw = parsed.ok && from !== undefined && wouldOverdraw(from, state.txns, parsed.paise)
+  const overdraw = !past && parsed.ok && from !== undefined && wouldOverdraw(from, state.txns, parsed.paise)
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -357,7 +363,7 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
       return
     }
     if (!parsed.ok || !from) return
-    addTransfer({ amount: parsed.paise, fromId, toId, note: note.trim() || undefined, date })
+    addTransfer({ amount: parsed.paise, fromId, toId, note: note.trim() || undefined, date, past })
     onDone()
   }
 
@@ -498,6 +504,7 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
             {errors.date}
           </p>
         )}
+        {date < today && <PastToggle id="transfer-past" checked={pastOn} onChange={setPastOn} />}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -531,5 +538,27 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
         </button>
       </div>
     </form>
+  )
+}
+
+// For an older entry: record it for history without moving today's balance, which already holds it.
+function PastToggle({ id, checked, onChange }: { id: string; checked: boolean; onChange(v: boolean): void }) {
+  return (
+    <label
+      htmlFor={id}
+      className="mt-1 flex cursor-pointer items-start gap-3 rounded-2xl bg-surface-2 px-4 py-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
+    >
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={e => onChange(e.target.checked)}
+        className="mt-0.5 size-4 accent-current"
+      />
+      <span className="flex flex-col">
+        <span className="text-sm font-medium text-text">Already in my balance</span>
+        <span className="text-xs text-muted">Keep it in your history and spending, without changing today&apos;s balance.</span>
+      </span>
+    </label>
   )
 }

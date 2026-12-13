@@ -839,8 +839,8 @@ function newestFirst(txns: Transaction[]): Transaction[] {
 
 // Transactions grouped under day headings. `viewpoint` is the account the list is seen from: a transfer into it
 // reads as money in. With no viewpoint (every account at once) a transfer is shown without a sign.
-function TxnGroups({ txns, viewpoint }: { txns: Transaction[]; viewpoint?: string }) {
-  const { state } = useOrby()
+function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[]; viewpoint?: string; reversible?: boolean }) {
+  const { state, setReversed } = useOrby()
   const today = localToday()
   const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
   const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
@@ -867,7 +867,8 @@ function TxnGroups({ txns, viewpoint }: { txns: Transaction[]; viewpoint?: strin
               const colour = t.type === 'income' ? 'text-success' : 'text-text'
               const base = isTransfer ? 'Transfer' : CATEGORY_LABEL[t.category]
               const label = t.note ?? base
-              const sub = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
+              const where = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
+              const sub = t.reversed ? `Reversed · ${where}` : t.past ? `Past, not in balance · ${where}` : where
               const spoken = isTransfer
                 ? viewpoint === undefined
                   ? 'Moved '
@@ -883,18 +884,33 @@ function TxnGroups({ txns, viewpoint }: { txns: Transaction[]; viewpoint?: strin
                     <Icon aria-hidden="true" className="size-[1.125rem]" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-text" title={label}>
+                    <p className={`truncate text-sm font-semibold ${t.reversed ? 'text-muted line-through' : 'text-text'}`} title={label}>
                       {label}
                     </p>
                     <p className="truncate text-xs text-muted" title={sub}>
                       {sub}
                     </p>
                   </div>
-                  <span className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${colour}`}>
-                    <span className="sr-only">{spoken}</span>
+                  <span
+                    className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${t.reversed ? 'text-muted line-through' : colour}`}
+                  >
+                    <span className="sr-only">{t.reversed ? 'Reversed: ' : spoken}</span>
                     {sign}
                     <Amount paise={t.amount} />
                   </span>
+                  {reversible && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (t.reversed || window.confirm(`Reverse ${label}? It stays in the list but stops counting anywhere.`))
+                          setReversed(t.id, !t.reversed)
+                      }}
+                      className={`${pillButton} h-8 shrink-0 bg-surface-2 px-3 text-xs text-text hover:bg-bg`}
+                    >
+                      {t.reversed ? 'Undo' : 'Reverse'}
+                      <span className="sr-only"> {label}</span>
+                    </button>
+                  )}
                 </li>
               )
             })}
@@ -910,22 +926,22 @@ const pillButton =
 
 // Every transaction, narrowed by account, by kind and by a search over the note, category, card and amount.
 export function TransactionsScreen() {
-  const { state } = useOrby()
+  const { state, allTxns } = useOrby()
   const [accountId, setAccountId] = useState('all')
   const [kind, setKind] = useState<TxnFilter>('all')
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
   const q = query.trim().toLowerCase()
   const matches = newestFirst(
-    state.txns.filter(
+    allTxns.filter(
       t =>
         (accountId === 'all' || t.accountId === accountId || t.toAccountId === accountId) &&
         (kind === 'all' || t.type === kind) &&
         txnMatches(t, q, state.accounts),
     ),
   )
-  const spent = matches.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
-  const received = matches.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const spent = matches.filter(t => t.type === 'expense' && !t.reversed).reduce((s, t) => s + t.amount, 0)
+  const received = matches.filter(t => t.type === 'income' && !t.reversed).reduce((s, t) => s + t.amount, 0)
   // Any change of filter starts again from the first page.
   const reset =
     <T,>(set: (v: T) => void) =>
@@ -1010,7 +1026,7 @@ export function TransactionsScreen() {
         {matches.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted">No transactions match.</p>
         ) : (
-          <TxnGroups txns={matches.slice(0, shown)} viewpoint={accountId === 'all' ? undefined : accountId} />
+          <TxnGroups txns={matches.slice(0, shown)} viewpoint={accountId === 'all' ? undefined : accountId} reversible />
         )}
         {matches.length > shown && (
           <button

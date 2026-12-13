@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
+import { RowTile } from '@/components/tiles'
 import { dayOf, localToday } from '@/lib/money'
 import { addDays, isoOf, itemsOn, minuteSpan, mondayOf, monthWeeks, splitClusters, type PlanItem, type Span } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
@@ -21,7 +22,6 @@ import type { OrbyState } from '@/lib/sample-data'
 
 type View = 'day' | 'month'
 
-const HOUR_PX = 56
 // Laptop week grid: taller hours so cards have room for an icon, a title and a time.
 const WEEK_HOUR_PX = 80
 const DAY_START = 7 * 60
@@ -218,38 +218,17 @@ function DayView({
   items: PlanItem[]
   onSelect(d: Date): void
   onOpen(i: PlanItem): void
-  onAdd(start: string): void
+  onAdd(start?: string): void
 }) {
   const week = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(selected), i))
   const onWeek = (n: number) => onSelect(addDays(selected, n))
-  const untimed = items.filter(i => i.start === undefined)
-  const timed = items.filter(i => i.start !== undefined)
 
   return (
     <>
       {/* Phones: week strip, then the selected day as a list and timeline. */}
       <div className="flex flex-col gap-4 md:gap-6 md:hidden">
         <WeekStrip state={state} week={week} selected={selected} todayIso={todayIso} onSelect={onSelect} onWeek={onWeek} />
-        <section aria-labelledby="all-day-heading" className="flex flex-col gap-3">
-          <h2 id="all-day-heading" className="text-sm font-semibold text-muted">
-            All day
-          </h2>
-          {untimed.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {untimed.map(i => (
-                <li key={i.key} className="min-w-0">
-                  <ItemChip item={i} onOpen={() => onOpen(i)} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Nothing without a time.</p>
-          )}
-        </section>
-        <section className="rounded-card bg-surface p-4 sm:p-5">
-          <p className="mb-6 text-sm text-muted">{timed.length === 0 ? 'Nothing planned yet. ' : ''}Tap an empty hour to add something.</p>
-          <Timeline items={timed} onOpen={onOpen} onAdd={onAdd} />
-        </section>
+        <Agenda items={items} live={isoOf(selected) === todayIso} nowMin={nowMin} onOpen={onOpen} onAdd={() => onAdd()} />
       </div>
 
       {/* 768px and up: the plan's week grid, with each day in its own column. */}
@@ -257,25 +236,6 @@ function DayView({
         <WeekGrid state={state} week={week} selected={selected} todayIso={todayIso} nowMin={nowMin} onSelect={onSelect} onOpen={onOpen} />
       </div>
     </>
-  )
-}
-
-// A chip for items without a time. Only the user's own entries are buttons; work and dues are read-only.
-function ItemChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
-  const body = (
-    <>
-      <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-semibold text-on-pastel ${KIND_FILL[item.kind]}`}>
-        {KIND_LABEL[item.kind]}
-      </span>
-      <span className="min-w-0 text-sm font-medium break-words text-text">{item.title}</span>
-    </>
-  )
-  const cls = 'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2 text-left'
-  if (item.entryId === undefined) return <div className={cls}>{body}</div>
-  return (
-    <button type="button" onClick={onOpen} className={`${cls} ${focusRing}`}>
-      {body}
-    </button>
   )
 }
 
@@ -337,43 +297,65 @@ function WeekStrip({
   )
 }
 
-// Phone timeline: hour labels down the left, overlapping items side by side up to three columns.
-// Busier clusters are listed in full below the hours, so no title is hidden behind a scroll.
-function Timeline({ items, onOpen, onAdd }: { items: PlanItem[]; onOpen(i: PlanItem): void; onAdd(start: string): void }) {
-  const spans = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
-  const first = Math.min(DAY_START, ...spans.map(s => s.start))
-  const last = Math.max(DAY_END, ...spans.map(s => s.end))
-  const fromH = Math.floor(first / 60)
-  const hours = Array.from({ length: Math.ceil(last / 60) - fromH }, (_, i) => fromH + i)
-  const { over } = splitClusters(items, 3)
-
-  return (
-    <>
-      <div className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
-        {hours.map(h => (
-          <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX, height: HOUR_PX }}>
-            <span className="absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums">{pad(h)}:00</span>
-            {/* The empty hour itself is the add button; blocks drawn later sit on top of it. */}
-            {h < 24 && (
-              <button
-                type="button"
-                aria-label={`Add something at ${pad(h)}:00`}
-                onClick={() => onAdd(`${pad(h)}:00`)}
-                className={`absolute inset-0 rounded-lg transition-colors hover:bg-surface-2 active:bg-surface-2 ${focusRing}`}
-              />
-            )}
-          </div>
-        ))}
-        <Blocks items={items} fromH={fromH} hourPx={HOUR_PX} maxLanes={3} onOpen={onOpen} />
+// Phones: the day as a list of cards, times down the left, and whatever is on right now picked out.
+function Agenda({
+  items,
+  live,
+  nowMin,
+  onOpen,
+  onAdd,
+}: {
+  items: PlanItem[]
+  live: boolean
+  nowMin: number
+  onOpen(i: PlanItem): void
+  onAdd(): void
+}) {
+  if (items.length === 0)
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-card bg-surface px-5 py-10 text-center">
+        <p className="text-sm text-muted">Nothing planned for this day.</p>
+        <button
+          type="button"
+          onClick={onAdd}
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg ${focusRing}`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add something
+        </button>
       </div>
-      {over.map((group, i) => (
-        <OverlapGroup key={i} id={`phone-overlap-${i}`} group={group} onOpen={onOpen} />
-      ))}
-    </>
+    )
+  const sorted = [...items].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))
+  return (
+    <ol aria-label="This day" className="flex flex-col gap-3">
+      {sorted.map(i => {
+        const span = i.start === undefined ? null : minuteSpan({ start: i.start, end: i.end })
+        const now = live && span !== null && nowMin >= span.start && nowMin < span.end
+        const meta = [KIND_LABEL[i.kind], span && lengthText(span.end - span.start), now && 'Now'].filter(Boolean).join(' · ')
+        return (
+          <li key={i.key} className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-start gap-2">
+            <span className="pt-4 text-xs font-medium text-muted tabular-nums">{i.start ?? 'All day'}</span>
+            <RowTile
+              Icon={KIND_ICON[i.kind]}
+              tone={KIND_FILL[i.kind]}
+              title={i.title}
+              meta={meta}
+              highlight={now}
+              onOpen={i.entryId === undefined ? undefined : () => onOpen(i)}
+            />
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
-// Laptop week: day cards across the top, then each day's blocks in its own column, two lanes at most.
+const lengthText = (min: number) => {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return h === 0 ? `${m} min` : m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
 function WeekGrid({
   state,
   week,

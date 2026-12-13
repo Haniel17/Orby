@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkTaskInput, isTask, localNow, reminderStatus, sortTasks, toTask } from '@/lib/tasks'
+import { checkTaskInput, isTask, localNow, reminderStatus, sortTasks, toTask, weekProgress } from '@/lib/tasks'
 import { orbyStoreReducer, readState, sampleState } from '@/lib/store'
 
 describe('checkTaskInput', () => {
@@ -77,5 +77,27 @@ describe('loading tasks', () => {
     expect(isTask({ id: 'a', title: 'x', done: 'no', createdAt: '2026-12-13' })).toBe(false)
     expect(isTask({ id: 'a', title: 'x', done: false, createdAt: '2026-12-13', remindAt: 'soon' })).toBe(false)
     expect(isTask({ id: 'a', title: 'x', done: false, createdAt: '2026-12-13', due: '2026-12-20' })).toBe(true)
+  })
+})
+
+describe('weekProgress', () => {
+  const t = (id: string, due: string | undefined, done: boolean) => ({
+    id,
+    title: id,
+    done,
+    createdAt: '2026-12-01T00:00',
+    ...(due ? { due } : {}),
+  })
+  it('counts tasks due Monday to Sunday of the week', () => {
+    // 2026-12-13 is a Sunday, so its week runs from Monday 7 December.
+    const tasks = [t('a', '2026-12-07', true), t('b', '2026-12-13', false), t('c', '2026-12-14', true), t('d', undefined, true)]
+    expect(weekProgress(tasks, '2026-12-13')).toEqual({ label: 'This week', done: 1, total: 2 })
+  })
+  it('falls back to every task when none is due that week', () => {
+    expect(weekProgress([t('a', undefined, true), t('b', '2027-01-05', false)], '2026-12-13')).toEqual({
+      label: 'All tasks',
+      done: 1,
+      total: 2,
+    })
   })
 })

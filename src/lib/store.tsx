@@ -22,7 +22,7 @@ import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
-import type { Category, SchedulePattern } from './types'
+import type { Category, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
 
@@ -44,9 +44,30 @@ export type OrbyAction =
       accountId: string
       note?: string
       litres?: number
+      past?: boolean
     }
-  | { type: 'addIncome'; id: string; date: string; today: string; amount: number; category: 'salary' | 'extra-income'; accountId: string }
-  | { type: 'addTransfer'; id: string; date: string; today: string; amount: number; fromId: string; toId: string; note?: string }
+  | {
+      type: 'addIncome'
+      id: string
+      date: string
+      today: string
+      amount: number
+      category: 'salary' | 'extra-income'
+      accountId: string
+      past?: boolean
+    }
+  | {
+      type: 'addTransfer'
+      id: string
+      date: string
+      today: string
+      amount: number
+      fromId: string
+      toId: string
+      note?: string
+      past?: boolean
+    }
+  | { type: 'setReversed'; id: string; reversed: boolean }
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string; month: string }
   | { type: 'payDebt'; id: string; today: string; debtId: string; accountId: string; month: string }
   | { type: 'setPhoto'; dataUrl?: string }
@@ -104,6 +125,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
             category: action.category,
             note: action.note,
             litres: action.litres,
+            ...pastFlag(action),
           },
         ],
         lastAccountByCategory: { ...state.lastAccountByCategory, [action.category]: action.accountId },
@@ -121,6 +143,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
             type: 'income',
             accountId: action.accountId,
             category: action.category,
+            ...pastFlag(action),
           },
         ],
       }
@@ -148,6 +171,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
             toAccountId: action.toId,
             category: 'other',
             note: action.note,
+            ...pastFlag(action),
           },
         ],
       }
@@ -267,6 +291,17 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       )
         return state
       return { ...state, commitments: [...state.commitments, toSubscription(action.id, action.entry)] }
+    case 'setReversed':
+      return {
+        ...state,
+        txns: state.txns.map(t => {
+          if (t.id !== action.id) return t
+          const next = { ...t }
+          if (action.reversed) next.reversed = true
+          else delete next.reversed
+          return next
+        }),
+      }
     case 'removeCommitment':
       return { ...state, commitments: state.commitments.filter(c => c.id !== action.id) }
     case 'setName': {
@@ -278,6 +313,9 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
 }
 
 // Null until the stored state is read on the client, so nothing clock- or storage-dependent renders on the server.
+// Only an entry dated before today can be history the balance already holds.
+const pastFlag = (a: { past?: boolean; date: string; today: string }) => (a.past && a.date < a.today ? { past: true as const } : {})
+
 export function orbyStoreReducer(state: OrbyState | null, action: OrbyAction): OrbyState | null {
   if (state === null) return action.type === 'hydrate' ? action.state : null
   return orbyReducer(state, action)
@@ -295,9 +333,20 @@ export function newId(): string {
 export interface OrbyApi {
   state: OrbyState
   ready: true
-  addExpense(i: { amount: number; category: Category; accountId: string; note?: string; litres?: number; date?: string }): void
-  addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string; date?: string }): void
-  addTransfer(i: { amount: number; fromId: string; toId: string; note?: string; date?: string }): void
+  addExpense(i: {
+    amount: number
+    category: Category
+    accountId: string
+    note?: string
+    litres?: number
+    date?: string
+    past?: boolean
+  }): void
+  addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string; date?: string; past?: boolean }): void
+  addTransfer(i: { amount: number; fromId: string; toId: string; note?: string; date?: string; past?: boolean }): void
+  // Every transaction, reversed ones included; state.txns leaves reversed ones out so nothing counts them.
+  allTxns: Transaction[]
+  setReversed(id: string, reversed: boolean): void
   confirmPaid(commitmentId: string, accountId: string, month: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: 'debts' | 'investments', on: boolean): void
@@ -614,7 +663,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       state === null
         ? null
         : {
-            state: withGroww(state, groww),
+            state: withGroww({ ...state, txns: state.txns.filter(t => !t.reversed) }, groww),
+            allTxns: state.txns,
+            setReversed: (id, reversed) => dispatch({ type: 'setReversed', id, reversed }),
             groww,
             refreshGroww: () => loadGroww(true),
             ready: true,
@@ -629,6 +680,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
                 accountId: i.accountId,
                 note: i.note,
                 litres: i.litres,
+                past: i.past,
               }),
             addIncome: i =>
               dispatch({
@@ -639,6 +691,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
                 amount: i.amount,
                 category: i.category,
                 accountId: i.accountId,
+                past: i.past,
               }),
             addTransfer: i =>
               dispatch({
@@ -650,6 +703,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
                 fromId: i.fromId,
                 toId: i.toId,
                 note: i.note,
+                past: i.past,
               }),
             confirmPaid: (commitmentId, accountId, month) =>
               dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId, month }),

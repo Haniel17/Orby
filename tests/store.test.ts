@@ -691,3 +691,35 @@ describe('empty account', () => {
     expect(next.salary).toBe(0)
   })
 })
+
+describe('past and reversed transactions', () => {
+  const today = '2026-12-13'
+  const exp = { type: 'addExpense' as const, id: 'old', amount: 5000, category: 'food' as const, accountId: 'acc-hdfc', today }
+  const balance = (s: OrbyState) =>
+    accountBalance(
+      s.accounts.find(a => a.id === 'acc-hdfc')!,
+      s.txns,
+    )
+
+  it('keeps a past entry in history without moving the balance', () => {
+    const s = sampleState(FIXED)
+    const next = orbyReducer(s, { ...exp, date: '2026-11-02', past: true })!
+    expect(next.txns.at(-1)).toMatchObject({ id: 'old', past: true })
+    expect(balance(next)).toBe(balance(s))
+  })
+
+  it('never marks an entry dated today as past', () => {
+    const next = orbyReducer(sampleState(FIXED), { ...exp, date: today, past: true })!
+    expect(next.txns.at(-1)?.past).toBeUndefined()
+  })
+
+  it('reverses an entry so it stops counting, and undoes the reversal', () => {
+    const s = orbyReducer(sampleState(FIXED), { ...exp, date: today })!
+    const reversed = orbyReducer(s, { type: 'setReversed', id: 'old', reversed: true })!
+    expect(reversed.txns.find(t => t.id === 'old')?.reversed).toBe(true)
+    expect(balance(reversed)).toBe(balance(s) + 5000)
+    const undone = orbyReducer(reversed, { type: 'setReversed', id: 'old', reversed: false })!
+    expect(undone.txns.find(t => t.id === 'old')).not.toHaveProperty('reversed')
+    expect(balance(undone)).toBe(balance(s))
+  })
+})

@@ -13,7 +13,8 @@ import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
 import { SubscriptionReminders } from '@/components/subscriptions'
-import { localNow, reminderStatus, sortTasks } from '@/lib/tasks'
+import { HeroTile, ProgressTile, TileRow, TileSection } from '@/components/tiles'
+import { localNow, reminderStatus, sortTasks, weekProgress } from '@/lib/tasks'
 import type { Category } from '@/lib/types'
 import { upcomingDues } from '@/lib/upcoming'
 
@@ -21,6 +22,7 @@ const PASTELS = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
 const TOP_CATEGORIES = 4
 const COMING_SHOWN = 4
 const CHECKLIST_SHOWN = 4
+const GOALS_SHOWN = 6
 const FLOW_MONTHS = 6
 const FLOW_BAR_PX = 176
 
@@ -61,6 +63,7 @@ export function HomeDashboard() {
     payday: state.payday,
   })
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
+  const week = weekProgress(state.tasks, localNow(now).slice(0, 10))
   const remindersDue = state.tasks.filter(t => reminderStatus(t, localNow(now)) === 'due').length
 
   // This pay period's spending and its biggest category, and this month's income against spending.
@@ -83,6 +86,35 @@ export function HomeDashboard() {
         </div>
         <HeaderIcons remindersDue={remindersDue} />
       </header>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <HeroTile
+          label={week.label}
+          done={week.done}
+          total={week.total}
+          unit="tasks done"
+          href="/tasks"
+          action={week.total === 0 ? 'Add a task' : 'Keep going'}
+        />
+        {state.goals.length > 0 && (
+          <TileSection id="goals-heading" title="Savings goals" href="/finance/goals">
+            <TileRow>
+              {state.goals.slice(0, GOALS_SHOWN).map(g => (
+                <ProgressTile
+                  key={g.id}
+                  href="/finance/goals"
+                  chip={g.saved >= g.target ? 'Reached' : 'Saving'}
+                  chipTone={g.saved >= g.target ? 'bg-success' : 'bg-pastel-1'}
+                  title={g.name}
+                  sub={`${formatINR(g.saved)} of ${formatINR(g.target)}`}
+                  done={g.saved}
+                  total={g.target}
+                />
+              ))}
+            </TileRow>
+          </TileSection>
+        )}
+      </div>
 
       <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
         <Tile href="/finance" label="Net worth" tone="bg-pastel-3" sub="All you own, less debts">

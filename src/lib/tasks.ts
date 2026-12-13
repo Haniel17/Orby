@@ -74,3 +74,14 @@ export function sortTasks(tasks: Task[]): Task[] {
     return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0
   })
 }
+
+// The week's progress for the hero tiles: tasks due Monday to Sunday of `today`'s week (YYYY-MM-DD), or every task
+// when none is due that week, so a list without dates still shows how far along it is.
+export function weekProgress(tasks: Task[], today: string): { label: string; done: number; total: number } {
+  const d = new Date(`${today}T00:00:00Z`)
+  const mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10)
+  const sun = new Date(Date.parse(`${mon}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)
+  const week = tasks.filter(t => t.due !== undefined && t.due >= mon && t.due <= sun)
+  const shown = week.length > 0 ? week : tasks
+  return { label: week.length > 0 ? 'This week' : 'All tasks', done: shown.filter(t => t.done).length, total: shown.length }
+}
