@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
+import { PageTransition } from '@/components/page-transition'
 
-// Remounted by Next on every move between sections, so the new page alone fades in quickly; the old one is
-// already gone, so the two never show at once.
+// Remounted by Next on every move between sections, so the old page leaves and the new one arrives (page-transition.tsx).
 export default function AppTemplate({ children }: { children: ReactNode }) {
-  return <div className="animate-[page-in_220ms_cubic-bezier(0.22,1,0.36,1)]">{children}</div>
+  return <PageTransition>{children}</PageTransition>
 }

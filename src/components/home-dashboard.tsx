@@ -2,7 +2,18 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check, Puzzle } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Check,
+  Landmark,
+  PiggyBank,
+  Puzzle,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { MarketClock } from '@/components/market-clock'
@@ -81,7 +92,7 @@ export function HomeDashboard() {
   const kept = month.income - month.spent
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="dash-in flex min-w-0 flex-col gap-5">
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
@@ -122,21 +133,28 @@ export function HomeDashboard() {
       </div>
 
       <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
-        <Tile href="/finance" label="Net worth" tone="bg-pastel-3" sub="All you own, less debts">
+        <Tile href="/finance" label="Net worth" tone="bg-pastel-3" Icon={Landmark} sub="All you own, less debts">
           <Amount paise={nw.total} />
         </Tile>
-        <Tile href="/finance/budgets" label="Safe to spend" tone="bg-pastel-2" sub={`Until payday, ${payday}`}>
+        <Tile href="/finance/budgets" label="Safe to spend" tone="bg-pastel-2" Icon={ShieldCheck} sub={`Until payday, ${payday}`}>
           <Amount paise={safe} />
         </Tile>
         <Tile
           href="/finance/analytics"
           label="Spent since payday"
           tone="bg-pastel-1"
+          Icon={ArrowUpRight}
           sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
         >
           <Amount paise={spent} />
         </Tile>
-        <Tile href="/finance/analytics" label="Kept this month" tone="bg-pastel-4" sub={`${formatINR(month.income)} came in`}>
+        <Tile
+          href="/finance/analytics"
+          label="Kept this month"
+          tone="bg-pastel-4"
+          Icon={PiggyBank}
+          sub={`${formatINR(month.income)} came in`}
+        >
           <span className={kept < 0 ? 'text-danger' : undefined}>
             {kept < 0 ? '−' : ''}
             <Amount paise={Math.abs(kept)} />
@@ -188,20 +206,37 @@ export function HomeDashboard() {
   )
 }
 
-// One figure that opens the page behind it.
-function Tile({ href, label, tone, sub, children }: { href: string; label: string; tone: string; sub: string; children: ReactNode }) {
+// One figure on a pastel card that opens the page behind it; it lifts a little under the pointer. The icon shows from
+// 640px, where the label has room beside it.
+function Tile({
+  href,
+  label,
+  tone,
+  Icon,
+  sub,
+  children,
+}: {
+  href: string
+  label: string
+  tone: string
+  Icon: LucideIcon
+  sub: string
+  children: ReactNode
+}) {
   return (
     <li className="min-w-0">
       <Link
         href={href}
-        className={`flex h-full min-w-0 flex-col gap-2 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 md:p-5 ${focusRing}`}
+        className={`flex h-full min-w-0 flex-col gap-3 rounded-card p-4 text-on-pastel transition-[translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgb(0_0_0/0.45)] active:scale-[0.98] md:p-5 ${tone} ${focusRing}`}
       >
-        <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} />
-          <span className="truncate">{label}</span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-xs font-semibold">{label}</span>
+          <span aria-hidden="true" className="hidden size-7 shrink-0 place-items-center rounded-full bg-on-pastel/10 sm:grid">
+            <Icon className="size-3.5" />
+          </span>
         </span>
-        <span className="truncate text-xl font-semibold tracking-tight text-text tabular-nums md:text-2xl">{children}</span>
-        <span className="truncate text-xs text-muted">{sub}</span>
+        <span className="truncate text-2xl font-bold tracking-tight tabular-nums md:text-3xl">{children}</span>
+        <span className="truncate text-xs opacity-70">{sub}</span>
       </Link>
     </li>
   )

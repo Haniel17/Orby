@@ -10,22 +10,15 @@ import {
   ArrowUpRight,
   CalendarDays,
   ChartLine,
-  ChevronRight,
-  ChartPie,
   Clock,
-  CreditCard,
-  HandCoins,
   Gauge,
   House,
-  Landmark,
   ListChecks,
   Menu,
-  Plus,
   Receipt,
   Repeat,
   Settings,
   Target,
-  ToggleRight,
   Wallet,
   X,
   type LucideIcon,
@@ -95,12 +88,21 @@ export function AppNav() {
   const moreActive = more.some(i => isActive(pathname, i.href))
   const [open, setOpen] = useState(false)
   const activeIndex = main.findIndex(i => isActive(pathname, i.href))
+  // A tab to the right of the open one slides the page in from the right, one to the left from the left
+  // (page-transition.tsx); the order is the bar's, then the rail's extras.
+  const order = [...main, ...more].map(i => i.href)
+  const here = order.findIndex(h => isActive(pathname, h))
+  const slide = (href: string) => {
+    const to = order.indexOf(href)
+    return here < 0 || to === here ? undefined : [to > here ? 'nav-forward' : 'nav-back']
+  }
 
   const link = ({ href, label, full, Icon }: Item) => {
     const active = isActive(pathname, href)
     return (
       <Link
         href={href}
+        transitionTypes={slide(href)}
         aria-current={active ? 'page' : undefined}
         className={`${itemClass} ${active ? 'text-text md:bg-text md:text-bg' : 'text-muted hover:text-text md:bg-surface md:hover:bg-surface-2'}`}
       >
@@ -112,6 +114,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
+      style={{ viewTransitionName: 'app-nav' }}
       className={`group/nav fixed inset-x-0 bottom-0 z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width] md:duration-300 ${ease} md:hover:w-60 md:hover:delay-100 md:has-[:focus-visible]:w-60`}
     >
       <Link href="/home" aria-label="Orby home" className={`hidden items-center gap-1 rounded-full md:flex ${focusRing}`}>
@@ -145,6 +148,7 @@ export function AppNav() {
               <li key={href}>
                 <Link
                   href={href}
+                  transitionTypes={slide(href)}
                   aria-current={active ? 'page' : undefined}
                   className={`grid size-full place-items-center rounded-pill transition-[color,scale] duration-200 active:scale-90 ${focusRing} ${
                     active ? 'text-text' : 'text-muted hover:text-text'
@@ -186,23 +190,20 @@ export function AppNav() {
   )
 }
 
-type SheetLink = { href: string; label: string; Icon: LucideIcon; detail?: string }
-type SheetGroup = { title: string; links: SheetLink[] }
+type FanLink = { href: string; label: string; Icon: LucideIcon; detail?: string }
 
 const FINANCE_ICON: Record<string, LucideIcon> = {
   '/finance/transactions': Receipt,
-  '/finance/analytics': ChartPie,
-  '/finance/accounts': CreditCard,
   '/finance/budgets': Gauge,
   '/finance/goals': Target,
   '/finance/bills': House,
   '/finance/subscriptions': Repeat,
-  '/finance/debts': HandCoins,
-  '/finance/deposits': Landmark,
 }
 
-// The phone's pull-out menu: a bottom sheet over the page, closed by Escape, the close button, the backdrop or a link.
-// Quick adds first, then every page grouped by what it is for; turned-off modules drop out.
+// The phone menu, fanned up out of the menu button like a stack on a desktop dock: the most used items sit nearest the
+// thumb, each springs up a beat after the one below and the column bends away from the screen edge as it rises.
+// Closing folds them back into the button. Escape, the close button, the dimmed page or a link closes it. Finance
+// pages not listed here are a tap away in Finance's own tabs; modules turned off drop out.
 function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const pathname = usePathname()
@@ -211,13 +212,13 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const openTasks = orby?.state.tasks.filter(t => !t.done).length
   const on = (m?: ModuleKey) => m === undefined || modules?.[m] !== false
 
-  // Opening shows the dialog and its CSS grow-in runs. Closing marks it data-closing so it shrinks back into the button,
-  // and only then really closes it (straight away when the user asks for less motion).
+  // Opening shows the dialog and its CSS fan-out runs. Closing marks it data-closing so the items fold back into the
+  // button, and only then really closes it (straight away when the user asks for less motion).
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open) {
-      // Reopened mid-close: dropping data-closing swaps the shrink back to the grow-in.
+      // Reopened mid-close: dropping data-closing swaps the fold back to the fan-out.
       delete d.dataset.closing
       if (!d.open) d.showModal()
       return
@@ -234,49 +235,12 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     }
     d.addEventListener('animationend', onEnd)
     // shortcut: a fallback in case the browser skips the animation (e.g. tab hidden).
-    const timer = window.setTimeout(finish, 400)
+    const timer = window.setTimeout(finish, 500)
     return () => {
       d.removeEventListener('animationend', onEnd)
       window.clearTimeout(timer)
     }
   }, [open])
-
-  // Dragging the top bar down follows the finger; let go past 90px (or with a flick) and the sheet slides away and
-  // closes, otherwise it springs back. The close button inside the bar still gets its click.
-  const dragRef = useRef<{ y: number; t: number; dy: number } | null>(null)
-  const drag = {
-    start: (e: React.PointerEvent) => {
-      if ((e.target as HTMLElement).closest('button')) return
-      dragRef.current = { y: e.clientY, t: e.timeStamp, dy: 0 }
-      e.currentTarget.setPointerCapture(e.pointerId)
-    },
-    move: (e: React.PointerEvent) => {
-      const d = ref.current
-      const s = dragRef.current
-      if (!d || !s) return
-      s.dy = Math.max(0, e.clientY - s.y)
-      d.style.transition = 'none'
-      d.style.transform = `translateY(${s.dy}px)`
-    },
-    end: (e: React.PointerEvent) => {
-      const d = ref.current
-      const s = dragRef.current
-      dragRef.current = null
-      if (!d || !s) return
-      const flick = s.dy / Math.max(1, e.timeStamp - s.t) > 0.6
-      d.style.transition = 'transform 260ms cubic-bezier(0.22,1,0.36,1)'
-      if (s.dy > 90 || (flick && s.dy > 20)) {
-        d.style.transform = 'translateY(100%)'
-        window.setTimeout(() => {
-          d.close()
-          d.style.transition = ''
-          d.style.transform = ''
-        }, 260)
-      } else {
-        d.style.transform = ''
-      }
-    },
-  }
 
   // Escape asks to close like the other ways out, so it animates too; 'close' keeps the parent in step if the dialog
   // closes any other way.
@@ -295,165 +259,78 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     }
   }, [onClose])
 
-  const quick: SheetLink[] = [
-    { href: '/finance?add=expense', label: 'Expense', Icon: ArrowUpRight },
-    { href: '/finance?add=income', label: 'Income', Icon: ArrowDownLeft },
+  // Nearest the button first.
+  const items: FanLink[] = [
+    { href: '/finance?add=expense', label: 'Add expense', Icon: ArrowUpRight },
+    { href: '/finance?add=income', label: 'Add income', Icon: ArrowDownLeft },
     { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
-  ]
-  const groups: SheetGroup[] = [
-    {
-      title: 'Money',
-      links: FINANCE_SECTIONS.filter(s => s.href !== '/finance' && on(s.module)).map(s => ({
-        href: s.href,
-        label: s.label,
-        Icon: FINANCE_ICON[s.href] ?? Wallet,
-      })),
-    },
-    ...(on('investments')
+    ...(on('tasks')
       ? [
           {
-            title: 'Investing',
-            links: [
-              { href: '/investments', label: 'Portfolio', Icon: ChartLine },
-              { href: '/investments?add=in-stock', label: 'Add investment', Icon: Plus },
-            ],
+            href: '/tasks',
+            label: 'Tasks',
+            Icon: ListChecks,
+            detail: openTasks === undefined ? undefined : openTasks === 0 ? 'All done' : `${openTasks} to do`,
           },
         ]
       : []),
-    {
-      title: 'Plan',
-      links: [
-        ...(on('planner') ? [{ href: '/planner', label: 'Planner', Icon: CalendarDays }] : []),
-        ...(on('tasks')
-          ? [
-              {
-                href: '/tasks',
-                label: 'Tasks',
-                Icon: ListChecks,
-                detail: openTasks === undefined ? undefined : openTasks === 0 ? 'All done' : `${openTasks} to do`,
-              },
-            ]
-          : []),
-        ...(on('work') ? [{ href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock }] : []),
-      ],
-    },
-    {
-      title: 'You',
-      links: [
-        { href: '/menu', label: 'Settings', Icon: Settings, detail: 'Profile, photo' },
-        { href: '/menu#modules', label: 'Modules', Icon: ToggleRight, detail: 'Turn on or off' },
-      ],
-    },
+    ...FINANCE_SECTIONS.filter(s => FINANCE_ICON[s.href] && on(s.module)).map(s => ({
+      href: s.href,
+      label: s.label,
+      Icon: FINANCE_ICON[s.href],
+    })),
+    ...(on('work') ? [{ href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock }] : []),
+    { href: '/menu', label: 'Settings', Icon: Settings },
   ]
 
   return (
     <dialog
       ref={ref}
-      aria-labelledby="more-title"
+      aria-label="Menu"
       onClick={e => {
         if (e.target === e.currentTarget) onClose()
       }}
       data-menu=""
-      // A bottom sheet up to 88% of the screen; the dimmed page above it closes the menu when tapped, and the handle drags
-      // it down to close. Only the sheet scrolls.
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[2rem] border-t border-border bg-surface p-0 text-text shadow-[0_-24px_60px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 open:animate-[menu-in_480ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_260ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_260ms_ease-in_forwards] md:hidden"
+      className="fan fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden bg-transparent p-0 text-text backdrop:bg-black/35 backdrop:backdrop-blur-[3px] open:backdrop:animate-[fade-in_280ms_ease-out] data-closing:animate-[fan-hold_360ms_linear_forwards] data-closing:backdrop:animate-[fade-out_300ms_ease-in_forwards] md:hidden"
+      style={{ '--n': items.length } as React.CSSProperties}
     >
-      <div
-        onPointerDown={drag.start}
-        onPointerMove={drag.move}
-        onPointerUp={drag.end}
-        onPointerCancel={drag.end}
-        className="sticky top-0 z-10 touch-none bg-surface/85 px-5 pt-2.5 pb-3 backdrop-blur-md"
+      {/* Sits exactly over the menu button, which turns into this close button. */}
+      <button
+        type="button"
+        onClick={onClose}
+        className={`${glass} fan-close fixed right-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] grid size-16 place-items-center rounded-full text-text transition-transform active:scale-90 ${focusRing}`}
       >
-        <span aria-hidden="true" className="mx-auto mb-2 block h-1.5 w-10 rounded-pill bg-text/20" />
-        <div className="flex items-center justify-between">
-          <h2 id="more-title" className="text-xl font-bold tracking-tight">
-            Menu
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`grid size-10 place-items-center rounded-full bg-surface-2 transition-transform active:scale-90 ${focusRing}`}
-          >
-            <X aria-hidden="true" className="size-5" />
-            <span className="sr-only">Close menu</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <section aria-labelledby="menu-quick" className="px-2">
-          <h3 id="menu-quick" className="sr-only">
-            Quick add
-          </h3>
-          <ul className="grid grid-cols-3 gap-2">
-            {quick.map(({ href, label, Icon }, i) => (
-              <li
-                key={href}
-                className="animate-[row-in_360ms_cubic-bezier(0.22,1,0.36,1)_both]"
-                style={{ animationDelay: `${60 + i * 30}ms` }}
+        <X aria-hidden="true" strokeWidth={2} className="size-6" />
+        <span className="sr-only">Close menu</span>
+      </button>
+      <ul className="pointer-events-none">
+        {items.map(({ href, label, Icon, detail }, i) => {
+          const active = !href.includes('?') && !href.includes('#') && isActive(pathname, href)
+          return (
+            <li key={href} className="fan-item" style={{ '--i': i } as React.CSSProperties}>
+              <Link
+                href={href}
+                scroll={!href.includes('?')}
+                onClick={onClose}
+                aria-current={active ? 'page' : undefined}
+                className={`pointer-events-auto flex items-center gap-2.5 rounded-pill ${focusRing}`}
               >
-                <Link
-                  href={href}
-                  scroll={false}
-                  onClick={onClose}
-                  className={`flex items-center justify-center gap-1.5 rounded-pill bg-text px-2 py-3 text-sm font-semibold text-bg transition-transform active:scale-95 ${focusRing}`}
+                <span className="fan-label rounded-pill px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap">
+                  {label}
+                  {detail && <span className="font-medium text-muted"> · {detail}</span>}
+                </span>
+                <span
+                  className={`grid size-11 shrink-0 place-items-center rounded-full shadow-[0_8px_20px_-8px_rgb(0_0_0/0.45)] ${
+                    active ? 'bg-text text-bg' : 'bg-surface text-text'
+                  }`}
                 >
-                  <Icon aria-hidden="true" className="size-4" />
-                  <span>
-                    <span className="sr-only">Add </span>
-                    {label}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {groups.map((g, gi) => (
-          <section key={g.title} aria-labelledby={`menu-${g.title}`} className="mt-4">
-            <h3 id={`menu-${g.title}`} className="mb-1 px-3 text-xs font-semibold tracking-wide text-muted uppercase">
-              {g.title}
-            </h3>
-            <ul className="flex flex-col">
-              {g.links.map(({ href, label, Icon, detail }, li) => {
-                const active = !href.includes('?') && !href.includes('#') && isActive(pathname, href)
-                // Rows cascade in after the panel starts growing; capped so long lists don't keep you waiting.
-                const order = Math.min(gi * 3 + li, 12)
-                return (
-                  <li
-                    key={href}
-                    className="animate-[row-in_360ms_cubic-bezier(0.22,1,0.36,1)_both]"
-                    style={{ animationDelay: `${120 + order * 25}ms` }}
-                  >
-                    <Link
-                      href={href}
-                      onClick={onClose}
-                      aria-current={active ? 'page' : undefined}
-                      className={`flex min-h-13 items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors ${focusRing} ${
-                        active ? 'bg-text text-bg' : 'hover:bg-surface-2 active:bg-surface-2'
-                      }`}
-                    >
-                      <span
-                        className={`grid size-9 shrink-0 place-items-center rounded-full ${active ? 'bg-bg text-text' : 'bg-surface-2 text-text'}`}
-                      >
-                        <Icon aria-hidden="true" className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[0.9375rem] leading-tight font-semibold">{label}</span>
-                        {detail && (
-                          <span className={`mt-0.5 block text-xs leading-tight ${active ? 'text-bg/70' : 'text-muted'}`}>{detail}</span>
-                        )}
-                      </span>
-                      <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${active ? 'text-bg/60' : 'text-muted'}`} />
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ))}
-      </div>
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
     </dialog>
   )
 }
