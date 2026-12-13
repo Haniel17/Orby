@@ -73,7 +73,7 @@ const toneOf = (n: number) => (n > 0 ? 'text-success' : n < 0 ? 'text-danger' : 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const chip = (active: boolean) =>
   `h-9 shrink-0 rounded-pill px-4 text-sm font-medium transition-colors ${focusRing} ${
-    active ? 'bg-text text-bg' : 'bg-surface text-text hover:bg-surface-2'
+    active ? 'bg-accent font-semibold text-on-accent' : 'bg-surface text-text hover:bg-surface-2'
   }`
 
 export function InvestmentsScreen() {
@@ -134,7 +134,7 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
               title={label}
               onClick={() => onView(value)}
               className={`grid size-9 place-items-center rounded-pill transition-colors ${focusRing} ${
-                view === value ? 'bg-text text-bg' : 'text-muted hover:text-text'
+                view === value ? 'bg-accent text-on-accent' : 'text-muted hover:text-text'
               }`}
             >
               <Icon aria-hidden="true" className="size-[1.125rem]" />
@@ -159,7 +159,7 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
       </p>
       <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link href="/investments?add=in-stock" scroll={false} className={`${addPill} bg-text text-bg`}>
+        <Link href="/investments?add=in-stock" scroll={false} className={`${addPill} bg-accent text-on-accent`}>
           <Plus aria-hidden="true" className="size-4" />
           Add investment
         </Link>
@@ -473,7 +473,7 @@ function HoldingsCard({
           <Link
             href={`/investments?add=${tab === 'all' ? 'in-stock' : tab}`}
             scroll={false}
-            className={`grid size-9 place-items-center rounded-full bg-text text-bg ${focusRing}`}
+            className={`grid size-9 place-items-center rounded-full bg-accent text-on-accent ${focusRing}`}
           >
             <Plus aria-hidden="true" className="size-4" />
             <span className="sr-only">Add to {current.label.toLowerCase()}</span>
@@ -493,7 +493,7 @@ function HoldingsCard({
             aria-pressed={tab === t.value}
             onClick={() => onTab(t.value)}
             className={`h-9 shrink-0 rounded-pill px-4 text-sm font-medium whitespace-nowrap transition-colors ${focusRing} ${
-              tab === t.value ? 'bg-text text-bg' : 'bg-surface-2 text-text hover:bg-bg'
+              tab === t.value ? 'bg-accent font-semibold text-on-accent' : 'bg-surface-2 text-text hover:bg-bg'
             }`}
           >
             {t.label}

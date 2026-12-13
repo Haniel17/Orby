@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -24,6 +24,7 @@ import {
   TrendingUp,
   Utensils,
   Wine,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { AccountCarousel } from '@/components/account-carousel'
@@ -106,13 +107,21 @@ export function FinanceScreen() {
   )
 }
 
-// The sheet is driven by the URL: any Finance page with ?add=expense, ?add=income or ?add=transfer. Closing keeps the page.
+// The sheet is driven by the URL: any Finance page with ?add=expense, ?add=income or ?add=transfer, and optionally
+// &account=<id> to preselect the account. Closing keeps the page.
 function QuickAddSheet() {
   const router = useRouter()
   const pathname = usePathname()
-  const add = useSearchParams().get('add')
+  const params = useSearchParams()
+  const add = params.get('add')
   const kind: EntryKind | null = add === 'expense' || add === 'income' || add === 'transfer' ? add : null
-  return <AddExpenseSheet kind={kind} onClose={() => router.replace(pathname, { scroll: false })} />
+  return (
+    <AddExpenseSheet
+      kind={kind}
+      accountId={params.get('account') ?? undefined}
+      onClose={() => router.replace(pathname, { scroll: false })}
+    />
+  )
 }
 
 // Reading the query needs a Suspense boundary; the Finance layout mounts this once for every Finance page.
@@ -238,9 +247,9 @@ function QuickActions() {
           key={href}
           href={href}
           scroll={false}
-          className="flex h-12 min-w-0 items-center gap-1.5 rounded-pill bg-surface py-1 pr-2.5 pl-1 text-[0.8125rem] font-semibold whitespace-nowrap text-text min-[400px]:gap-2 min-[400px]:pr-4 min-[400px]:text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="flex h-12 min-w-0 items-center gap-1.5 rounded-pill bg-surface py-1 pr-2 pl-1 text-[0.8125rem] font-semibold whitespace-nowrap text-text min-[400px]:gap-2 min-[400px]:pr-4 min-[400px]:text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent min-[400px]:size-10">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent min-[400px]:size-10">
             <Icon aria-hidden="true" className="size-4" />
           </span>
           <span className="min-w-0 truncate">
@@ -258,6 +267,7 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
   const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
   const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
+  const [opened, setOpened] = useState<string | null>(null)
 
   return (
     <section id="accounts" aria-labelledby="accounts-heading" className="min-w-0 scroll-mt-6">
@@ -270,11 +280,113 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
         </p>
       </div>
       {selected ? (
-        <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />
+        <>
+          <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} onOpen={setOpened} />
+          <p className="mt-1 text-center text-xs text-muted">Tap a card to add money spent or received</p>
+        </>
       ) : (
         <p className="rounded-card bg-surface p-5 text-sm text-muted">No accounts yet.</p>
       )}
+      <CardActionSheet account={accounts.find(a => a.id === opened) ?? null} onClose={() => setOpened(null)} />
     </section>
+  )
+}
+
+const CARD_ACTIONS: { kind: EntryKind; label: string; sub: string; Icon: LucideIcon; dark?: boolean }[] = [
+  { kind: 'expense', label: 'I spent from it', sub: 'Petrol, food, shopping…', Icon: ArrowUpRight, dark: true },
+  { kind: 'income', label: 'I received money', sub: 'Salary or extra income', Icon: ArrowDownLeft },
+  { kind: 'transfer', label: 'Move money', sub: 'To another of your accounts', Icon: ArrowLeftRight },
+]
+const cardFocus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+
+// Opened by tapping a card: what happened on this card? Each choice opens the add sheet with the card already picked.
+function CardActionSheet({
+  account,
+  onClose,
+}: {
+  account: { id: string; nickname: string; last4?: string; balance: number } | null
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const pathname = usePathname()
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (account && !d.open) d.showModal()
+    if (!account && d.open) d.close()
+  }, [account])
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    const done = () => onCloseRef.current()
+    d.addEventListener('close', done)
+    return () => d.removeEventListener('close', done)
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="card-actions-title"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="m-0 w-full max-w-none rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 open:animate-[sheet-up_220ms_cubic-bezier(0.22,1,0.36,1)] md:inset-0 md:m-auto md:h-fit md:max-w-md md:rounded-card md:open:animate-none"
+    >
+      {account && (
+        <div className="flex flex-col gap-4 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="card-actions-title" className="truncate text-xl font-semibold">
+                {account.nickname}
+                {account.last4 ? <span className="ml-2 text-sm font-medium tracking-widest text-muted">•••• {account.last4}</span> : null}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Balance <Amount paise={account.balance} className="font-semibold text-text" />
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 ${cardFocus}`}
+            >
+              <X aria-hidden="true" className="size-5" />
+              <span className="sr-only">Close</span>
+            </button>
+          </div>
+          <p className="text-sm font-medium">What happened on this card?</p>
+          <ul className="flex flex-col gap-2">
+            {CARD_ACTIONS.map(({ kind, label, sub, Icon, dark }) => (
+              <li key={kind}>
+                <Link
+                  href={`${pathname}?add=${kind}&account=${encodeURIComponent(account.id)}`}
+                  scroll={false}
+                  onClick={onClose}
+                  className={`flex items-center gap-4 rounded-2xl p-4 transition-colors ${cardFocus} ${
+                    dark ? 'bg-text text-bg' : 'bg-surface-2 text-text hover:bg-bg'
+                  }`}
+                >
+                  <span
+                    className={`grid size-11 shrink-0 place-items-center rounded-full ${dark ? 'bg-bg text-text' : 'bg-surface text-text'}`}
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{label}</span>
+                    <span className={`block text-sm ${dark ? 'text-bg/70' : 'text-muted'}`}>{sub}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </dialog>
   )
 }
 

@@ -6,10 +6,28 @@ const themesCss = readFileSync(fileURLToPath(new URL('../src/app/themes.css', im
 const globalsCss = readFileSync(fileURLToPath(new URL('../src/app/globals.css', import.meta.url)), 'utf8')
 
 const TOKENS = [
-  '--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--on-accent',
-  '--pastel-1', '--pastel-2', '--pastel-3', '--pastel-4',
-  '--danger', '--success', '--warning', '--border',
-  '--radius-card', '--radius-pill', '--header-from', '--header-to', '--on-header', '--on-pastel', '--font-sans',
+  '--bg',
+  '--surface',
+  '--surface-2',
+  '--text',
+  '--muted',
+  '--accent',
+  '--on-accent',
+  '--pastel-1',
+  '--pastel-2',
+  '--pastel-3',
+  '--pastel-4',
+  '--danger',
+  '--success',
+  '--warning',
+  '--border',
+  '--radius-card',
+  '--radius-pill',
+  '--header-from',
+  '--header-to',
+  '--on-header',
+  '--on-pastel',
+  '--font-sans',
 ]
 
 const decls = new Map<string, string>()
@@ -53,6 +71,27 @@ describe('design tokens', () => {
     expect(contrast(get('--on-accent'), get('--accent'))).toBeGreaterThanOrEqual(4.5)
     for (const n of [1, 2, 3, 4]) expect(contrast(get('--on-pastel'), get(`--pastel-${n}`)), `pastel-${n}`).toBeGreaterThanOrEqual(4.5)
     for (const t of ['--header-from', '--header-to']) expect(contrast(get('--on-header'), get(t)), t).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('investments market look', () => {
+  const block = themesCss.match(/:root:has\(\.theme-market\)\s*\{([^}]*)\}/)?.[1] ?? ''
+  const market = new Map<string, string>()
+  for (const d of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) market.set(d[1], d[2].trim())
+  const m = (t: string) => market.get(t)!
+
+  it('is scoped to the Investments marker and overrides the colours', () => {
+    for (const t of ['--bg', '--surface', '--surface-2', '--text', '--muted', '--accent', '--on-accent', '--success', '--danger'])
+      expect(market.has(t), t).toBe(true)
+  })
+
+  it('keeps text, muted text, status colours and accent ink at WCAG AA', () => {
+    for (const bg of ['--bg', '--surface', '--surface-2']) {
+      expect(contrast(m('--text'), m(bg)), `text on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(m('--muted'), m(bg)), `muted on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const t of ['--danger', '--success', '--warning']) expect(contrast(m(t), m('--surface')), t).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(m('--on-accent'), m('--accent'))).toBeGreaterThanOrEqual(4.5)
   })
 })
 

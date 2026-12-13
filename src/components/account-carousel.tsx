@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Amount } from '@/components/money'
 
 export interface CarouselAccount {
@@ -22,10 +22,13 @@ export function AccountCarousel({
   accounts,
   selectedId,
   onSelect,
+  onOpen,
 }: {
   accounts: CarouselAccount[]
   selectedId: string
   onSelect: (id: string) => void
+  // Tapping the centred card calls this; tapping a side card centres it first.
+  onOpen?: (id: string) => void
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   // While we are animating to a card we picked, scroll events must not pick the cards they pass over.
@@ -89,7 +92,7 @@ export function AccountCarousel({
               aria-roledescription="slide"
               aria-label={`Card ${i + 1} of ${count}: ${a.nickname}`}
               aria-current={active ? 'true' : undefined}
-              className={`flex min-h-48 w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-[1.75rem] p-5 text-on-pastel transition-transform duration-200 ease-out ${TONES[i % TONES.length]}`}
+              className={`relative flex min-h-48 w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-[1.75rem] p-5 text-on-pastel transition-transform duration-200 ease-out ${TONES[i % TONES.length]}`}
               style={{ transform: `scale(${active ? 1 : 0.92})` }}
             >
               <div className="flex min-w-0 items-start justify-between gap-3">
@@ -100,11 +103,32 @@ export function AccountCarousel({
                   {a.kind === 'cash' ? 'Cash' : 'Bank'}
                 </span>
               </div>
-              <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
+                {onOpen && (
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-text px-3 text-xs font-semibold text-bg transition-opacity duration-200 ${
+                      active ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  >
+                    <Plus className="size-3.5" />
+                    Add
+                  </span>
+                )}
+              </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium opacity-75">Balance</p>
                 <Amount paise={a.balance} className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.375rem,12cqi,2rem)]" />
               </div>
+              {onOpen && (
+                <button
+                  type="button"
+                  aria-label={active ? `Add money in or out of ${a.nickname}` : `Show ${a.nickname}`}
+                  onClick={() => (active ? onOpen(a.id) : go(i))}
+                  className="absolute inset-0 rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                />
+              )}
             </div>
           )
         })}

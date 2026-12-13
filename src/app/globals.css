@@ -42,6 +42,8 @@ body {
   accent-color: var(--accent);
   caret-color: var(--accent);
   -webkit-tap-highlight-color: transparent;
+  /* Eases the switch into and out of the Investments market look. */
+  transition: background-color 300ms ease, color 300ms ease;
 }
 
 ::selection {

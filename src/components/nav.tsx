@@ -63,7 +63,7 @@ function ItemBody({ Icon, label, full, active }: { Icon: LucideIcon; label: stri
   return (
     <>
       <span
-        className={`grid h-8 w-14 place-items-center rounded-pill transition-colors md:size-12 md:shrink-0 ${
+        className={`grid h-8 w-16 place-items-center rounded-pill transition-colors duration-200 md:size-12 md:shrink-0 ${
           active ? 'bg-accent text-on-accent md:bg-transparent md:text-current' : ''
         }`}
       >
@@ -127,7 +127,7 @@ export function AppNav() {
         </span>
         <span className={`text-xl font-bold tracking-tight ${labelClass}`}>Orby</span>
       </Link>
-      <ul className="flex justify-around px-1 pt-1.5 pb-1 md:my-auto md:flex-col md:gap-3 md:p-0">
+      <ul className="flex justify-around px-1 py-1.5 md:my-auto md:flex-col md:gap-3 md:p-0">
         {main.map(item => (
           <li key={item.href} className="flex-1 md:flex-none">
             {link(item)}

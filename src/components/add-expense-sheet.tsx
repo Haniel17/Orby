@@ -14,7 +14,8 @@ const FIELD_ORDER: FieldName[] = ['amount', 'litres', 'date', 'account']
 
 // Native modal dialog: the browser traps focus inside, makes the page behind inert, closes on Escape
 // and returns focus to whatever opened it. Bottom sheet on phones, centred dialog from md.
-export function AddExpenseSheet({ kind, onClose }: { kind: EntryKind | null; onClose: () => void }) {
+// `accountId` preselects the account, as when the sheet opens from tapping one of the cards.
+export function AddExpenseSheet({ kind, accountId, onClose }: { kind: EntryKind | null; accountId?: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const kindRef = useRef(kind)
   const onCloseRef = useRef(onClose)
@@ -51,13 +52,15 @@ export function AddExpenseSheet({ kind, onClose }: { kind: EntryKind | null; onC
       aria-labelledby="entry-title"
       className="m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {kind === 'transfer' && <TransferForm key="transfer" onDone={() => onClose()} />}
-      {(kind === 'expense' || kind === 'income') && <EntryForm key={kind} kind={kind} onDone={() => onClose()} />}
+      {kind === 'transfer' && <TransferForm key={`transfer-${accountId ?? ''}`} fromAccount={accountId} onDone={() => onClose()} />}
+      {(kind === 'expense' || kind === 'income') && (
+        <EntryForm key={`${kind}-${accountId ?? ''}`} kind={kind} preset={accountId} onDone={() => onClose()} />
+      )}
     </dialog>
   )
 }
 
-function EntryForm({ kind, onDone }: { kind: 'expense' | 'income'; onDone: () => void }) {
+function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; preset?: string; onDone: () => void }) {
   const { state, addExpense, addIncome } = useOrby()
   const formRef = useRef<HTMLFormElement>(null)
   const categories: Category[] = kind === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES
@@ -65,8 +68,10 @@ function EntryForm({ kind, onDone }: { kind: 'expense' | 'income'; onDone: () =>
   const lastAccountFor = (c: Category) => state.lastAccountByCategory[c] ?? state.accounts[0]?.id ?? ''
 
   const [category, setCategory] = useState<Category>(categories[0])
-  const [accountId, setAccountId] = useState(() => lastAccountFor(categories[0]))
-  const [accountTouched, setAccountTouched] = useState(false)
+  const presetOk = preset !== undefined && state.accounts.some(a => a.id === preset)
+  const [accountId, setAccountId] = useState(() => (presetOk ? preset : lastAccountFor(categories[0])))
+  // A card the user tapped stays chosen when the category changes.
+  const [accountTouched, setAccountTouched] = useState(presetOk)
   const [amount, setAmount] = useState('')
   const [litres, setLitres] = useState('')
   const [note, setNote] = useState('')
@@ -319,12 +324,13 @@ type TransferField = 'amount' | 'from' | 'to' | 'date'
 const TRANSFER_ORDER: TransferField[] = ['amount', 'from', 'to', 'date']
 
 // Money moved between two of the user's own accounts. Not income or spending.
-function TransferForm({ onDone }: { onDone: () => void }) {
+function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: () => void }) {
   const { state, addTransfer } = useOrby()
   const formRef = useRef<HTMLFormElement>(null)
   const today = localToday().toISOString().slice(0, 10)
-  const [fromId, setFromId] = useState(() => state.accounts[0]?.id ?? '')
-  const [toId, setToId] = useState(() => state.accounts[1]?.id ?? state.accounts[0]?.id ?? '')
+  const start = state.accounts.find(a => a.id === fromAccount) ?? state.accounts[0]
+  const [fromId, setFromId] = useState(() => start?.id ?? '')
+  const [toId, setToId] = useState(() => state.accounts.find(a => a.id !== start?.id)?.id ?? start?.id ?? '')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today)

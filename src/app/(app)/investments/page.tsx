@@ -6,8 +6,15 @@ export const metadata: Metadata = { title: 'Investments · Orby' }
 
 export default function InvestmentsPage() {
   return (
-    <ModuleRoute module="investments" title="Investments">
-      <InvestmentsScreen />
-    </ModuleRoute>
+    // .theme-market switches the whole screen to the dark green market look (themes.css) while this page is open.
+    <div className="theme-market">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[28rem] bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--accent)_16%,transparent),transparent)]"
+      />
+      <ModuleRoute module="investments" title="Investments">
+        <InvestmentsScreen />
+      </ModuleRoute>
+    </div>
   )
 }

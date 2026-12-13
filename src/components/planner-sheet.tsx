@@ -6,7 +6,8 @@ import { checkPlannerInput, type PlannerCheck, type PlannerKind } from '@/lib/pl
 import { useOrby } from '@/lib/store'
 import type { PlannerEntry } from '@/lib/types'
 
-export type SheetTarget = { mode: 'new'; date: string } | { mode: 'edit'; entry: PlannerEntry }
+// `start` (HH:MM) comes from tapping an empty hour, so the new entry opens timed at that hour.
+export type SheetTarget = { mode: 'new'; date: string; start?: string } | { mode: 'edit'; entry: PlannerEntry }
 
 const KIND_OPTIONS: { value: PlannerKind; label: string }[] = [
   { value: 'task', label: 'Task' },
@@ -60,7 +61,7 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
     >
       {target && (
         <EntryForm
-          key={target.mode === 'edit' ? target.entry.id : `new-${target.date}`}
+          key={target.mode === 'edit' ? target.entry.id : `new-${target.date}-${target.start ?? ''}`}
           target={target}
           onDone={() => onClose()}
           onDeleted={() => {
@@ -73,6 +74,12 @@ export function PlannerSheet({ target, onClose }: { target: SheetTarget | null; 
   )
 }
 
+// One hour on, capped at 23:59 so a 23:00 tap still ends the same day.
+const hourAfter = (hhmm: string) => {
+  const h = Number(hhmm.slice(0, 2)) + 1
+  return h > 23 ? '23:59' : `${String(h).padStart(2, '0')}${hhmm.slice(2)}`
+}
+
 function EntryForm({ target, onDone, onDeleted }: { target: SheetTarget; onDone: () => void; onDeleted: () => void }) {
   const { addPlannerEntry, updatePlannerEntry, removePlannerEntry } = useOrby()
   const formRef = useRef<HTMLFormElement>(null)
@@ -81,9 +88,10 @@ function EntryForm({ target, onDone, onDeleted }: { target: SheetTarget; onDone:
   const [title, setTitle] = useState(entry?.title ?? '')
   const [kind, setKind] = useState<PlannerKind>(entry?.kind ?? 'event')
   const [date, setDate] = useState(entry?.date ?? (target.mode === 'new' ? target.date : ''))
-  const [timed, setTimed] = useState(entry?.start !== undefined)
-  const [start, setStart] = useState(entry?.start ?? '09:00')
-  const [end, setEnd] = useState(entry?.end ?? '10:00')
+  const tapped = target.mode === 'new' ? target.start : undefined
+  const [timed, setTimed] = useState(entry ? entry.start !== undefined : tapped !== undefined)
+  const [start, setStart] = useState(entry?.start ?? tapped ?? '09:00')
+  const [end, setEnd] = useState(entry?.end ?? (tapped ? hourAfter(tapped) : '10:00'))
   const [error, setError] = useState<PlannerCheck | null>(null)
   const [confirming, setConfirming] = useState(false)
 
@@ -110,7 +118,11 @@ function EntryForm({ target, onDone, onDeleted }: { target: SheetTarget; onDone:
   const fieldClass =
     'w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-invalid:outline-2 aria-invalid:outline-danger'
   const errorFor = (field: PlannerCheck['field']) =>
-    error?.field === field ? <p id={`planner-${field}-error`} className="text-sm text-danger">{error.message}</p> : null
+    error?.field === field ? (
+      <p id={`planner-${field}-error`} className="text-sm text-danger">
+        {error.message}
+      </p>
+    ) : null
   const describe = (field: PlannerCheck['field']) => (error?.field === field ? `planner-${field}-error` : undefined)
 
   return (
