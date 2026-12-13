@@ -40,7 +40,7 @@ export interface FixedCommitment {
   amount: number
   dueDay: number
   accountId: string
-  paid: Record<string, string> // YYYY-MM -> accountId
+  paid: Record<string, string> // occurrence month (YYYY-MM of the due date) -> accountId
 }
 
 export interface Debt {
@@ -51,7 +51,7 @@ export interface Debt {
   monthlyDue: number
   dueDay: number
   accountId?: string // the account the payment normally comes from; optional
-  paid?: Record<string, string> // YYYY-MM -> accountId, for the period the payment was made in
+  paid?: Record<string, string> // occurrence month (YYYY-MM of the due date) -> accountId
 }
 
 export interface Holding {

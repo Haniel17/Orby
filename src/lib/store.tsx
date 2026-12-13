@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
-import { localToday, periodKey } from './money'
+import { debtOccurrences, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime, scheduleError } from './schedule'
@@ -21,12 +21,18 @@ const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null
 const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x)
 const isStr = (x: unknown): boolean => typeof x === 'string'
 const isBool = (x: unknown): boolean => typeof x === 'boolean'
-const isDate = (x: unknown): boolean => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+// A YYYY-MM-DD text that is a real calendar day: 2026-02-31 is refused by the round trip through Date.
+const isDate = (x: unknown): boolean => {
+  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
+  const [y, m, d] = x.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d))
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
+}
 const isDay = (x: unknown): boolean => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 31
 const isCategory = (x: unknown): boolean => isStr(x) && Object.hasOwn(CATEGORY_LABEL, x as string)
 const isOneOf = (x: unknown, values: string[]): boolean => isStr(x) && values.includes(x as string)
 const all = (v: unknown, f: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(f)
-// A period key (YYYY-MM) to the account paid from; absent means nothing was paid.
+// An occurrence month (YYYY-MM of the due date) to the account paid from; absent means nothing was paid.
 const isPaidMap = (p: unknown): boolean => p === undefined || (isObj(p) && Object.values(p).every(isStr))
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,/
 const HOLDING_KINDS = ['in-stock', 'us-stock', 'mutual-fund']
@@ -50,7 +56,7 @@ const isDebt = (d: unknown) =>
   isStr(d.name) &&
   isNum(d.owed) &&
   isNum(d.monthlyDue) &&
-  isNum(d.dueDay) &&
+  isDay(d.dueDay) &&
   (d.accountId === undefined || isStr(d.accountId)) &&
   isPaidMap(d.paid)
 const isHolding = (h: unknown) =>
@@ -134,9 +140,25 @@ export function loadState(raw: string | null): OrbyState {
   return readState(raw).state
 }
 
-// Copies the raw text once; an existing backup is kept, since it is the older copy of the user's data.
-export function keepUnreadableBackup(storage: Pick<Storage, 'getItem' | 'setItem'>, raw: string): void {
-  if (storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw)
+const MAX_BACKUPS = 10
+
+// Keeps the raw text under the first free backup key (orby:v1.backup, then .2, .3, ...). Existing copies are never
+// overwritten. Returns true only when this text is held: newly written, or already held under some key.
+export function keepUnreadableBackup(storage: Pick<Storage, 'getItem' | 'setItem'>, raw: string): boolean {
+  try {
+    for (let i = 1; i <= MAX_BACKUPS; i++) {
+      const key = i === 1 ? BACKUP_KEY : `${BACKUP_KEY}.${i}`
+      const held = storage.getItem(key)
+      if (held === raw) return true
+      if (held === null) {
+        storage.setItem(key, raw)
+        return true
+      }
+    }
+  } catch {
+    // Storage refused the read or write (quota, privacy mode): nothing was kept.
+  }
+  return false
 }
 
 export type OrbyAction =
@@ -144,8 +166,8 @@ export type OrbyAction =
   | { type: 'addExpense'; id: string; date: string; today: string; amount: number; category: Category; accountId: string; note?: string; litres?: number }
   | { type: 'addIncome'; id: string; date: string; today: string; amount: number; category: 'salary' | 'extra-income'; accountId: string }
   | { type: 'addTransfer'; id: string; date: string; today: string; amount: number; fromId: string; toId: string; note?: string }
-  | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string }
-  | { type: 'payDebt'; id: string; today: string; debtId: string; accountId: string }
+  | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string; month: string }
+  | { type: 'payDebt'; id: string; today: string; debtId: string; accountId: string; month: string }
   | { type: 'setPhoto'; dataUrl?: string }
   | { type: 'setModule'; key: 'debts' | 'investments'; on: boolean }
   | { type: 'addPlannerEntry'; id: string; entry: PlannerInput }
@@ -224,13 +246,15 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       }
     }
     case 'confirmPaid': {
+      // Marks one occurrence: the month must be an occurrence in the period holding today.
+      const today = new Date(`${action.today}T00:00:00Z`)
       const c = state.commitments.find(x => x.id === action.commitmentId)
-      const key = periodKey(new Date(`${action.today}T00:00:00Z`), state.payday)
-      if (!c || c.paid[key] !== undefined) return state
+      const occurrence = c && periodOccurrences(c.dueDay, today, state.payday).find(o => o.month === action.month)
+      if (!c || !occurrence || c.paid[occurrence.month] !== undefined) return state
       return {
         ...state,
         commitments: state.commitments.map(x =>
-          x.id === c.id ? { ...x, paid: { ...x.paid, [key]: action.accountId } } : x,
+          x.id === c.id ? { ...x, paid: { ...x.paid, [occurrence.month]: action.accountId } } : x,
         ),
         txns: [
           ...state.txns,
@@ -247,13 +271,18 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       }
     }
     case 'payDebt': {
-      // Recorded like a commitment: one expense per period, from the chosen account.
+      // Recorded like a commitment: one expense per occurrence, from the chosen account. It also lowers what is owed.
+      const today = new Date(`${action.today}T00:00:00Z`)
       const d = state.debts.find(x => x.id === action.debtId)
-      const key = periodKey(new Date(`${action.today}T00:00:00Z`), state.payday)
-      if (!d || d.paid?.[key] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
+      const occurrence = d && debtOccurrences(d.dueDay, today, state.payday).find(o => o.month === action.month)
+      if (!d || !occurrence || d.paid?.[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
       return {
         ...state,
-        debts: state.debts.map(x => (x.id === d.id ? { ...x, paid: { ...x.paid, [key]: action.accountId } } : x)),
+        debts: state.debts.map(x =>
+          x.id === d.id
+            ? { ...x, owed: Math.max(0, x.owed - d.monthlyDue), paid: { ...x.paid, [occurrence.month]: action.accountId } }
+            : x,
+        ),
         txns: [
           ...state.txns,
           { id: action.id, date: action.today, amount: d.monthlyDue, type: 'expense', accountId: action.accountId, category: 'other', note: d.name },
@@ -310,7 +339,7 @@ export interface OrbyApi {
   addExpense(i: { amount: number; category: Category; accountId: string; note?: string; litres?: number; date?: string }): void
   addIncome(i: { amount: number; category: 'salary' | 'extra-income'; accountId: string; date?: string }): void
   addTransfer(i: { amount: number; fromId: string; toId: string; note?: string; date?: string }): void
-  confirmPaid(commitmentId: string, accountId: string): void
+  confirmPaid(commitmentId: string, accountId: string, month: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: 'debts' | 'investments', on: boolean): void
   addPlannerEntry(i: PlannerInput): void
@@ -318,15 +347,23 @@ export interface OrbyApi {
   removePlannerEntry(id: string): void
   setSchedule(s: SchedulePattern): void
   setName(name: string): void
-  payDebt(debtId: string, accountId: string): void
+  payDebt(debtId: string, accountId: string, month: string): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
+  // True when that unreadable copy was written to a backup key; false if it could not be kept.
+  recoveredCopyKept: boolean
   dismissRecovered(): void
   // True when the last write to this device's storage failed (for example, the quota is full).
   saveError: boolean
 }
 
 const OrbyContext = createContext<OrbyApi | null>(null)
+
+interface Recovery {
+  recovered: boolean
+  copyKept: boolean
+}
+const NO_RECOVERY: Recovery = { recovered: false, copyKept: false }
 
 // Reading or writing storage can throw (privacy modes, quota); the app keeps working in memory.
 function readStored(): string | null {
@@ -353,19 +390,19 @@ function subscribeSave(onChange: () => void): () => void {
   }
 }
 
-// Storage can refuse access, so a failed backup is skipped rather than thrown into the render.
-function backupUnreadable(raw: string): void {
+// Storage can refuse access (reading localStorage itself can throw), so that is reported as not kept rather than thrown.
+function backupUnreadable(raw: string): boolean {
   try {
-    keepUnreadableBackup(localStorage, raw)
+    return keepUnreadableBackup(localStorage, raw)
   } catch {
-    // No storage to back up to; the sample data still shows.
+    return false
   }
 }
 
 export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
   // A reducer rather than useState, so the read result can be set from the mount effect without a cascading render.
-  const [recovered, setRecovered] = useReducer((_: boolean, next: boolean) => next, false)
+  const [recovery, setRecovery] = useReducer((_: Recovery, next: Recovery) => next, NO_RECOVERY)
   const saveError = useSyncExternalStore(subscribeSave, () => saveFailed, () => false)
 
   // Read storage only after mount, so server and client render the same markup.
@@ -373,8 +410,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     const raw = readStored()
     const read = readState(raw)
     // The backup is written before the first save below replaces the unreadable blob.
-    if (read.recovered && raw !== null) backupUnreadable(raw)
-    setRecovered(read.recovered)
+    const copyKept = read.recovered && raw !== null && backupUnreadable(raw)
+    setRecovery({ recovered: read.recovered, copyKept })
     dispatch({ type: 'hydrate', state: read.state })
   }, [])
 
@@ -429,11 +466,12 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
                 toId: i.toId,
                 note: i.note,
               }),
-            confirmPaid: (commitmentId, accountId) =>
-              dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId }),
-            payDebt: (debtId, accountId) => dispatch({ type: 'payDebt', id: newId(), today: todayISO(), debtId, accountId }),
-            recovered,
-            dismissRecovered: () => setRecovered(false),
+            confirmPaid: (commitmentId, accountId, month) =>
+              dispatch({ type: 'confirmPaid', id: newId(), today: todayISO(), commitmentId, accountId, month }),
+            payDebt: (debtId, accountId, month) => dispatch({ type: 'payDebt', id: newId(), today: todayISO(), debtId, accountId, month }),
+            recovered: recovery.recovered,
+            recoveredCopyKept: recovery.copyKept,
+            dismissRecovered: () => setRecovery(NO_RECOVERY),
             setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
             setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
             addPlannerEntry: i => dispatch({ type: 'addPlannerEntry', id: newId(), entry: i }),
@@ -443,7 +481,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setName: name => dispatch({ type: 'setName', name }),
             saveError,
           },
-    [state, saveError, recovered],
+    [state, saveError, recovery],
   )
 
   // Always render children so the static shell reaches the server HTML; the context is null until loaded.

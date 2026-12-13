@@ -26,10 +26,22 @@ import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
 import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
-import { accountBalance, dayOf, formatINR, localToday, netWorth, netWorthInputs, periodKey, periodStart, wouldOverdraw } from '@/lib/money'
+import {
+  accountBalance,
+  debtOccurrences,
+  formatINR,
+  localToday,
+  netWorth,
+  netWorthInputs,
+  nextOccurrence,
+  nextPayday,
+  periodOccurrences,
+  periodStart,
+  wouldOverdraw,
+  type Occurrence,
+} from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import type { Category, Debt, FixedCommitment, Transaction } from '@/lib/types'
-import { commitmentDue } from '@/lib/upcoming'
 
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 30
@@ -59,12 +71,6 @@ const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const dayFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const fmtDay = (isoDate: string) => dayFormat.format(new Date(`${isoDate}T00:00:00Z`))
-
-function ordinal(n: number): string {
-  const suffix = ['th', 'st', 'nd', 'rd']
-  const v = n % 100
-  return `${n}${suffix[(v - 20) % 10] || suffix[v] || suffix[0]}`
-}
 
 function dueText(days: number): string {
   if (days < 0) return 'Overdue'
@@ -218,6 +224,9 @@ function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: 
   )
 }
 
+// A due with no occurrence in the period still gets one row, showing its next due date with nothing to mark.
+const withNextSlot = (occurrences: Occurrence[]): (Occurrence | undefined)[] => (occurrences.length > 0 ? occurrences : [undefined])
+
 function CommitmentsCard() {
   const { state } = useOrby()
   const today = localToday()
@@ -231,9 +240,11 @@ function CommitmentsCard() {
             <div key={group}>
               <h3 className="text-sm font-semibold text-muted">{label}</h3>
               <ul className="mt-2 flex flex-col divide-y divide-border">
-                {items.map(c => (
-                  <CommitmentRow key={c.id} c={c} today={today} />
-                ))}
+                {items.flatMap(c =>
+                  withNextSlot(periodOccurrences(c.dueDay, today, state.payday)).map(o => (
+                    <CommitmentRow key={`${c.id}-${o?.month ?? 'next'}`} c={c} occurrence={o} today={today} />
+                  )),
+                )}
               </ul>
             </div>
           )
@@ -243,15 +254,15 @@ function CommitmentsCard() {
   )
 }
 
-function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
+function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrence?: Occurrence; today: Date }) {
   const { state, confirmPaid } = useOrby()
   const [changing, setChanging] = useState(false)
   const [picked, setPicked] = useState(c.accountId)
   const payFrom = changing ? picked : c.accountId
   const account = state.accounts.find(a => a.id === c.accountId)
   const chosen = state.accounts.find(a => a.id === payFrom)
-  const paidFrom = c.paid[periodKey(today, state.payday)]
-  const due = commitmentDue(c, today, state.payday)
+  const paidFrom = occurrence ? c.paid[occurrence.month] : undefined
+  const due = occurrence?.date ?? nextOccurrence(c.dueDay, nextPayday(today, state.payday).getTime())
   const daysLeft = Math.round((due - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS)
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
   const short = chosen !== undefined && wouldOverdraw(chosen, state.txns, c.amount)
@@ -264,7 +275,8 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
             {c.name}
           </p>
           <p className="text-xs text-muted">
-            Due {ordinal(c.dueDay)} · pays from <span title={account?.nickname}>{account?.nickname ?? 'an account'}</span>
+            {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(due))} · pays from{' '}
+            <span title={account?.nickname}>{account?.nickname ?? 'an account'}</span>
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -275,12 +287,12 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
               Paid
             </p>
           ) : (
-            <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+            occurrence && <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
           )}
         </div>
       </div>
 
-      {paidFrom !== undefined ? (
+      {!occurrence ? null : paidFrom !== undefined ? (
         <p className="text-xs text-muted">Paid from {paidAccount?.nickname ?? 'an account'} this month.</p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -305,7 +317,7 @@ function CommitmentRow({ c, today }: { c: FixedCommitment; today: Date }) {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => confirmPaid(c.id, payFrom)}
+              onClick={() => confirmPaid(c.id, payFrom, occurrence.month)}
               className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Mark paid
@@ -446,9 +458,11 @@ function DebtsCard() {
         <p className="mt-3 text-sm text-muted">No debts added.</p>
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-border">
-          {state.debts.map(d => (
-            <DebtRow key={d.id} d={d} today={today} />
-          ))}
+          {state.debts.flatMap(d =>
+            withNextSlot(debtOccurrences(d.dueDay, today, state.payday)).map(o => (
+              <DebtRow key={`${d.id}-${o?.month ?? 'next'}`} d={d} occurrence={o} today={today} />
+            )),
+          )}
         </ul>
       )}
     </Card>
@@ -456,7 +470,7 @@ function DebtsCard() {
 }
 
 // Same pattern as a commitment: pay this period from the default account, or change it for this month.
-function DebtRow({ d, today }: { d: Debt; today: Date }) {
+function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; today: Date }) {
   const { state, payDebt } = useOrby()
   const [changing, setChanging] = useState(false)
   const [picked, setPicked] = useState('')
@@ -464,14 +478,9 @@ function DebtRow({ d, today }: { d: Debt; today: Date }) {
   const showPicker = changing || defaultAccount === undefined
   const payFrom = showPicker ? picked : (defaultAccount?.id ?? '')
   const chosen = state.accounts.find(a => a.id === payFrom)
-  const paidFrom = d.paid?.[periodKey(today, state.payday)]
+  const paidFrom = occurrence ? d.paid?.[occurrence.month] : undefined
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
-
-  const y = today.getUTCFullYear()
-  const m = today.getUTCMonth()
-  const todayMs = Date.UTC(y, m, today.getUTCDate())
-  const due = dayOf(y, m, d.dueDay)
-  const nextDue = due >= todayMs ? due : dayOf(y, m + 1, d.dueDay)
+  const nextDue = occurrence?.date ?? nextOccurrence(d.dueDay, nextPayday(today, state.payday).getTime())
 
   return (
     <li className="flex min-w-0 flex-col gap-3 py-3">
@@ -490,7 +499,7 @@ function DebtRow({ d, today }: { d: Debt; today: Date }) {
         </div>
       </div>
 
-      {paidFrom !== undefined ? (
+      {!occurrence ? null : paidFrom !== undefined ? (
         <p className="flex items-center gap-1 text-xs font-medium text-success">
           <Check aria-hidden="true" className="size-3.5" />
           Paid from {paidAccount?.nickname ?? 'an account'} this month.
@@ -522,7 +531,7 @@ function DebtRow({ d, today }: { d: Debt; today: Date }) {
             <button
               type="button"
               disabled={chosen === undefined}
-              onClick={() => payDebt(d.id, payFrom)}
+              onClick={() => payDebt(d.id, payFrom, occurrence.month)}
               className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Mark paid

@@ -8,7 +8,11 @@ import {
   maturityValue,
   netWorth,
   nextPayday,
-  periodKey,
+  periodStart,
+  occurrencesBetween,
+  periodOccurrences,
+  debtOccurrences,
+  nextOccurrence,
   safeToSpend,
   percentShares,
   parseRupees,
@@ -278,17 +282,79 @@ describe('safeToSpend and paid debts', () => {
   })
 })
 
-describe('periodKey', () => {
-  it('uses the previous December when today is before the payday', () => {
-    expect(periodKey(new Date('2027-01-05'), 28)).toBe('2026-12')
+describe('occurrences of a monthly due', () => {
+  it('clamps the due day to a short month and keys it by its calendar month', () => {
+    // Feb 2027 has 28 days, so a due on the 30th is the 28th.
+    expect(occurrencesBetween(30, Date.UTC(2027, 1, 1), Date.UTC(2027, 2, 1))).toEqual([
+      { month: '2027-02', date: Date.UTC(2027, 1, 28) },
+    ])
   })
 
-  it('uses the current month when today is the payday', () => {
-    expect(periodKey(new Date('2026-12-28'), 28)).toBe('2026-12')
+  it('drops an occurrence on the window end, which is exclusive', () => {
+    expect(occurrencesBetween(28, Date.UTC(2026, 10, 28), Date.UTC(2026, 11, 28))).toEqual([{ month: '2026-11', date: Date.UTC(2026, 10, 28) }])
   })
 
-  it('clamps the payday to the month end', () => {
-    expect(periodKey(new Date('2026-02-28'), 31)).toBe('2026-02')
+  it('gives a period with two occurrences both, and a period with none an empty list', () => {
+    // Payday 30 period [28 Feb, 30 Mar): Feb's clamped 28th and 29 Mar.
+    expect(periodOccurrences(29, new Date('2026-03-01'), 30).map(o => o.month)).toEqual(['2026-02', '2026-03'])
+    // Payday 30 period [30 Jan, 28 Feb) holds no 29th: Feb's clamped 28th falls on the exclusive end.
+    expect(periodOccurrences(29, new Date('2026-02-01'), 30)).toEqual([])
+  })
+
+  it('gives the first occurrence on or after a date, for a period that has none', () => {
+    expect(nextOccurrence(29, Date.UTC(2026, 1, 28))).toBe(Date.UTC(2026, 1, 28))
+    expect(nextOccurrence(15, Date.UTC(2026, 1, 28))).toBe(Date.UTC(2026, 2, 15))
+  })
+})
+
+describe('each monthly due belongs to exactly one pay period', () => {
+  it('puts every occurrence in exactly one period, for every payday and due day over 24 months', () => {
+    const from = Date.UTC(2026, 0, 1)
+    const to = Date.UTC(2027, 11, 31)
+    for (let payday = 1; payday <= 31; payday++) {
+      for (let dueDay = 1; dueDay <= 31; dueDay++) {
+        const seen = new Map<string, number>()
+        // Walk the periods from the one holding 1 Jan 2026 to the last one that starts by 31 Dec 2027.
+        for (let s = periodStart(new Date(from), payday); s <= to; s = nextPayday(new Date(s), payday).getTime()) {
+          for (const o of occurrencesBetween(dueDay, s, nextPayday(new Date(s), payday).getTime())) {
+            seen.set(o.month, (seen.get(o.month) ?? 0) + 1)
+          }
+        }
+        for (let m = 0; m < 24; m++) {
+          const month = new Date(Date.UTC(2026, m, 1)).toISOString().slice(0, 7)
+          expect(seen.get(month), `payday ${payday}, due ${dueDay}, ${month}`).toBe(1)
+        }
+      }
+    }
+  })
+
+  it('reserves a payday-31 / due-30 commitment once: never on 31 Mar, once from 30 Apr, whether paid or not', () => {
+    const rent = (paid: Record<string, string>): FixedCommitment => ({ id: 'c', name: 'Rent', group: 'rent', amount: 180000, dueDay: 30, accountId: 'a1', paid })
+    const base = { accounts: [bank('a1', 500000)], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, payday: 31 }
+    const at = (d: string, commitments: FixedCommitment[]) => safeToSpend({ ...base, commitments, today: new Date(d) })
+    // The period [30 Apr, 31 May) holds both 30 Apr and 30 May; the 30 Apr one is paid in the last two checks.
+    expect(at('2026-03-31', [rent({})])).toBe(500000)
+    expect(at('2026-04-30', [rent({})])).toBe(140000)
+    expect(at('2026-05-01', [rent({})])).toBe(140000)
+    expect(at('2026-04-30', [rent({ '2026-04': 'a1' })])).toBe(320000)
+    expect(at('2026-05-01', [rent({ '2026-04': 'a1' })])).toBe(320000)
+  })
+
+  it('reserves both occurrences of a two-occurrence period, and marking one paid leaves the other', () => {
+    const today = new Date('2026-03-01')
+    const c = (paid: Record<string, string>): FixedCommitment => ({ id: 'c', name: 'Phone', group: 'subscriptions', amount: 10000, dueDay: 29, accountId: 'a1', paid })
+    const base = { accounts: [bank('a1', 500000)], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today, payday: 30 }
+    expect(safeToSpend({ ...base, commitments: [c({})] })).toBe(480000)
+    expect(safeToSpend({ ...base, commitments: [c({ '2026-02': 'a1' })] })).toBe(490000)
+  })
+
+  it('counts a debt due from today to the next payday once, and not an earlier due in the period', () => {
+    const emi = { id: 'd', kind: 'emi' as const, name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay: 20 }
+    expect(debtOccurrences(20, new Date('2026-12-13'), 1).map(o => o.month)).toEqual(['2026-12'])
+    expect(debtOccurrences(5, new Date('2026-12-13'), 1)).toEqual([])
+    expect(
+      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts: [emi], savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-12-13'), payday: 1 }),
+    ).toBe(466000)
   })
 })
 

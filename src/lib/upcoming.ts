@@ -1,6 +1,5 @@
-import { dayOf, nextPayday, periodKey, periodStart } from './money'
+import { debtOccurrences, periodOccurrences } from './money'
 import type { OrbyState } from './sample-data'
-import type { FixedCommitment } from './types'
 
 const DAY_MS = 86_400_000
 
@@ -13,26 +12,10 @@ export interface Due {
   kind: 'commitment' | 'debt'
 }
 
-// The commitment's due date for the current period, as UTC midnight ms: its due day in the period's start month
-// (clamped to that month's length), or in the next month when that day has already passed. Always a real date, so
-// Coming up, Finance and safe to spend all count the same commitments.
-export function commitmentDue(c: FixedCommitment, today: Date, payday: number): number {
-  const start = periodStart(today, payday)
-  const startDate = new Date(start)
-  const y = startDate.getUTCFullYear()
-  const m = startDate.getUTCMonth()
-  const sameMonth = dayOf(y, m, c.dueDay)
-  return sameMonth >= start ? sameMonth : dayOf(y, m + 1, c.dueDay)
-}
-
-// `today` is UTC midnight for the local day (see localToday). Unpaid commitments for the current period
-// are listed on their due date within it; debt dues are listed from today up to the next payday.
+// `today` is UTC midnight for the local day (see localToday). Unpaid commitment occurrences in the current pay
+// period and unpaid debt dues from today to the next payday, each counted once (see money.ts occurrences).
 export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
   const t = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const end = nextPayday(today, state.payday).getTime()
-  const key = periodKey(today, state.payday)
-  const y = today.getUTCFullYear()
-  const m = today.getUTCMonth()
 
   const dues: Due[] = []
   const push = (d: Omit<Due, 'daysLeft' | 'date'> & { due: number }) =>
@@ -46,16 +29,15 @@ export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
     })
 
   for (const c of state.commitments) {
-    if (c.paid[key] !== undefined) continue
-    push({ id: c.id, name: c.name, amount: c.amount, kind: 'commitment', due: commitmentDue(c, today, state.payday) })
+    for (const o of periodOccurrences(c.dueDay, today, state.payday)) {
+      if (c.paid[o.month] === undefined) push({ id: c.id, name: c.name, amount: c.amount, kind: 'commitment', due: o.date })
+    }
   }
 
-  // Debts are only tracked when the debts module is on, and a debt paid for this period is no longer due.
+  // Debts are only tracked when the debts module is on.
   for (const d of state.modules.debts ? state.debts : []) {
-    if (d.paid?.[key] !== undefined) continue
-    for (const offset of [0, 1]) {
-      const due = dayOf(y, m + offset, d.dueDay)
-      if (due >= t && due < end) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due })
+    for (const o of debtOccurrences(d.dueDay, today, state.payday)) {
+      if (d.paid?.[o.month] === undefined) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due: o.date })
     }
   }
 

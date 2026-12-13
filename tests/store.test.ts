@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { keepUnreadableBackup, loadState, newId, orbyReducer, orbyStoreReducer, readState, sampleState } from '@/lib/store'
-import { accountBalance, holdingValue, localToday } from '@/lib/money'
+import { accountBalance, holdingValue, localToday, netWorth, netWorthInputs } from '@/lib/money'
+import type { OrbyState } from '@/lib/sample-data'
 
 const FIXED = new Date('2026-12-13T10:00:00Z')
 
@@ -90,6 +91,18 @@ describe('loadState checks added in the final review', () => {
     expect(edited(x => (x.commitments[0].dueDay = 0)).profile.name).toBe('Haniel')
   })
 
+  it('rejects a debt due day outside 1 to 31, like a commitment', () => {
+    expect(edited(x => (x.debts[0].dueDay = 0)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].dueDay = 32)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].dueDay = 15)).debts[0].dueDay).toBe(15)
+  })
+
+  it('rejects a date that is not a real calendar day, and keeps a real one', () => {
+    expect(edited(x => (x.txns[0].date = '2026-02-31')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.txns[0].date = '2026-13-01')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.txns[0].date = '2028-02-29')).txns[0].date).toBe('2028-02-29')
+  })
+
   it('rejects a debt paid map with non-text values, and accepts one keyed by period', () => {
     expect(edited(x => (x.debts[0].paid = { '2026-12': 7 })).profile.name).toBe('Haniel')
     expect(edited(x => (x.debts[0].paid = { '2026-12': 'acc-hdfc' })).debts[0].paid).toEqual({ '2026-12': 'acc-hdfc' })
@@ -108,13 +121,45 @@ describe('readState and the unreadable-data backup', () => {
     expect(readState(JSON.stringify(sampleState(FIXED))).recovered).toBe(false)
   })
 
-  it('keeps the raw text under a backup key, and never overwrites an existing backup', () => {
-    const store = new Map<string, string>()
+  const storeWith = (initial: Record<string, string> = {}) => {
+    const store = new Map<string, string>(Object.entries(initial))
     const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    return { store, fake }
+  }
+
+  it('keeps the raw text under the backup key and reports it kept', () => {
+    const { store, fake } = storeWith()
+    expect(keepUnreadableBackup(fake, '{bad')).toBe(true)
+    expect(store.get('orby:v1.backup')).toBe('{bad')
+  })
+
+  it('keeps a second, different unreadable copy under the next free key and leaves the first alone', () => {
+    const { store, fake } = storeWith()
     keepUnreadableBackup(fake, '{bad')
+    expect(keepUnreadableBackup(fake, '{worse')).toBe(true)
     expect(store.get('orby:v1.backup')).toBe('{bad')
-    keepUnreadableBackup(fake, '{worse')
-    expect(store.get('orby:v1.backup')).toBe('{bad')
+    expect(store.get('orby:v1.backup.2')).toBe('{worse')
+  })
+
+  it('reports the same text already held as kept, without writing again', () => {
+    const { store, fake } = storeWith({ 'orby:v1.backup': '{bad' })
+    const setItem = vi.spyOn(fake, 'setItem')
+    expect(keepUnreadableBackup(fake, '{bad')).toBe(true)
+    expect(setItem).not.toHaveBeenCalled()
+    expect(store.size).toBe(1)
+  })
+
+  it('reports not kept when the write fails, and never throws', () => {
+    const fake = { getItem: () => null, setItem: () => { throw new Error('quota') } }
+    expect(keepUnreadableBackup(fake, '{bad')).toBe(false)
+  })
+
+  it('reports not kept, and overwrites nothing, once ten copies are held', () => {
+    const initial = Object.fromEntries(['orby:v1.backup', ...Array.from({ length: 9 }, (_, i) => `orby:v1.backup.${i + 2}`)].map(k => [k, `old ${k}`]))
+    const { store, fake } = storeWith(initial)
+    expect(keepUnreadableBackup(fake, '{new')).toBe(false)
+    expect([...store.values()].includes('{new')).toBe(false)
+    expect(store.size).toBe(10)
   })
 })
 
@@ -172,7 +217,7 @@ describe('orbyReducer', () => {
     expect(next.txns.at(-1)).toMatchObject({ id: 'tx-new', type: 'expense', amount: 45050, litres: 4.2 })
   })
 
-  it('confirmPaid records the period key with the chosen account and adds one expense', () => {
+  it('confirmPaid records the occurrence month with the chosen account and adds one expense', () => {
     const s = sampleState(FIXED)
     const next = orbyReducer(s, {
       type: 'confirmPaid',
@@ -180,6 +225,7 @@ describe('orbyReducer', () => {
       today: '2026-12-13',
       commitmentId: 'com-rent',
       accountId: 'acc-icici',
+      month: '2026-12',
     })
     const rent = next.commitments.find(c => c.id === 'com-rent')!
     expect(rent.paid['2026-12']).toBe('acc-icici')
@@ -202,8 +248,14 @@ describe('orbyReducer', () => {
       today: '2026-12-13',
       commitmentId: 'com-netflix',
       accountId: 'acc-hdfc',
+      month: '2026-12',
     })
     expect(next).toBe(s)
+  })
+
+  it('confirmPaid ignores a month that is not an occurrence in the current period', () => {
+    const s = sampleState(FIXED)
+    expect(orbyReducer(s, { type: 'confirmPaid', id: 'tx-x', today: '2026-12-13', commitmentId: 'com-rent', accountId: 'acc-icici', month: '2026-11' })).toBe(s)
   })
 })
 
@@ -262,19 +314,33 @@ describe('money dates are real and not in the future', () => {
 
 describe('payDebt', () => {
   const s = sampleState(FIXED)
-  const pay = { type: 'payDebt' as const, id: 'tx-cc', today: '2026-12-13', debtId: 'debt-cc' }
+  const pay = { type: 'payDebt' as const, id: 'tx-cc', today: '2026-12-13', debtId: 'debt-cc', month: '2026-12' }
+  const netWorthOf = (st: OrbyState) => netWorth({ accounts: st.accounts, txns: st.txns, usdInr: st.usdInr.rate, ...netWorthInputs(st) }).total
 
-  it('records the monthly due as an expense from the chosen account and marks it paid for the period', () => {
+  it('records the monthly due as an expense from the chosen account and marks it paid for the occurrence', () => {
     const next = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
     expect(next.debts.find(d => d.id === 'debt-cc')?.paid).toEqual({ '2026-12': 'acc-icici' })
     expect(next.txns.at(-1)).toMatchObject({ id: 'tx-cc', type: 'expense', amount: 185000, accountId: 'acc-icici', category: 'other', note: 'Credit card' })
   })
 
-  it('does nothing when the debt is already paid this period, or the account or debt is unknown', () => {
+  it('lowers the debt owed by the amount paid, so paying a debt keeps net worth the same', () => {
+    const next = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
+    expect(next.debts.find(d => d.id === 'debt-cc')?.owed).toBe(1845000 - 185000)
+    expect(accountBalance(s.accounts[1], next.txns)).toBe(accountBalance(s.accounts[1], s.txns) - 185000)
+    expect(netWorthOf(next)).toBe(netWorthOf(s))
+  })
+
+  it('floors the owed amount at zero', () => {
+    const small = { ...s, debts: s.debts.map(d => (d.id === 'debt-cc' ? { ...d, owed: 100000 } : d)) }
+    expect(orbyReducer(small, { ...pay, accountId: 'acc-icici' }).debts.find(d => d.id === 'debt-cc')?.owed).toBe(0)
+  })
+
+  it('does nothing when the debt is already paid for that occurrence, or the account, debt or occurrence is unknown', () => {
     const once = orbyReducer(s, { ...pay, accountId: 'acc-icici' })
     expect(orbyReducer(once, { ...pay, id: 'tx-dup', accountId: 'acc-hdfc' })).toBe(once)
     expect(orbyReducer(s, { ...pay, accountId: 'acc-nope' })).toBe(s)
     expect(orbyReducer(s, { ...pay, debtId: 'debt-nope', accountId: 'acc-icici' })).toBe(s)
+    expect(orbyReducer(s, { ...pay, month: '2026-11', accountId: 'acc-icici' })).toBe(s)
   })
 })
 

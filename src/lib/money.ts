@@ -133,16 +133,46 @@ export function periodStart(today: Date, payday: number): number {
   return p > t ? dayOf(y, m - 1, payday) : p
 }
 
-// Period key for commitments: YYYY-MM of the most recent payday on or before today.
-export function periodKey(today: Date, payday: number): string {
-  return new Date(periodStart(today, payday)).toISOString().slice(0, 7)
-}
-
 // The first payday strictly after today, as UTC midnight.
 export function nextPayday(today: Date, payday: number): Date {
   const { y, m, t } = utcParts(today)
   const p = dayOf(y, m, payday)
   return new Date(p > t ? p : dayOf(y, m + 1, payday))
+}
+
+// One occurrence of a monthly due. `month` (YYYY-MM of its date) is the key its paid record is stored under.
+export interface Occurrence {
+  month: string
+  date: number // UTC midnight ms
+}
+
+// The occurrences of a due day (clamped to each month's length) that fall in [from, until). Windows are under a
+// month, so this month and the next cover every one.
+export function occurrencesBetween(dueDay: number, from: number, until: number): Occurrence[] {
+  const f = new Date(from)
+  const out: Occurrence[] = []
+  for (const offset of [0, 1]) {
+    const date = dayOf(f.getUTCFullYear(), f.getUTCMonth() + offset, dueDay)
+    if (date >= from && date < until) out.push({ month: new Date(date).toISOString().slice(0, 7), date })
+  }
+  return out
+}
+
+// Commitments: every occurrence inside the pay period holding today, [periodStart, nextPayday). Zero, one or two.
+export function periodOccurrences(dueDay: number, today: Date, payday: number): Occurrence[] {
+  return occurrencesBetween(dueDay, periodStart(today, payday), nextPayday(today, payday).getTime())
+}
+
+// Debts: occurrences from today up to the next payday, so a due earlier in the period is not counted again.
+export function debtOccurrences(dueDay: number, today: Date, payday: number): Occurrence[] {
+  return occurrencesBetween(dueDay, utcParts(today).t, nextPayday(today, payday).getTime())
+}
+
+// The first occurrence on or after `from`, shown for a period that has none.
+export function nextOccurrence(dueDay: number, from: number): number {
+  const f = new Date(from)
+  const d = dayOf(f.getUTCFullYear(), f.getUTCMonth(), dueDay)
+  return d >= from ? d : dayOf(f.getUTCFullYear(), f.getUTCMonth() + 1, dueDay)
 }
 
 export function safeToSpend(i: {
@@ -155,22 +185,14 @@ export function safeToSpend(i: {
   today: Date
   payday: number
 }): number {
-  const { y, m, t } = utcParts(i.today)
-  const end = nextPayday(i.today, i.payday).getTime()
-  const key = periodKey(i.today, i.payday)
-
   const balance = sum(i.accounts.map(a => accountBalance(a, i.txns)))
-  const unpaid = sum(i.commitments.filter(c => c.paid[key] === undefined).map(c => c.amount))
-  // Debt dues in [today, next payday); a due on the next payday belongs to the next period. A window is under a month, so this month and the next cover it.
-  let debtDues = 0
-  for (const d of i.debts) {
-    // Paid for this period: its cash has already left an account, so nothing is reserved again.
-    if (d.paid?.[key] !== undefined) continue
-    for (const offset of [0, 1]) {
-      const due = dayOf(y, m + offset, d.dueDay)
-      if (due >= t && due < end) debtDues += d.monthlyDue
-    }
-  }
+  // Each unpaid occurrence in this period is reserved once; a paid one has already left an account.
+  const unpaid = sum(
+    i.commitments.map(c => c.amount * periodOccurrences(c.dueDay, i.today, i.payday).filter(o => c.paid[o.month] === undefined).length),
+  )
+  const debtDues = sum(
+    i.debts.map(d => d.monthlyDue * debtOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
+  )
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
 
   return balance - unpaid - debtDues - setAside

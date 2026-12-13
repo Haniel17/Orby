@@ -1,4 +1,4 @@
-import { holdingValue, localToday, periodKey } from './money'
+import { holdingValue, localToday } from './money'
 import type {
   Account,
   Category,
@@ -73,7 +73,8 @@ export function sampleState(today: Date = localToday()): OrbyState {
   const on = (n: number) => iso(Date.UTC(y, m, Math.min(n, dom)))
   const ahead = (days: number) => iso(Date.UTC(y, m, dom + days))
   const todayStr = on(dom)
-  const key = periodKey(today, PAYDAY)
+  // Payday 1 makes each period a calendar month, so this month is the occurrence month of Netflix's and Spotify's dues.
+  const key = today.toISOString().slice(0, 7)
 
   const hold = (h: Omit<Holding, 'priceDate' | 'history'>): Holding => {
     const base = { ...h, priceDate: todayStr, history: [] as number[] }

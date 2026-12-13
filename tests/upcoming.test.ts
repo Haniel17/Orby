@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { commitmentDue, upcomingDues } from '@/lib/upcoming'
+import { upcomingDues } from '@/lib/upcoming'
 import { safeToSpend } from '@/lib/money'
 import { sampleState, type OrbyState } from '@/lib/sample-data'
 import type { Debt, FixedCommitment } from '@/lib/types'
@@ -7,19 +7,27 @@ import type { Debt, FixedCommitment } from '@/lib/types'
 const TODAY = new Date('2026-12-13T00:00:00Z')
 
 describe('month-end due dates', () => {
-  // Payday 31 on 31 Mar: the period runs 31 Mar to 30 Apr (April has no 31st). A 30th-of-month due has a real date.
+  // Payday 31 on 31 Mar: the period runs 31 Mar to 30 Apr (April has no 31st), so the 30 Apr due is the next period's.
   const mar31 = new Date('2026-03-31T00:00:00Z')
   const rent: FixedCommitment = { id: 'c', name: 'Rent', group: 'rent', amount: 180000, dueDay: 30, accountId: 'acc-hdfc', paid: {} }
 
-  it('gives a due day past the period start a real date within the month', () => {
-    expect(commitmentDue(rent, mar31, 31)).toBe(Date.UTC(2026, 3, 30))
+  it('leaves a due on the next payday out of this period, so Coming up and safe to spend both skip it', () => {
+    const s = { ...withItems([rent]), payday: 31 }
+    expect(upcomingDues(s, mar31)).toEqual([])
+    const base = { accounts: [{ id: 'acc-hdfc', name: 'HDFC', nickname: 'Main', kind: 'bank' as const, openingBalance: 500000 }], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today: mar31, payday: 31 }
+    expect(safeToSpend({ ...base, commitments: [rent] })).toBe(500000)
   })
 
-  it('lists it in Coming up with a day count, the same as safe to spend deducts it', () => {
+  it('lists it in the period that holds its date, with a day count, in Coming up and safe to spend', () => {
+    const apr30 = new Date('2026-04-30T00:00:00Z')
     const s = { ...withItems([rent]), payday: 31 }
-    expect(upcomingDues(s, mar31)).toEqual([{ id: 'c', name: 'Rent', amount: 180000, date: '2026-04-30', daysLeft: 30, kind: 'commitment' }])
-    const base = { accounts: [{ id: 'acc-hdfc', name: 'HDFC', nickname: 'Main', kind: 'bank' as const, openingBalance: 500000 }], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today: mar31, payday: 31 }
-    expect(safeToSpend({ ...base, commitments: [rent] })).toBe(500000 - 180000)
+    // The period [30 Apr, 31 May) holds 30 Apr and 30 May, so the rent is due twice in it.
+    expect(upcomingDues(s, apr30)).toEqual([
+      { id: 'c', name: 'Rent', amount: 180000, date: '2026-04-30', daysLeft: 0, kind: 'commitment' },
+      { id: 'c', name: 'Rent', amount: 180000, date: '2026-05-30', daysLeft: 30, kind: 'commitment' },
+    ])
+    const base = { accounts: [{ id: 'acc-hdfc', name: 'HDFC', nickname: 'Main', kind: 'bank' as const, openingBalance: 500000 }], txns: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today: apr30, payday: 31 }
+    expect(safeToSpend({ ...base, commitments: [rent] })).toBe(500000 - 2 * 180000)
   })
 
   it('leaves out a debt already paid for this period', () => {
@@ -124,5 +132,17 @@ describe('upcomingDues', () => {
     expect(upcomingDues(s, feb10)).toEqual([
       { id: 'c', name: 'Rent', amount: 10000, date: '2027-01-31', daysLeft: -10, kind: 'commitment' },
     ])
+  })
+
+  it('lists both occurrences of a two-occurrence period, and paying one leaves the other', () => {
+    // Payday 30 period [28 Feb, 30 Mar) holds Feb's clamped 28th and 29 Mar.
+    const today = new Date('2026-03-01T00:00:00Z')
+    const phone = (paid: Record<string, string>) => commitment({ id: 'c', name: 'Phone', dueDay: 29, paid })
+    const withPayday = (cs: FixedCommitment[]) => ({ ...withItems(cs), payday: 30 })
+    expect(upcomingDues(withPayday([phone({})]), today).map(d => [d.date, d.daysLeft])).toEqual([
+      ['2026-02-28', -1],
+      ['2026-03-29', 28],
+    ])
+    expect(upcomingDues(withPayday([phone({ '2026-02': 'acc-icici' })]), today).map(d => d.date)).toEqual(['2026-03-29'])
   })
 })
