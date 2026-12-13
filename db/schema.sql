@@ -13,3 +13,7 @@ create index "verification_identifier_idx" on "verification" ("identifier");
 -- Each person's whole Orby state (the same JSON the app keeps on the device), checked by src/lib/saved-state.ts
 -- before it is written. Deleting the user deletes it.
 create table "orby_state" ("userId" text not null primary key references "user" ("id") on delete cascade, "state" jsonb not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null, "revision" bigint not null default 1);
+
+-- Trail, the daily puzzle (src/app/api/trail/route.ts, which also creates this table if it is missing): when each
+-- person started each day's puzzle and how long they took to solve it (null until solved).
+create table "orby_trail" ("userId" text not null references "user" ("id") on delete cascade, "day" date not null, "startedAt" timestamptz not null default now(), "ms" integer, primary key ("userId", "day"));

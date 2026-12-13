@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Check, Puzzle } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { MarketClock } from '@/components/market-clock'
@@ -162,6 +162,20 @@ export function HomeDashboard() {
       </div>
 
       {on('investments') && <MarketClock />}
+
+      <Link
+        href="/play"
+        className={`flex min-w-0 items-center gap-4 rounded-card bg-pastel-2 p-5 text-on-pastel transition-transform active:scale-[0.99] ${focusRing}`}
+      >
+        <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl bg-on-pastel text-pastel-2">
+          <Puzzle className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-semibold">Today’s Trail</span>
+          <span className="block text-sm">Join every square in number order. See who’s fastest.</span>
+        </span>
+        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+      </Link>
 
       <SubscriptionReminders />
 

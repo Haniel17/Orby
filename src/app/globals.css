@@ -293,3 +293,33 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
     transform: scaleX(0);
   }
 }
+
+/* Trail (components/trail-screen.tsx): the line's end breathes while drawing; a finished board gives one happy bounce
+   and the result card rises in. */
+.trail-head {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: trail-head 1.4s ease-in-out infinite;
+}
+@keyframes trail-head {
+  50% {
+    transform: scale(1.35);
+  }
+}
+.trail-done {
+  animation: trail-done 600ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes trail-done {
+  40% {
+    transform: scale(1.035);
+  }
+}
+.trail-win {
+  animation: trail-win 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes trail-win {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

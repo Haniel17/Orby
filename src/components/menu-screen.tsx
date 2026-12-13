@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Sun,
   Pencil,
+  Puzzle,
   ShieldCheck,
   Target,
   UserRound,
@@ -106,6 +107,9 @@ export function MenuScreen() {
               detail={state.goals.length ? `${state.goals.length} on the go` : 'None yet'}
             />
           </Group>
+          <Group id="play" title="Play">
+            <LinkRow href="/play" Icon={Puzzle} tone="bg-pastel-2" label="Trail" detail="Today’s puzzle and leaderboard" />
+          </Group>
           <Group id="modules" title="Modules">
             <ModuleSwitches />
           </Group>
@@ -179,6 +183,7 @@ function AccountRow() {
     try {
       localStorage.removeItem(KEY)
       localStorage.removeItem(UNSENT_KEY)
+      for (const k of Object.keys(localStorage)) if (k.startsWith('orby:trail:')) localStorage.removeItem(k) // Trail lines (trail-screen.tsx)
     } catch {
       // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
     }
