@@ -122,6 +122,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     isObj(x.modules) &&
     isBool(x.modules.debts) &&
     isBool(x.modules.investments) &&
+    (['work', 'tasks', 'planner', 'goals'] as const).every(k => (x.modules as Obj)[k] === undefined || isBool((x.modules as Obj)[k])) &&
     isObj(x.lastAccountByCategory) &&
     all(x.accounts, isAccount) &&
     all(x.txns, isTxn) &&

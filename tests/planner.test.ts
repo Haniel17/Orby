@@ -152,4 +152,13 @@ describe('itemsOn', () => {
     const state = { ...s, modules: { ...s.modules, debts: false }, debts: [{ ...s.debts[0], dueDay: 15 }], commitments: [] }
     expect(itemsOn(state, utc('2026-12-15')).filter(i => i.kind === 'due')).toEqual([])
   })
+  it('leaves out work shifts when the work module is off', () => {
+    const s = sampleState(FIXED)
+    const state = {
+      ...s,
+      modules: { ...s.modules, work: false },
+      schedule: { kind: 'weekly' as const, days: [1], start: '09:00', end: '17:00' },
+    }
+    expect(itemsOn(state, utc('2026-12-14')).some(i => i.kind === 'shift')).toBe(false)
+  })
 })

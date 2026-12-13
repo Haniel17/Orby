@@ -5,6 +5,8 @@ import Link from 'next/link'
 import {
   Bell,
   Briefcase,
+  CalendarDays,
+  ListChecks,
   Camera,
   ChevronRight,
   CreditCard,
@@ -29,7 +31,7 @@ import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
 import { authClient } from '@/lib/auth-client'
 import { KEY, UNSENT_KEY } from '@/lib/saved-state'
-import type { Theme } from '@/lib/sample-data'
+import { moduleOn, type ModuleKey, type Theme } from '@/lib/sample-data'
 import { useOrby } from '@/lib/store'
 
 const NAME_MAX = 60
@@ -130,18 +132,20 @@ export function MenuScreen() {
           <Group id="appearance" title="Appearance">
             <AppearanceRow />
           </Group>
-          <Group id="work-schedule" title="Work schedule">
-            <div className="flex flex-col gap-4 p-3">
-              <div className="flex items-center gap-3">
-                <Tile Icon={Briefcase} tone="bg-pastel-3" />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-text">Your shifts</span>
-                  <span className="block text-sm text-muted">Shown on Home and in the planner</span>
-                </span>
+          {moduleOn(state.modules, 'work') && (
+            <Group id="work-schedule" title="Work schedule">
+              <div className="flex flex-col gap-4 p-3">
+                <div className="flex items-center gap-3">
+                  <Tile Icon={Briefcase} tone="bg-pastel-3" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-text">Your shifts</span>
+                    <span className="block text-sm text-muted">Shown on Home and in the planner</span>
+                  </span>
+                </div>
+                <ScheduleEditor />
               </div>
-              <ScheduleEditor />
-            </div>
-          </Group>
+            </Group>
+          )}
           <Group id="notifications" title="Notifications">
             <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
               <Tile Icon={Bell} tone="bg-pastel-1" />
@@ -433,10 +437,14 @@ function ProfileHero() {
   )
 }
 
-const MODULES = [
-  { key: 'debts' as const, label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
+const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; tone: string }[] = [
+  { key: 'work', label: 'Work shifts', hint: 'Shows your shifts on Home and in the planner', Icon: Briefcase, tone: 'bg-pastel-3' },
+  { key: 'planner', label: 'Planner', hint: 'Shows the Planner tab and Today on Home', Icon: CalendarDays, tone: 'bg-pastel-4' },
+  { key: 'tasks', label: 'Tasks', hint: 'Shows Tasks, the checklist and task progress', Icon: ListChecks, tone: 'bg-pastel-2' },
+  { key: 'goals', label: 'Savings goals', hint: 'Shows goals in Finance and on Home', Icon: Target, tone: 'bg-pastel-1' },
+  { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
-    key: 'investments' as const,
+    key: 'investments',
     label: 'Investments',
     hint: 'Shows the Invest tab and counts holdings',
     Icon: LineChart,
@@ -449,7 +457,7 @@ function ModuleSwitches() {
   return (
     <div className="flex flex-col">
       {MODULES.map(r => {
-        const on = state.modules[r.key]
+        const on = moduleOn(state.modules, r.key)
         return (
           <div key={r.key} className="flex min-h-14 items-center gap-3 px-3 py-2.5">
             <Tile Icon={r.Icon} tone={r.tone} />
@@ -477,7 +485,7 @@ function ModuleSwitches() {
           </div>
         )
       })}
-      <p className="px-3 pt-1 pb-2 text-xs text-muted">Turning a module off keeps its data.</p>
+      <p className="px-3 pt-1 pb-2 text-xs text-muted">Switch off anything you don&apos;t use. Turning a module off keeps its data.</p>
     </div>
   )
 }

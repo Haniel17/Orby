@@ -17,7 +17,7 @@ import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { applyPurchase, checkFd, checkPurchase, toFd, updatePrice, type FdInput, type PurchaseInput } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
-import { emptyState, sampleState, THEMES, type OrbyState, type Theme } from './sample-data'
+import { emptyState, sampleState, THEMES, type ModuleKey, type OrbyState, type Theme } from './sample-data'
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
@@ -71,7 +71,7 @@ export type OrbyAction =
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string; month: string }
   | { type: 'payDebt'; id: string; today: string; debtId: string; accountId: string; month: string }
   | { type: 'setPhoto'; dataUrl?: string }
-  | { type: 'setModule'; key: 'debts' | 'investments'; on: boolean }
+  | { type: 'setModule'; key: ModuleKey; on: boolean }
   | { type: 'addPlannerEntry'; id: string; entry: PlannerInput }
   | { type: 'updatePlannerEntry'; id: string; entry: PlannerInput }
   | { type: 'removePlannerEntry'; id: string }
@@ -358,7 +358,7 @@ export interface OrbyApi {
   setReversed(id: string, reversed: boolean): void
   confirmPaid(commitmentId: string, accountId: string, month: string): void
   setPhoto(dataUrl?: string): void
-  setModule(k: 'debts' | 'investments', on: boolean): void
+  setModule(k: ModuleKey, on: boolean): void
   addPlannerEntry(i: PlannerInput): void
   updatePlannerEntry(id: string, i: PlannerInput): void
   removePlannerEntry(id: string): void

@@ -12,6 +12,7 @@ import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStar
 import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
+import { moduleOn, type ModuleKey } from '@/lib/sample-data'
 import { SubscriptionReminders } from '@/components/subscriptions'
 import { HeroTile, ProgressTile, TileRow, TileSection } from '@/components/tiles'
 import { localNow, reminderStatus, sortTasks, weekProgress } from '@/lib/tasks'
@@ -63,8 +64,9 @@ export function HomeDashboard() {
     payday: state.payday,
   })
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
+  const on = (k: ModuleKey) => moduleOn(state.modules, k)
   const week = weekProgress(state.tasks, localNow(now).slice(0, 10))
-  const remindersDue = state.tasks.filter(t => reminderStatus(t, localNow(now)) === 'due').length
+  const remindersDue = !on('tasks') ? 0 : state.tasks.filter(t => reminderStatus(t, localNow(now)) === 'due').length
 
   // This pay period's spending and its biggest category, and this month's income against spending.
   const from = isoOf(new Date(periodStart(today, state.payday)))
@@ -87,16 +89,18 @@ export function HomeDashboard() {
         <HeaderIcons remindersDue={remindersDue} />
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <HeroTile
-          label={week.label}
-          done={week.done}
-          total={week.total}
-          unit="tasks done"
-          href="/tasks"
-          action={week.total === 0 ? 'Add a task' : 'Keep going'}
-        />
-        {state.goals.length > 0 && (
+      <div className="grid gap-5 empty:hidden lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        {on('tasks') && (
+          <HeroTile
+            label={week.label}
+            done={week.done}
+            total={week.total}
+            unit="tasks done"
+            href="/tasks"
+            action={week.total === 0 ? 'Add a task' : 'Keep going'}
+          />
+        )}
+        {on('goals') && state.goals.length > 0 && (
           <TileSection id="goals-heading" title="Savings goals" href="/finance/goals">
             <TileRow>
               {state.goals.slice(0, GOALS_SHOWN).map(g => (
@@ -159,8 +163,8 @@ export function HomeDashboard() {
       <SubscriptionReminders />
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 [&>section]:h-full">
-        <TodayCard today={today} />
-        <ChecklistCard now={localNow(now)} />
+        {on('planner') && <TodayCard today={today} />}
+        {on('tasks') && <ChecklistCard now={localNow(now)} />}
         <ComingUpCard today={today} />
       </div>
     </div>
@@ -427,7 +431,7 @@ function TodayCard({ today }: { today: Date }) {
   const { state } = useOrby()
   const todayIso = isoOf(today)
   const rows = [
-    ...shiftsBetween(state.schedule, today, today).map(s => ({
+    ...(moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, today, today) : []).map(s => ({
       key: `shift-${s.date}`,
       time: `${s.start}–${s.end}`,
       title: 'Work shift',

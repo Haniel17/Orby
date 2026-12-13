@@ -42,6 +42,14 @@ describe('loadState shape checks', () => {
       expect(loadState(JSON.stringify(bad)).profile.name).toBe('')
     }
   })
+  it('loads saves without the newer module switches, and rejects a switch that is not true or false', () => {
+    const s = sampleState(FIXED)
+    expect(loadState(JSON.stringify({ ...s, profile: { name: 'Other' }, modules: { debts: true, investments: true } })).profile.name).toBe(
+      'Other',
+    )
+    expect(loadState(JSON.stringify({ ...s, profile: { name: 'Other' }, modules: { ...s.modules, work: false } })).modules.work).toBe(false)
+    expect(loadState(JSON.stringify({ ...s, profile: { name: 'Other' }, modules: { ...s.modules, work: 'no' } })).profile.name).toBe('')
+  })
 })
 
 // A valid base with name 'Other', so a fallback to sample shows 'Haniel' and an accepted edit shows its own value.

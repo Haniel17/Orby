@@ -18,12 +18,12 @@ import {
 } from 'lucide-react'
 import { accountBalance, formatINR } from '@/lib/money'
 import { useOrby } from '@/lib/store'
-import type { OrbyState } from '@/lib/sample-data'
+import { moduleOn, type ModuleKey, type OrbyState } from '@/lib/sample-data'
 
 export interface FinanceSection {
   href: string
   label: string
-  module?: 'debts' | 'investments'
+  module?: ModuleKey
 }
 
 // Every Finance page, in hub order. The menu sheet lists the same pages.
@@ -32,7 +32,7 @@ export const FINANCE_SECTIONS: FinanceSection[] = [
   { href: '/finance/transactions', label: 'Transactions' },
   { href: '/finance/accounts', label: 'Accounts' },
   { href: '/finance/budgets', label: 'Budgets' },
-  { href: '/finance/goals', label: 'Savings goals' },
+  { href: '/finance/goals', label: 'Savings goals', module: 'goals' },
   { href: '/finance/subscriptions', label: 'Subscriptions' },
   { href: '/finance/bills', label: 'Bills' },
   { href: '/finance/debts', label: 'Debts', module: 'debts' },
@@ -67,7 +67,7 @@ const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string 
 // The Finance overview's way into every section: one button each, with a live figure.
 export function FinanceHub() {
   const { state } = useOrby()
-  const sections = FINANCE_SECTIONS.filter(s => DETAIL[s.href] && (s.module === undefined || state.modules[s.module]))
+  const sections = FINANCE_SECTIONS.filter(s => DETAIL[s.href] && (s.module === undefined || moduleOn(state.modules, s.module)))
   // The last tile stretches over whatever its row leaves empty: two columns on phones, three from 768px.
   const lastSpan = `${sections.length % 2 === 1 ? 'col-span-2' : ''} ${['md:col-span-1', 'md:col-span-3', 'md:col-span-2'][sections.length % 3]}`
   return (

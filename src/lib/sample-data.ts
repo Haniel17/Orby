@@ -19,6 +19,11 @@ import type {
 export type Theme = 'system' | 'light' | 'dark'
 export const THEMES: Theme[] = ['system', 'light', 'dark']
 
+// Parts of the app a person can switch off. The newer ones are optional: missing means on, so older saves load unchanged.
+export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals'
+export type Modules = { debts: boolean; investments: boolean } & Partial<Record<'work' | 'tasks' | 'planner' | 'goals', boolean>>
+export const moduleOn = (modules: Modules, key: ModuleKey) => modules[key] !== false
+
 export interface OrbyState {
   version: 1
   profile: { name: string; photo?: string }
@@ -39,7 +44,7 @@ export interface OrbyState {
   budgets: Budgets
   goals: Goal[]
   schedule: SchedulePattern
-  modules: { debts: boolean; investments: boolean }
+  modules: Modules
   lastAccountByCategory: Partial<Record<Category, string>>
   theme?: Theme
 }

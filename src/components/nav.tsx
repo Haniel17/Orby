@@ -32,20 +32,21 @@ import {
 } from 'lucide-react'
 import { FINANCE_SECTIONS } from '@/components/finance-tabs'
 import { useOrbyOptional } from '@/lib/store'
+import type { ModuleKey } from '@/lib/sample-data'
 
 // `full` is the page's whole name, shown when the side rail opens; the phone bar keeps the short label.
-type Item = { href: string; label: string; full?: string; Icon: LucideIcon; module?: 'investments' }
+type Item = { href: string; label: string; full?: string; Icon: LucideIcon; module?: ModuleKey }
 
 // Module routes drop out of the bar when their module is off; the data stays.
 const MAIN: Item[] = [
   { href: '/finance', label: 'Finance', Icon: Wallet },
-  { href: '/planner', label: 'Planner', Icon: CalendarDays },
+  { href: '/planner', label: 'Planner', Icon: CalendarDays, module: 'planner' },
   { href: '/home', label: 'Home', Icon: House },
   { href: '/investments', label: 'Invest', full: 'Investments', Icon: ChartLine, module: 'investments' },
 ]
 // On phones these live in the pull-out menu; from 768px they sit in the side menu.
 const MORE: Item[] = [
-  { href: '/tasks', label: 'Tasks', Icon: ListChecks },
+  { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
@@ -88,8 +89,10 @@ export function AppNav() {
   const pathname = usePathname()
   // Null until the stored state is read; the nav then shows every item, as before.
   const orby = useOrbyOptional()
-  const main = MAIN.filter(i => i.module === undefined || orby?.state.modules[i.module] !== false)
-  const moreActive = MORE.some(i => isActive(pathname, i.href))
+  const shown = (i: Item) => i.module === undefined || orby?.state.modules[i.module] !== false
+  const main = MAIN.filter(shown)
+  const more = MORE.filter(shown)
+  const moreActive = more.some(i => isActive(pathname, i.href))
   const [open, setOpen] = useState(false)
   const activeIndex = main.findIndex(i => isActive(pathname, i.href))
 
@@ -169,7 +172,7 @@ export function AppNav() {
       </div>
 
       <ul className="hidden md:my-auto md:flex md:flex-col md:gap-3">
-        {[...main, ...MORE.filter(i => i.href !== '/menu')].map(item => (
+        {[...main, ...more.filter(i => i.href !== '/menu')].map(item => (
           <li key={item.href}>{link(item)}</li>
         ))}
       </ul>
@@ -206,7 +209,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const orby = useOrbyOptional()
   const modules = orby?.state.modules
   const openTasks = orby?.state.tasks.filter(t => !t.done).length
-  const on = (m?: 'debts' | 'investments') => m === undefined || modules?.[m] !== false
+  const on = (m?: ModuleKey) => m === undefined || modules?.[m] !== false
 
   // Opening shows the dialog and its CSS grow-in runs. Closing marks it data-closing so it shrinks back into the button,
   // and only then really closes it (straight away when the user asks for less motion).
@@ -320,14 +323,18 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     {
       title: 'Plan',
       links: [
-        { href: '/planner', label: 'Planner', Icon: CalendarDays },
-        {
-          href: '/tasks',
-          label: 'Tasks',
-          Icon: ListChecks,
-          detail: openTasks === undefined ? undefined : openTasks === 0 ? 'All done' : `${openTasks} to do`,
-        },
-        { href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock },
+        ...(on('planner') ? [{ href: '/planner', label: 'Planner', Icon: CalendarDays }] : []),
+        ...(on('tasks')
+          ? [
+              {
+                href: '/tasks',
+                label: 'Tasks',
+                Icon: ListChecks,
+                detail: openTasks === undefined ? undefined : openTasks === 0 ? 'All done' : `${openTasks} to do`,
+              },
+            ]
+          : []),
+        ...(on('work') ? [{ href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock }] : []),
       ],
     },
     {

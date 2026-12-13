@@ -1,8 +1,13 @@
 import type { Metadata } from 'next'
+import { ModuleRoute } from '@/components/module-route'
 import { GoalsScreen } from '@/components/plans-screens'
 
 export const metadata: Metadata = { title: 'Savings goals · Orby' }
 
 export default function GoalsPage() {
-  return <GoalsScreen />
+  return (
+    <ModuleRoute module="goals" title="Savings goals">
+      <GoalsScreen />
+    </ModuleRoute>
+  )
 }

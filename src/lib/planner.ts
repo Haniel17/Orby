@@ -1,6 +1,6 @@
 import { dayOf } from './money'
 import { isIsoDate, isTime, shiftsBetween } from './schedule'
-import type { OrbyState } from './sample-data'
+import { moduleOn, type OrbyState } from './sample-data'
 import type { PlannerEntry } from './types'
 
 export type PlannerKind = PlannerEntry['kind']
@@ -118,9 +118,11 @@ export function itemsOn(state: OrbyState, date: Date): PlanItem[] {
     .filter(e => e.date === iso)
     .map(e => ({ key: e.id, kind: e.kind, title: e.title, start: e.start, end: e.end, entryId: e.id }))
 
-  for (const s of shiftsBetween(state.schedule, addDays(date, -1), date)) {
+  // Someone who doesn't work switches shifts off; the pattern is kept for later.
+  for (const s of moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, addDays(date, -1), date) : []) {
     if (s.date === iso) items.push({ key: `shift-${iso}`, kind: 'shift', title: 'Work shift', start: s.start, end: s.end })
-    else if (s.end < s.start) items.push({ key: `shift-${s.date}-tail`, kind: 'shift', title: 'Work shift, continued', start: '00:00', end: s.end })
+    else if (s.end < s.start)
+      items.push({ key: `shift-${s.date}-tail`, kind: 'shift', title: 'Work shift, continued', start: '00:00', end: s.end })
   }
 
   const t = date.getTime()

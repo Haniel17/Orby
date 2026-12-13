@@ -17,7 +17,7 @@ import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
 import { dayOf, localToday } from '@/lib/money'
 import { addDays, isoOf, itemsOn, minuteSpan, mondayOf, monthWeeks, splitClusters, type PlanItem, type Span } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
-import type { OrbyState } from '@/lib/sample-data'
+import { moduleOn, type OrbyState } from '@/lib/sample-data'
 
 type View = 'day' | 'month'
 
@@ -101,14 +101,16 @@ export function PlannerScreen() {
             <Plus aria-hidden="true" className="size-4" />
             Add event
           </button>
-          <Link
-            href="/menu#work-schedule"
-            aria-label="Edit work schedule"
-            title="Work schedule"
-            className={`grid size-11 place-items-center rounded-pill bg-surface text-text hover:bg-surface-2 ${focusRing}`}
-          >
-            <Pencil aria-hidden="true" className="size-4" />
-          </Link>
+          {moduleOn(state.modules, 'work') && (
+            <Link
+              href="/menu#work-schedule"
+              aria-label="Edit work schedule"
+              title="Work schedule"
+              className={`grid size-11 place-items-center rounded-pill bg-surface text-text hover:bg-surface-2 ${focusRing}`}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+            </Link>
+          )}
         </div>
       </header>
 
