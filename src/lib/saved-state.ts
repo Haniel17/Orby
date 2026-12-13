@@ -1,7 +1,7 @@
 // Checks on saved Orby data, shared by the browser store and the server, which must never trust what it is sent.
 import { isTask } from './tasks'
 import { CATEGORY_LABEL } from './categories'
-import { sampleState, type OrbyState } from './sample-data'
+import { emptyState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime } from './schedule'
 import type { Category } from './types'
 import { guessBank } from './accounts'
@@ -128,10 +128,10 @@ function isOrbyState(x: unknown): x is OrbyState {
 // Money entered by the user must be a whole, positive number of paise/cents.
 export const validMoney = (n: number) => Number.isSafeInteger(n) && n > 0
 
-// Pure. Nothing stored is sample data; anything unreadable or from another version falls back to sample data
-// and is reported as recovered, so the caller can keep a copy of the raw text.
+// Pure. Nothing stored starts empty; anything unreadable or from another version also starts empty and is
+// reported as recovered, so the caller can keep a copy of the raw text.
 export function readState(raw: string | null): { state: OrbyState; recovered: boolean } {
-  if (raw === null) return { state: sampleState(), recovered: false }
+  if (raw === null) return { state: emptyState(), recovered: false }
   try {
     const parsed: unknown = JSON.parse(raw)
     if (isOrbyState(parsed)) {
@@ -155,7 +155,7 @@ export function readState(raw: string | null): { state: OrbyState; recovered: bo
   } catch {
     // Unparseable JSON is handled below like any other invalid blob.
   }
-  return { state: sampleState(), recovered: true }
+  return { state: emptyState(), recovered: true }
 }
 
 export function loadState(raw: string | null): OrbyState {

@@ -13,6 +13,7 @@ import {
   HandCoins,
   LineChart,
   LogOut,
+  RotateCcw,
   Pencil,
   ShieldCheck,
   Target,
@@ -141,6 +142,7 @@ export function MenuScreen() {
           </Group>
           <Group id="account" title="Account">
             <AccountRow />
+            <StartFreshRow />
           </Group>
         </div>
       </div>
@@ -181,6 +183,35 @@ function AccountRow() {
       >
         <LogOut aria-hidden="true" className="size-4" />
         {busy ? 'Signing out…' : 'Sign out'}
+      </button>
+    </div>
+  )
+}
+
+// Clears every entry on this account, on all devices; Groww holdings come back from Groww on their own.
+function StartFreshRow() {
+  const { startFresh } = useOrby()
+  function confirmAndReset() {
+    if (
+      window.confirm(
+        'Start fresh? This deletes all your accounts, transactions, bills, debts, goals, deposits, tasks and planner entries on every device. It can’t be undone. Groww holdings stay.',
+      )
+    )
+      startFresh()
+  }
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+      <Tile Icon={RotateCcw} tone="bg-pastel-1" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">Start fresh</span>
+        <span className="block text-sm text-muted">Set everything to zero</span>
+      </span>
+      <button
+        type="button"
+        onClick={confirmAndReset}
+        className={`inline-flex min-h-10 shrink-0 items-center rounded-pill bg-surface-2 px-4 text-sm font-semibold text-danger ${focusRing}`}
+      >
+        Reset
       </button>
     </div>
   )

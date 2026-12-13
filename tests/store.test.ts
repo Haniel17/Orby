@@ -22,15 +22,15 @@ describe('localToday', () => {
 })
 
 describe('loadState shape checks', () => {
-  it('falls back to sample when a transaction has a non-numeric amount', () => {
+  it('falls back to an empty account when a transaction has a non-numeric amount', () => {
     const s = sampleState(FIXED)
     const bad = { ...s, profile: { name: 'Other' }, txns: [{ ...s.txns[0], amount: 'lots' }] }
     const loaded = loadState(JSON.stringify(bad))
-    expect(loaded.profile.name).toBe('Haniel')
+    expect(loaded.profile.name).toBe('')
     expect(loaded.txns.some(t => t.amount === ('lots' as unknown))).toBe(false)
   })
 
-  it('falls back to sample on a holding without history, a bad date, or a bad schedule', () => {
+  it('falls back to an empty account on a holding without history, a bad date, or a bad schedule', () => {
     const s = sampleState(FIXED)
     const noHistory = { ...s.holdings[0], history: undefined }
     const cases = [
@@ -39,7 +39,7 @@ describe('loadState shape checks', () => {
       { ...s, profile: { name: 'Other' }, schedule: { kind: 'monthly' } },
     ]
     for (const bad of cases) {
-      expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
+      expect(loadState(JSON.stringify(bad)).profile.name).toBe('')
     }
   })
 })
@@ -56,70 +56,70 @@ const edited = (patch: (x: any) => void) => {
 
 describe('loadState checks added in the final review', () => {
   it('rejects a profile name that is not text', () => {
-    expect(edited(x => (x.profile.name = 42)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.profile.name = 42)).profile.name).toBe('')
     expect(edited(() => {}).profile.name).toBe('Other')
   })
 
   it('rejects a photo that is not an image data URL, and keeps a valid one', () => {
-    expect(edited(x => (x.profile.photo = 'https://example.com/a.png')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.profile.photo = 'https://example.com/a.png')).profile.name).toBe('')
     expect(edited(x => (x.profile.photo = 'data:image/png;base64,AAAA')).profile.photo).toBe('data:image/png;base64,AAAA')
   })
 
   it('rejects a savings mode that is not amount or percent', () => {
-    expect(edited(x => (x.savings.mode = 'fortnight')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.savings.mode = 'fortnight')).profile.name).toBe('')
   })
 
   it('rejects a savings value that is negative or not a whole number', () => {
-    expect(edited(x => (x.savings.value = -5)).profile.name).toBe('Haniel')
-    expect(edited(x => (x.savings.value = 1.5)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.savings.value = -5)).profile.name).toBe('')
+    expect(edited(x => (x.savings.value = 1.5)).profile.name).toBe('')
   })
 
   it('rejects a holding kind outside its enum', () => {
-    expect(edited(x => (x.holdings[0].kind = 'crypto')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.holdings[0].kind = 'crypto')).profile.name).toBe('')
   })
 
   it('rejects a debt kind outside its enum', () => {
-    expect(edited(x => (x.debts[0].kind = 'mortgage')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].kind = 'mortgage')).profile.name).toBe('')
   })
 
   it('rejects a transaction category outside its enum', () => {
-    expect(edited(x => (x.txns[0].category = 'drinks')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.txns[0].category = 'drinks')).profile.name).toBe('')
   })
 
   it('rejects a module flag that is not a boolean', () => {
-    expect(edited(x => (x.modules.debts = 'yes')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.modules.debts = 'yes')).profile.name).toBe('')
   })
 
   it('rejects a payday outside 1 to 31', () => {
-    expect(edited(x => (x.payday = 0)).profile.name).toBe('Haniel')
-    expect(edited(x => (x.payday = 32)).profile.name).toBe('Haniel')
-    expect(edited(x => (x.payday = 1.5)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.payday = 0)).profile.name).toBe('')
+    expect(edited(x => (x.payday = 32)).profile.name).toBe('')
+    expect(edited(x => (x.payday = 1.5)).profile.name).toBe('')
   })
 
   it('rejects a commitment due day outside 1 to 31', () => {
-    expect(edited(x => (x.commitments[0].dueDay = 0)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.commitments[0].dueDay = 0)).profile.name).toBe('')
   })
 
   it('rejects a debt with a negative amount owed or monthly due', () => {
-    expect(edited(x => (x.debts[0].owed = -1)).profile.name).toBe('Haniel')
-    expect(edited(x => (x.debts[0].monthlyDue = -1)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].owed = -1)).profile.name).toBe('')
+    expect(edited(x => (x.debts[0].monthlyDue = -1)).profile.name).toBe('')
     expect(edited(x => (x.debts[0].owed = 0)).debts[0].owed).toBe(0)
   })
 
   it('rejects a debt due day outside 1 to 31, like a commitment', () => {
-    expect(edited(x => (x.debts[0].dueDay = 0)).profile.name).toBe('Haniel')
-    expect(edited(x => (x.debts[0].dueDay = 32)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].dueDay = 0)).profile.name).toBe('')
+    expect(edited(x => (x.debts[0].dueDay = 32)).profile.name).toBe('')
     expect(edited(x => (x.debts[0].dueDay = 15)).debts[0].dueDay).toBe(15)
   })
 
   it('rejects a date that is not a real calendar day, and keeps a real one', () => {
-    expect(edited(x => (x.txns[0].date = '2026-02-31')).profile.name).toBe('Haniel')
-    expect(edited(x => (x.txns[0].date = '2026-13-01')).profile.name).toBe('Haniel')
+    expect(edited(x => (x.txns[0].date = '2026-02-31')).profile.name).toBe('')
+    expect(edited(x => (x.txns[0].date = '2026-13-01')).profile.name).toBe('')
     expect(edited(x => (x.txns[0].date = '2028-02-29')).txns[0].date).toBe('2028-02-29')
   })
 
   it('rejects a debt paid map with non-text values, and accepts one keyed by period', () => {
-    expect(edited(x => (x.debts[0].paid = { '2026-12': 7 })).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].paid = { '2026-12': 7 })).profile.name).toBe('')
     expect(edited(x => (x.debts[0].paid = { '2026-12': 'acc-hdfc' })).debts[0].paid).toEqual({ '2026-12': 'acc-hdfc' })
   })
 
@@ -129,7 +129,7 @@ describe('loadState checks added in the final review', () => {
 })
 
 describe('recoverSavedData', () => {
-  it('uses sample data with nothing held back when nothing is stored', () => {
+  it('starts empty with nothing held back when nothing is stored', () => {
     const r = recoverSavedData(null, () => false)
     expect(r).toMatchObject({ recovered: false, copyKept: false, holdFirstSave: false })
   })
@@ -137,7 +137,7 @@ describe('recoverSavedData', () => {
   it('holds the first save when unreadable data could not be kept, so the old data is not replaced yet', () => {
     const r = recoverSavedData('{bad', () => false)
     expect(r).toMatchObject({ recovered: true, copyKept: false, holdFirstSave: true })
-    expect(r.state.profile.name).toBe('Haniel')
+    expect(r.state.profile.name).toBe('')
   })
 
   it('does not hold the first save when the unreadable copy was kept', () => {
@@ -214,10 +214,10 @@ describe('newId', () => {
 })
 
 describe('loadState', () => {
-  it('returns the sample when nothing is stored', () => {
+  it('starts empty when nothing is stored', () => {
     const s = loadState(null)
     expect(s.version).toBe(1)
-    expect(s.accounts).toHaveLength(3)
+    expect(s.accounts).toHaveLength(0)
   })
 
   it('does not throw on corrupt JSON and falls back to the sample', () => {
@@ -225,12 +225,12 @@ describe('loadState', () => {
     expect(loadState('{bad').version).toBe(1)
   })
 
-  it('falls back to the sample on a wrong version', () => {
-    expect(loadState(JSON.stringify({ version: 0 })).accounts).toHaveLength(3)
+  it('starts empty on a wrong version', () => {
+    expect(loadState(JSON.stringify({ version: 0 })).accounts).toHaveLength(0)
   })
 
-  it('falls back to the sample on valid JSON with the wrong shape', () => {
-    expect(loadState(JSON.stringify({ version: 1, accounts: 'x' })).accounts).toHaveLength(3)
+  it('starts empty on valid JSON with the wrong shape', () => {
+    expect(loadState(JSON.stringify({ version: 1, accounts: 'x' })).accounts).toHaveLength(0)
   })
 
   it('round-trips a saved state', () => {
@@ -610,7 +610,7 @@ describe('setPhoto validation', () => {
 })
 
 describe('loadState validates the planner and schedule it will read', () => {
-  it('falls back to sample when a weekly schedule has no day list or a planner time is not text', () => {
+  it('falls back to an empty account when a weekly schedule has no day list or a planner time is not text', () => {
     const s = sampleState(FIXED)
     const badDays = { ...s, profile: { name: 'Other' }, schedule: { kind: 'weekly', days: 'mon', start: '09:00', end: '18:00' } }
     const badTime = { ...s, profile: { name: 'Other' }, planner: [{ ...s.planner[0], start: 9 }] }
@@ -619,7 +619,7 @@ describe('loadState validates the planner and schedule it will read', () => {
       profile: { name: 'Other' },
       schedule: { kind: 'rotation', on: 4, off: 2, anchor: 'soon', start: '07:00', end: '15:00' },
     }
-    for (const bad of [badDays, badTime, badRotation]) expect(loadState(JSON.stringify(bad)).profile.name).toBe('Haniel')
+    for (const bad of [badDays, badTime, badRotation]) expect(loadState(JSON.stringify(bad)).profile.name).toBe('')
   })
 })
 
@@ -669,5 +669,25 @@ describe('adding investments', () => {
     expect(next.fds.at(-1)).toMatchObject({ id: 'fd-new', bank: 'Axis', principal: 5_000_000 })
     const nw = (x: OrbyState) => netWorth({ accounts: x.accounts, txns: x.txns, ...netWorthInputs(x), usdInr: x.usdInr.rate }).total
     expect(nw(next) - nw(s)).toBe(5_000_000)
+  })
+})
+
+describe('empty account', () => {
+  it('is what a new account loads, and passes the saved-data checks', () => {
+    const fresh = readState(null)
+    expect(fresh.recovered).toBe(false)
+    expect(fresh.state.txns).toEqual([])
+    expect(fresh.state.salary).toBe(0)
+    expect(readState(JSON.stringify(fresh.state))).toEqual({ state: fresh.state, recovered: false })
+  })
+
+  it('start fresh clears every entry and keeps the name and photo', () => {
+    const s = { ...sampleState(FIXED), profile: { name: 'Haniel', photo: 'data:image/png;base64,AAAA' } }
+    const next = orbyReducer(s, { type: 'reset', today: FIXED })
+    expect(next.profile).toEqual(s.profile)
+    for (const k of ['accounts', 'txns', 'commitments', 'debts', 'holdings', 'fds', 'planner', 'tasks', 'goals'] as const)
+      expect(next[k]).toEqual([])
+    expect(next.budgets).toEqual({})
+    expect(next.salary).toBe(0)
   })
 })

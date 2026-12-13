@@ -70,6 +70,32 @@ function seriesEnding(symbol: string, endValue: number): number[] {
   return walk.map((x, i) => (i === 364 ? endValue : Math.round(x * scale)))
 }
 
+// A new account: nothing entered yet, every total at zero. Investments come from Groww when it is connected.
+export function emptyState(today: Date = localToday(), profile: OrbyState['profile'] = { name: '' }): OrbyState {
+  return {
+    version: 1,
+    profile,
+    payday: PAYDAY,
+    salary: 0,
+    savings: { mode: 'percent', value: 0 },
+    accounts: [],
+    txns: [],
+    commitments: [],
+    debts: [],
+    holdings: [],
+    fds: [],
+    usdInr: { rate: 84.25, date: today.toISOString().slice(0, 10) },
+    planner: [],
+    tasks: [],
+    schedule: { kind: 'weekly', days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00' },
+    modules: { debts: true, investments: true },
+    lastAccountByCategory: {},
+    budgets: {},
+    goals: [],
+  }
+}
+
+// Demo data for tests and previews only; no account starts with it.
 export function sampleState(today: Date = localToday()): OrbyState {
   const y = today.getUTCFullYear()
   const m = today.getUTCMonth()
