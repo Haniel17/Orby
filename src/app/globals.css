@@ -65,15 +65,15 @@ body {
   }
 }
 
-/* The phone menu slides in from the right edge, slides back out, and its rows cascade in after it. */
+/* The phone menu rises from the bottom edge, drops back down, and its rows cascade up after it. */
 @keyframes menu-in {
   from {
-    transform: translateX(100%);
+    transform: translateY(100%);
   }
 }
 @keyframes menu-out {
   to {
-    transform: translateX(100%);
+    transform: translateY(100%);
   }
 }
 @keyframes fade-in {
@@ -89,13 +89,21 @@ body {
 @keyframes row-in {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateY(16px);
   }
 }
 
 /* While the phone menu is open the page behind stays still; only the menu scrolls. */
 :root:has(dialog[data-menu][open]) {
   overflow: hidden;
+}
+
+/* Every page enters this way (app/(app)/template.tsx). */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 @keyframes sheet-up {

@@ -50,17 +50,17 @@
    while the Investments page is showing and removes it when the user leaves; every other page keeps the cream look. */
 :root.theme-market {
   color-scheme: dark;
-  --bg: #07100b;
-  --surface: #0f1a13;
-  --surface-2: #18261d;
-  --text: #ecf7ef;
-  --muted: #8ea597;
-  --accent: #2fe37a;
-  --on-accent: #04140a;
+  --bg: #0a0a0a;
+  --surface: #151515;
+  --surface-2: #222222;
+  --text: #f5f5f4;
+  --muted: #8b8b8b;
+  --accent: #34d27f;
+  --on-accent: #03130a;
   --danger: #ff6b6b;
-  --success: #3ddc84;
+  --success: #34d27f;
   --warning: #f5b94a;
-  --border: rgba(236, 247, 239, 0.08);
+  --border: rgba(255, 255, 255, 0.07);
 }
 
 /* The switch into and out of the market look. Registering the colours lets the browser animate them on <html>;

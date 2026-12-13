@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 export interface LinePoint {
   x: string
   y: number
@@ -91,6 +93,7 @@ export function LineChart({
   // The colour key; a single, already-titled series can do without it.
   legend?: boolean
 }) {
+  const fillId = `fill${useId().replace(/:/g, '')}`
   const longest = series.reduce<LinePoint[]>((a, s) => (s.points.length > a.length ? s.points : a), [])
   const n = longest.length
   const [lo, hi] = yBounds(
@@ -145,15 +148,22 @@ export function LineChart({
             />
           ))}
           <line x1="0" x2={W} y1={H} y2={H} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          {/* A soft fill under the first (primary) series gives the chart a body without a second colour. */}
+          {/* A fill under the first (primary) series that fades to nothing at the baseline gives the chart a body
+              without a second colour. */}
           {series[0] && firstIndex(series[0]) >= 0 && (
-            <path
-              d={`${pathFor(series[0])} L${px(lastIndex(series[0])).toFixed(2)} ${H} L${px(firstIndex(series[0])).toFixed(2)} ${H} Z`}
-              fill="currentColor"
-              fillOpacity="0.14"
-              stroke="none"
-              className={series[0].colorClass}
-            />
+            <g className={series[0].colorClass}>
+              <defs>
+                <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
+                  <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <path
+                d={`${pathFor(series[0])} L${px(lastIndex(series[0])).toFixed(2)} ${H} L${px(firstIndex(series[0])).toFixed(2)} ${H} Z`}
+                fill={`url(#${fillId})`}
+                stroke="none"
+              />
+            </g>
           )}
           {series.map(s => (
             <path
@@ -195,13 +205,13 @@ export function LineChart({
       </figcaption>
       {legend && (
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text">
-        {series.map(s => (
-          <li key={s.label} className={`flex items-center gap-2 ${s.colorClass}`}>
-            <span aria-hidden="true" className="size-2.5 rounded-full bg-current" />
-            <span>{s.label}</span>
-          </li>
-        ))}
-      </ul>
+          {series.map(s => (
+            <li key={s.label} className={`flex items-center gap-2 ${s.colorClass}`}>
+              <span aria-hidden="true" className="size-2.5 rounded-full bg-current" />
+              <span>{s.label}</span>
+            </li>
+          ))}
+        </ul>
       )}
       {/* sr-only on a wrapper: overflow:hidden is ignored on a table itself, so a wide table would widen the page. */}
       <div className="sr-only">

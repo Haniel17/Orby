@@ -1,6 +1,22 @@
 'use client'
 
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import Link from 'next/link'
+import {
+  Bell,
+  Briefcase,
+  Camera,
+  ChevronRight,
+  CreditCard,
+  Download,
+  Gauge,
+  HandCoins,
+  LineChart,
+  Pencil,
+  ShieldCheck,
+  Target,
+  type LucideIcon,
+} from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
@@ -10,68 +26,140 @@ import { useOrby } from '@/lib/store'
 const NAME_MAX = 60
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
-function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+// A titled group of rows or controls, as in a phone's own settings.
+function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="min-w-0 scroll-mt-6 rounded-card bg-surface p-5">
-      <h2 id={`${id}-heading`} className="text-lg font-semibold text-text">
+    <section id={id} aria-labelledby={`${id}-heading`} className="min-w-0 scroll-mt-6">
+      <h2 id={`${id}-heading`} className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase">
         {title}
       </h2>
-      <div className="mt-4">{children}</div>
+      <div className="rounded-card bg-surface p-2">{children}</div>
     </section>
   )
 }
 
-export function MenuScreen() {
+// A coloured icon tile, so each row can be found at a glance.
+function Tile({ Icon, tone }: { Icon: LucideIcon; tone: string }) {
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
-      <h1 className="text-3xl font-bold tracking-tight text-text">Settings</h1>
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
-        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-          <ProfileCard />
-          <Card id="data" title="Your data">
-            <p className="text-sm text-muted">
-              Download every transaction as a spreadsheet file. It opens in Excel, Numbers or Google Sheets.
-            </p>
-            <ExportCsvButton className="mt-4" />
-          </Card>
-        </div>
-        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-          <Card id="work-schedule" title="Work schedule">
-            <ScheduleEditor />
-          </Card>
-          <Card id="modules" title="Modules">
+    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl text-on-pastel ${tone}`}>
+      <Icon className="size-[1.125rem]" />
+    </span>
+  )
+}
+
+function LinkRow({ href, Icon, tone, label, detail }: { href: string; Icon: LucideIcon; tone: string; label: string; detail: string }) {
+  return (
+    <Link
+      href={href}
+      className={`flex min-h-14 items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2 active:bg-surface-2 ${focusRing}`}
+    >
+      <Tile Icon={Icon} tone={tone} />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">{label}</span>
+        <span className="block truncate text-sm text-muted">{detail}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+    </Link>
+  )
+}
+
+export function MenuScreen() {
+  const { state } = useOrby()
+  const limits = Object.keys(state.budgets).length
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="sr-only">Settings</h1>
+      <ProfileHero />
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Group id="money" title="Money">
+            <LinkRow
+              href="/finance/accounts"
+              Icon={CreditCard}
+              tone="bg-pastel-2"
+              label="Cards and accounts"
+              detail={`${state.accounts.length} ${state.accounts.length === 1 ? 'account' : 'accounts'}`}
+            />
+            <LinkRow
+              href="/finance/budgets"
+              Icon={Gauge}
+              tone="bg-pastel-3"
+              label="Budgets"
+              detail={limits ? `${limits} monthly ${limits === 1 ? 'limit' : 'limits'}` : 'No limits yet'}
+            />
+            <LinkRow
+              href="/finance/goals"
+              Icon={Target}
+              tone="bg-pastel-1"
+              label="Savings goals"
+              detail={state.goals.length ? `${state.goals.length} on the go` : 'None yet'}
+            />
+          </Group>
+          <Group id="modules" title="Modules">
             <ModuleSwitches />
-          </Card>
-          <Card id="notifications" title="Notifications">
-            <p className="text-sm text-muted">Email reminders arrive with the backend.</p>
-          </Card>
+          </Group>
+          <Group id="data" title="Your data">
+            <div className="flex flex-col gap-4 p-3">
+              <div className="flex items-start gap-3">
+                <Tile Icon={ShieldCheck} tone="bg-pastel-4" />
+                <p className="min-w-0 text-sm text-muted">
+                  Everything stays on this device. Card numbers are never stored, only the last 4 digits.
+                </p>
+              </div>
+              <div className="flex items-start gap-3">
+                <Tile Icon={Download} tone="bg-pastel-2" />
+                <div className="min-w-0">
+                  <p className="text-sm text-muted">Every transaction as a spreadsheet file, for Excel, Numbers or Google Sheets.</p>
+                  <ExportCsvButton className="mt-3" />
+                </div>
+              </div>
+            </div>
+          </Group>
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Group id="work-schedule" title="Work schedule">
+            <div className="flex items-start gap-3 p-3">
+              <Tile Icon={Briefcase} tone="bg-pastel-3" />
+              <div className="min-w-0 flex-1">
+                <ScheduleEditor />
+              </div>
+            </div>
+          </Group>
+          <Group id="notifications" title="Notifications">
+            <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+              <Tile Icon={Bell} tone="bg-pastel-1" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-text">Reminders</span>
+                <span className="block text-sm text-muted">Bills, goals and tasks by email</span>
+              </span>
+              <span className="shrink-0 rounded-pill bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Soon</span>
+            </div>
+          </Group>
         </div>
       </div>
     </div>
   )
 }
 
-function ProfileCard() {
+function ProfileHero() {
   const { state, setName, setPhoto } = useOrby()
+  const [editing, setEditing] = useState(false)
   const [name, setNameText] = useState(state.profile.name)
   const [nameError, setNameError] = useState<string | null>(null)
-  const [nameSaved, setNameSaved] = useState(false)
-  const [photoMsg, setPhotoMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const openTasks = state.tasks.filter(t => !t.done).length
 
   function saveName(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const trimmed = name.trim()
-    if (trimmed === '' || trimmed.length > NAME_MAX) {
-      setNameError(`Enter a name between 1 and ${NAME_MAX} characters.`)
-      setNameSaved(false)
-      return
-    }
+    if (trimmed === '' || trimmed.length > NAME_MAX) return setNameError(`Enter a name between 1 and ${NAME_MAX} characters.`)
     setName(trimmed)
     setNameText(trimmed)
     setNameError(null)
-    setNameSaved(true)
+    setEditing(false)
+    setMsg({ tone: 'ok', text: 'Name saved.' })
   }
 
   async function chooseFile(e: ChangeEvent<HTMLInputElement>) {
@@ -79,48 +167,47 @@ function ProfileCard() {
     e.target.value = '' // so choosing the same file again still fires a change
     if (!file) return
     const problem = photoProblem(file)
-    if (problem) {
-      setPhotoMsg({ tone: 'error', text: problem })
-      return
-    }
+    if (problem) return setMsg({ tone: 'error', text: problem })
     setBusy(true)
-    setPhotoMsg(null)
+    setMsg(null)
     try {
       setPhoto(await pictureToDataUrl(file))
-      setPhotoMsg({ tone: 'ok', text: 'Picture updated.' })
+      setMsg({ tone: 'ok', text: 'Picture updated.' })
     } catch {
-      setPhotoMsg({ tone: 'error', text: 'That file could not be read as a picture. Try a different one.' })
+      setMsg({ tone: 'error', text: 'That file could not be read as a picture. Try a different one.' })
     } finally {
       setBusy(false)
     }
   }
 
+  const stats = [
+    { label: 'Accounts', value: state.accounts.length },
+    { label: 'Goals', value: state.goals.length },
+    { label: 'Open tasks', value: openTasks },
+  ]
+
   return (
-    <Card id="profile" title="Profile">
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <Avatar size={88} />
-          <div className="flex flex-wrap gap-2">
+    <section aria-labelledby="profile-heading" className="relative overflow-hidden rounded-card bg-surface">
+      {/* The banner: two soft pastel blobs on the main pastel, behind the picture. */}
+      <div aria-hidden="true" className="relative h-28 overflow-hidden bg-pastel-2 md:h-36">
+        <div className="absolute -top-10 -right-8 size-44 rounded-full bg-pastel-1 opacity-80 blur-2xl" />
+        <div className="absolute -bottom-16 left-1/4 size-48 rounded-full bg-pastel-3 opacity-70 blur-2xl" />
+      </div>
+      <div className="px-5 pb-5 md:px-6">
+        <div className="-mt-12 flex items-end justify-between gap-3">
+          <div className="relative">
+            <div className="rounded-full p-1 ring-4 ring-surface">
+              <Avatar size={96} />
+            </div>
             <button
               type="button"
               disabled={busy}
               onClick={() => fileRef.current?.click()}
-              className={`min-h-11 rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-60 ${focusRing}`}
+              className={`absolute right-0 bottom-0 grid size-9 place-items-center rounded-full bg-text text-bg shadow-md ring-4 ring-surface transition-transform active:scale-90 disabled:opacity-60 ${focusRing}`}
             >
-              {busy ? 'Preparing picture…' : state.profile.photo ? 'Change photo' : 'Add photo'}
+              <Camera aria-hidden="true" className="size-4" />
+              <span className="sr-only">{state.profile.photo ? 'Change photo' : 'Add photo'}</span>
             </button>
-            {state.profile.photo && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoto(undefined)
-                  setPhotoMsg({ tone: 'ok', text: 'Picture removed. Your initials show instead.' })
-                }}
-                className={`min-h-11 rounded-pill bg-surface-2 px-5 text-sm font-semibold text-text ${focusRing}`}
-              >
-                Remove photo
-              </button>
-            )}
             <input
               ref={fileRef}
               type="file"
@@ -131,73 +218,114 @@ function ProfileCard() {
               aria-hidden="true"
             />
           </div>
+          {state.profile.photo && (
+            <button
+              type="button"
+              onClick={() => {
+                setPhoto(undefined)
+                setMsg({ tone: 'ok', text: 'Picture removed. Your initials show instead.' })
+              }}
+              className={`mb-1 min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
+            >
+              Remove photo
+            </button>
+          )}
         </div>
-        <p className="text-sm text-muted">JPEG, PNG or WebP up to 2 MB. It stays on this device.</p>
-        {photoMsg && (
+
+        {editing ? (
+          <form noValidate onSubmit={saveName} className="mt-4 flex flex-col gap-2">
+            <label htmlFor="profile-name" className="text-sm font-medium text-text">
+              Your name
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="profile-name"
+                name="name"
+                autoComplete="name"
+                autoFocus
+                value={name}
+                maxLength={NAME_MAX}
+                onChange={e => setNameText(e.target.value)}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? 'profile-name-error' : undefined}
+                className={`min-w-0 flex-1 rounded-2xl bg-surface-2 px-4 py-3 text-base text-text ${focusRing}`}
+              />
+              <button type="submit" className={`min-h-11 rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent ${focusRing}`}>
+                Save
+              </button>
+            </div>
+            {nameError && (
+              <p id="profile-name-error" role="alert" className="text-sm text-danger">
+                {nameError}
+              </p>
+            )}
+          </form>
+        ) : (
+          <div className="mt-3 flex items-center gap-2">
+            <h2 id="profile-heading" className="min-w-0 truncate text-2xl font-bold tracking-tight text-text">
+              {state.profile.name}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setNameText(state.profile.name)
+                setEditing(true)
+                setMsg(null)
+              }}
+              className={`grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text ${focusRing}`}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+              <span className="sr-only">Change your name</span>
+            </button>
+          </div>
+        )}
+        <p className="mt-0.5 text-sm text-muted">
+          {busy ? 'Preparing picture…' : 'Photo: JPEG, PNG or WebP up to 2 MB, kept on this device.'}
+        </p>
+        {msg && (
           <p
-            role={photoMsg.tone === 'error' ? 'alert' : 'status'}
-            className={`text-sm ${photoMsg.tone === 'error' ? 'text-danger' : 'text-success'}`}
+            role={msg.tone === 'error' ? 'alert' : 'status'}
+            className={`mt-2 text-sm font-medium ${msg.tone === 'error' ? 'text-danger' : 'text-success'}`}
           >
-            {photoMsg.text}
+            {msg.text}
           </p>
         )}
 
-        <form noValidate onSubmit={saveName} className="flex flex-col gap-2">
-          <label htmlFor="profile-name" className="text-sm font-medium">
-            Name
-          </label>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              id="profile-name"
-              name="name"
-              autoComplete="name"
-              value={name}
-              onChange={e => {
-                setNameText(e.target.value)
-                setNameSaved(false)
-              }}
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameError ? 'profile-name-error' : undefined}
-              className="min-w-0 flex-1 rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            />
-            <button type="submit" className={`min-h-11 rounded-pill bg-surface-2 px-5 text-sm font-semibold text-text ${focusRing}`}>
-              Save name
-            </button>
-          </div>
-          {nameError && (
-            <p id="profile-name-error" className="text-sm text-danger">
-              {nameError}
-            </p>
-          )}
-          {nameSaved && (
-            <p role="status" className="text-sm text-success">
-              Name saved.
-            </p>
-          )}
-        </form>
+        <dl className="mt-5 grid grid-cols-3 gap-2">
+          {stats.map(s => (
+            <div key={s.label} className="flex flex-col-reverse rounded-2xl bg-surface-2 px-3 py-3 text-center">
+              <dt className="text-xs text-muted">{s.label}</dt>
+              <dd className="text-xl font-bold text-text tabular-nums">{s.value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-    </Card>
+    </section>
   )
 }
 
+const MODULES = [
+  { key: 'debts' as const, label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
+  {
+    key: 'investments' as const,
+    label: 'Investments',
+    hint: 'Shows the Invest tab and counts holdings',
+    Icon: LineChart,
+    tone: 'bg-pastel-2',
+  },
+]
+
 function ModuleSwitches() {
   const { state, setModule } = useOrby()
-  const rows = [
-    { key: 'debts' as const, label: 'Debts', hint: 'Counts debts in net worth, safe to spend and Coming up.' },
-    {
-      key: 'investments' as const,
-      label: 'Investments',
-      hint: 'Shows the Invest tab, and counts holdings and fixed deposits in net worth.',
-    },
-  ]
   return (
-    <div className="flex flex-col divide-y divide-border">
-      {rows.map(r => {
+    <div className="flex flex-col">
+      {MODULES.map(r => {
         const on = state.modules[r.key]
         return (
-          <div key={r.key} className="flex items-center justify-between gap-4 py-3">
-            <div className="min-w-0">
-              <p id={`module-${r.key}`} className="font-medium text-text">
+          <div key={r.key} className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+            <Tile Icon={r.Icon} tone={r.tone} />
+            <div className="min-w-0 flex-1">
+              <p id={`module-${r.key}`} className="font-semibold text-text">
                 {r.label}
               </p>
               <p className="text-sm text-muted">{r.hint}</p>
@@ -208,17 +336,19 @@ function ModuleSwitches() {
               aria-checked={on}
               aria-labelledby={`module-${r.key}`}
               onClick={() => setModule(r.key, !on)}
-              className={`relative h-7 w-12 shrink-0 rounded-pill transition-colors ${on ? 'bg-accent' : 'bg-surface-2'} ${focusRing}`}
+              className={`relative h-7 w-12 shrink-0 rounded-pill transition-colors duration-300 ${on ? 'bg-accent' : 'bg-surface-2'} ${focusRing}`}
             >
               <span
                 aria-hidden="true"
-                className={`absolute top-0.5 size-6 rounded-full transition-all ${on ? 'left-[1.4rem] bg-on-accent' : 'left-0.5 bg-muted'}`}
+                className={`absolute top-0.5 left-0.5 size-6 rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  on ? 'translate-x-5 bg-on-accent' : 'translate-x-0 bg-muted'
+                }`}
               />
             </button>
           </div>
         )
       })}
-      <p className="pt-3 text-xs text-muted">Turning a module off keeps its data.</p>
+      <p className="px-3 pt-1 pb-2 text-xs text-muted">Turning a module off keeps its data.</p>
     </div>
   )
 }

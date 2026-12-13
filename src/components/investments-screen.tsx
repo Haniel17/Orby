@@ -71,9 +71,10 @@ const signOf = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '')
 const toneOf = (n: number) => (n > 0 ? 'text-success' : n < 0 ? 'text-danger' : 'text-muted')
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+// A segment of the grey range picker: the chosen one lifts to a lighter grey, as in the reference.
 const chip = (active: boolean) =>
-  `h-9 shrink-0 rounded-pill px-4 text-sm font-medium transition-colors ${focusRing} ${
-    active ? 'bg-accent font-semibold text-on-accent' : 'bg-surface text-text hover:bg-surface-2'
+  `h-8 min-w-0 flex-1 rounded-pill px-3 text-[0.8125rem] font-medium tabular-nums transition-colors duration-200 ${focusRing} ${
+    active ? 'bg-surface-2 font-semibold text-text shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]' : 'text-muted hover:text-text'
   }`
 
 export function InvestmentsScreen() {
@@ -134,7 +135,7 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
               title={label}
               onClick={() => onView(value)}
               className={`grid size-9 place-items-center rounded-pill transition-colors ${focusRing} ${
-                view === value ? 'bg-accent text-on-accent' : 'text-muted hover:text-text'
+                view === value ? 'bg-surface-2 text-accent' : 'text-muted hover:text-text'
               }`}
             >
               <Icon aria-hidden="true" className="size-[1.125rem]" />
@@ -158,12 +159,20 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
         <span className="font-normal text-muted">on stocks and funds</span>
       </p>
       <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Link href="/investments?add=in-stock" scroll={false} className={`${addPill} bg-accent text-on-accent`}>
+      <div className="mt-5 grid grid-cols-2 gap-2.5">
+        <Link
+          href="/investments?add=in-stock"
+          scroll={false}
+          className={`${addPill} bg-accent text-on-accent shadow-[0_8px_24px_-10px_color-mix(in_oklab,var(--accent)_70%,transparent)] hover:brightness-110`}
+        >
           <Plus aria-hidden="true" className="size-4" />
           Add investment
         </Link>
-        <Link href="/investments?add=fd" scroll={false} className={`${addPill} bg-surface text-text hover:bg-surface-2`}>
+        <Link
+          href="/investments?add=fd"
+          scroll={false}
+          className={`${addPill} border border-border bg-surface text-text hover:bg-surface-2`}
+        >
           <Plus aria-hidden="true" className="size-4" />
           Fixed deposit
         </Link>
@@ -172,7 +181,7 @@ function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: 
   )
 }
 
-const addPill = `inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-sm font-semibold transition-colors ${focusRing}`
+const addPill = `inline-flex h-12 items-center justify-center gap-1.5 rounded-pill px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,filter,transform] active:scale-[0.97] ${focusRing}`
 
 function Tile({ label, children, tone = 'text-text' }: { label: string; children: ReactNode; tone?: string }) {
   return (
@@ -247,7 +256,7 @@ function GrowthView({
       ) : (
         <p className="grid h-56 place-items-center rounded-card bg-surface text-sm text-muted">Not enough history for this range yet.</p>
       )}
-      <div role="group" aria-label="Chart range" className="flex gap-2">
+      <div role="group" aria-label="Chart range" className="flex gap-1 rounded-pill bg-surface p-1">
         {RANGES.map(r => (
           <button key={r} type="button" aria-pressed={range === r} onClick={() => onRange(r)} className={chip(range === r)}>
             {r === 'ALL' ? 'All' : r}
@@ -480,11 +489,11 @@ function HoldingsCard({
           </Link>
         </div>
       </div>
-      {/* One scrolling row on a phone, so the chips never stack into a block. */}
+      {/* Underlined tabs, as in the reference; one scrolling row on a phone. */}
       <div
         role="group"
         aria-label="Investment type"
-        className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mx-5 flex gap-5 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {TABS.map(t => (
           <button
@@ -492,8 +501,8 @@ function HoldingsCard({
             type="button"
             aria-pressed={tab === t.value}
             onClick={() => onTab(t.value)}
-            className={`h-9 shrink-0 rounded-pill px-4 text-sm font-medium whitespace-nowrap transition-colors ${focusRing} ${
-              tab === t.value ? 'bg-accent font-semibold text-on-accent' : 'bg-surface-2 text-text hover:bg-bg'
+            className={`-mb-px shrink-0 border-b-2 pt-1 pb-2.5 text-sm whitespace-nowrap transition-colors ${focusRing} ${
+              tab === t.value ? 'border-text font-semibold text-text' : 'border-transparent font-medium text-muted hover:text-text'
             }`}
           >
             {t.label}

@@ -243,6 +243,43 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     }
   }, [open])
 
+  // Dragging the top bar down follows the finger; let go past 90px (or with a flick) and the sheet slides away and
+  // closes, otherwise it springs back. The close button inside the bar still gets its click.
+  const dragRef = useRef<{ y: number; t: number; dy: number } | null>(null)
+  const drag = {
+    start: (e: React.PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return
+      dragRef.current = { y: e.clientY, t: e.timeStamp, dy: 0 }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    move: (e: React.PointerEvent) => {
+      const d = ref.current
+      const s = dragRef.current
+      if (!d || !s) return
+      s.dy = Math.max(0, e.clientY - s.y)
+      d.style.transition = 'none'
+      d.style.transform = `translateY(${s.dy}px)`
+    },
+    end: (e: React.PointerEvent) => {
+      const d = ref.current
+      const s = dragRef.current
+      dragRef.current = null
+      if (!d || !s) return
+      const flick = s.dy / Math.max(1, e.timeStamp - s.t) > 0.6
+      d.style.transition = 'transform 260ms cubic-bezier(0.22,1,0.36,1)'
+      if (s.dy > 90 || (flick && s.dy > 20)) {
+        d.style.transform = 'translateY(100%)'
+        window.setTimeout(() => {
+          d.close()
+          d.style.transition = ''
+          d.style.transform = ''
+        }, 260)
+      } else {
+        d.style.transform = ''
+      }
+    },
+  }
+
   // Escape asks to close like the other ways out, so it animates too; 'close' keeps the parent in step if the dialog
   // closes any other way.
   useEffect(() => {
@@ -315,22 +352,31 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         if (e.target === e.currentTarget) onClose()
       }}
       data-menu=""
-      // A full-height drawer from the right edge; the dimmed strip on the left shows the page and closes the menu when
-      // tapped. Only the drawer scrolls.
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[min(85vw,24rem)] max-w-none overflow-y-auto overscroll-contain rounded-l-[2rem] border-l border-border bg-surface p-0 text-text shadow-[-24px_0_60px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 open:animate-[menu-in_460ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_260ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_260ms_ease-in_forwards] md:hidden"
+      // A bottom sheet up to 88% of the screen; the dimmed page above it closes the menu when tapped, and the handle drags
+      // it down to close. Only the sheet scrolls.
+      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[2rem] border-t border-border bg-surface p-0 text-text shadow-[0_-24px_60px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 open:animate-[menu-in_480ms_cubic-bezier(0.22,1,0.36,1)] open:backdrop:animate-[fade-in_300ms_ease-out] data-closing:animate-[menu-out_260ms_cubic-bezier(0.4,0,1,1)_forwards] data-closing:backdrop:animate-[fade-out_260ms_ease-in_forwards] md:hidden"
     >
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-surface/85 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md">
-        <h2 id="more-title" className="text-xl font-bold tracking-tight">
-          Menu
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          className={`grid size-10 place-items-center rounded-full bg-surface-2 transition-transform active:scale-90 ${focusRing}`}
-        >
-          <X aria-hidden="true" className="size-5" />
-          <span className="sr-only">Close menu</span>
-        </button>
+      <div
+        onPointerDown={drag.start}
+        onPointerMove={drag.move}
+        onPointerUp={drag.end}
+        onPointerCancel={drag.end}
+        className="sticky top-0 z-10 touch-none bg-surface/85 px-5 pt-2.5 pb-3 backdrop-blur-md"
+      >
+        <span aria-hidden="true" className="mx-auto mb-2 block h-1.5 w-10 rounded-pill bg-text/20" />
+        <div className="flex items-center justify-between">
+          <h2 id="more-title" className="text-xl font-bold tracking-tight">
+            Menu
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className={`grid size-10 place-items-center rounded-full bg-surface-2 transition-transform active:scale-90 ${focusRing}`}
+          >
+            <X aria-hidden="true" className="size-5" />
+            <span className="sr-only">Close menu</span>
+          </button>
+        </div>
       </div>
 
       <div className="px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
