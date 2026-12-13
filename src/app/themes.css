@@ -44,21 +44,69 @@
   --border: rgba(236, 247, 239, 0.08);
 }
 
-/* The switch into and out of the market look: a slow whole-screen crossfade where View Transitions exist... */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 550ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+/* The switch into and out of the market look. Registering the colours lets the browser animate them on <html>;
+   every element reads them through var(), so the whole screen, even content that has just appeared, glides
+   between cream and dark together. Nothing is laid over the page, so hover and clicks keep working. */
+@property --bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f6f1e5;
+}
+@property --surface {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fdfaf3;
+}
+@property --surface-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ece6d8;
+}
+@property --text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141414;
+}
+@property --muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #67625a;
+}
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141414;
+}
+@property --on-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f6f1e5;
+}
+@property --danger {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b3261e;
+}
+@property --success {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2e7a3f;
+}
+@property --warning {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8a5a00;
+}
+@property --border {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(20, 20, 20, 0.09);
 }
 
-/* ...and elsewhere every colour eases across instead. */
 @media (prefers-reduced-motion: no-preference) {
-  :root.theme-fade,
-  :root.theme-fade *,
-  :root.theme-fade *::before,
-  :root.theme-fade *::after {
-    transition-property: background-color, border-color, color, fill, stroke, outline-color !important;
-    transition-duration: 500ms !important;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  :root {
+    transition-property: --bg, --surface, --surface-2, --text, --muted, --accent, --on-accent, --danger, --success, --warning, --border;
+    transition-duration: 650ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
