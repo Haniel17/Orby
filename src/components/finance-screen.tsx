@@ -510,7 +510,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
           <p className="text-xs text-muted">Owed</p>
           <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
           {settled ? (
-            <p className="text-xs font-medium text-muted">Nothing owed</p>
+            <p className="text-xs font-medium text-muted">{d.owed === 0 ? 'Nothing owed' : 'Covered by an earlier due'}</p>
           ) : (
             occurrence &&
             paidFrom === undefined && <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
