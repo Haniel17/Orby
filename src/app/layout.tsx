@@ -9,6 +9,9 @@ const jakarta = Plus_Jakarta_Sans({ variable: '--font-jakarta', subsets: ['latin
 export const metadata: Metadata = {
   title: 'Orby',
   description: 'Your money and your month, in one place.',
+  // Added to an iPhone's Home Screen, Orby runs full screen with its own name; the status bar keeps the cream theme
+  // colour, so nothing on the page sits under the clock.
+  appleWebApp: { title: 'Orby', statusBarStyle: 'default' },
 }
 
 // viewportFit cover lets the bottom bar sit in the home-indicator area, padded by env(safe-area-inset-bottom).
