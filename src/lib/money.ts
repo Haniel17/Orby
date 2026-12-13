@@ -158,14 +158,9 @@ export function occurrencesBetween(dueDay: number, from: number, until: number):
   return out
 }
 
-// Commitments: every occurrence inside the pay period holding today, [periodStart, nextPayday). Zero, one or two.
+// Commitments and debts: every occurrence inside the pay period holding today, [periodStart, nextPayday). Zero, one or two.
 export function periodOccurrences(dueDay: number, today: Date, payday: number): Occurrence[] {
   return occurrencesBetween(dueDay, periodStart(today, payday), nextPayday(today, payday).getTime())
-}
-
-// Debts: occurrences from today up to the next payday, so a due earlier in the period is not counted again.
-export function debtOccurrences(dueDay: number, today: Date, payday: number): Occurrence[] {
-  return occurrencesBetween(dueDay, utcParts(today).t, nextPayday(today, payday).getTime())
 }
 
 // The first occurrence on or after `from`, shown for a period that has none.
@@ -191,7 +186,7 @@ export function safeToSpend(i: {
     i.commitments.map(c => c.amount * periodOccurrences(c.dueDay, i.today, i.payday).filter(o => c.paid[o.month] === undefined).length),
   )
   const debtDues = sum(
-    i.debts.map(d => d.monthlyDue * debtOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
+    i.debts.map(d => d.monthlyDue * periodOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
   )
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
 

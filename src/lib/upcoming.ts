@@ -1,4 +1,4 @@
-import { debtOccurrences, periodOccurrences } from './money'
+import { periodOccurrences } from './money'
 import type { OrbyState } from './sample-data'
 
 const DAY_MS = 86_400_000
@@ -12,8 +12,8 @@ export interface Due {
   kind: 'commitment' | 'debt'
 }
 
-// `today` is UTC midnight for the local day (see localToday). Unpaid commitment occurrences in the current pay
-// period and unpaid debt dues from today to the next payday, each counted once (see money.ts occurrences).
+// `today` is UTC midnight for the local day (see localToday). Unpaid commitment and debt occurrences in the current
+// pay period, each counted once (see money.ts occurrences).
 export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
   const t = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
 
@@ -36,7 +36,7 @@ export function upcomingDues(state: OrbyState, today: Date, limit = 5): Due[] {
 
   // Debts are only tracked when the debts module is on.
   for (const d of state.modules.debts ? state.debts : []) {
-    for (const o of debtOccurrences(d.dueDay, today, state.payday)) {
+    for (const o of periodOccurrences(d.dueDay, today, state.payday)) {
       if (d.paid?.[o.month] === undefined) push({ id: d.id, name: d.name, amount: d.monthlyDue, kind: 'debt', due: o.date })
     }
   }

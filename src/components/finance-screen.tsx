@@ -28,7 +28,6 @@ import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
-  debtOccurrences,
   formatINR,
   localToday,
   netWorth,
@@ -459,7 +458,7 @@ function DebtsCard() {
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-border">
           {state.debts.flatMap(d =>
-            withNextSlot(debtOccurrences(d.dueDay, today, state.payday)).map(o => (
+            withNextSlot(periodOccurrences(d.dueDay, today, state.payday)).map(o => (
               <DebtRow key={`${d.id}-${o?.month ?? 'next'}`} d={d} occurrence={o} today={today} />
             )),
           )}
@@ -481,6 +480,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   const paidFrom = occurrence ? d.paid?.[occurrence.month] : undefined
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
   const nextDue = occurrence?.date ?? nextOccurrence(d.dueDay, nextPayday(today, state.payday).getTime())
+  const daysLeft = occurrence ? Math.round((occurrence.date - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS) : 0
 
   return (
     <li className="flex min-w-0 flex-col gap-3 py-3">
@@ -490,16 +490,20 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
             {d.name}
           </p>
           <p className="text-xs text-muted">
-            {DEBT_KIND[d.kind]} · next due {dayFormat.format(new Date(nextDue))} · <Amount paise={d.monthlyDue} />
+            {DEBT_KIND[d.kind]} · {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(nextDue))} · <Amount paise={d.monthlyDue} />
           </p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xs text-muted">Owed</p>
           <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
+          {occurrence && paidFrom === undefined && (
+            <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+          )}
         </div>
       </div>
 
-      {!occurrence ? null : paidFrom !== undefined ? (
+      {/* Nothing is owed, so there is nothing to pay; a period without an occurrence has nothing to mark. */}
+      {!occurrence || (d.owed === 0 && paidFrom === undefined) ? null : paidFrom !== undefined ? (
         <p className="flex items-center gap-1 text-xs font-medium text-success">
           <Check aria-hidden="true" className="size-3.5" />
           Paid from {paidAccount?.nickname ?? 'an account'} this month.

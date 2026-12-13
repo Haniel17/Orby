@@ -2,10 +2,10 @@
 
 import { useOrby } from '@/lib/store'
 
-// Names the kept copy only when one was actually written, so the notice never promises a backup that is not there.
+// Names the kept copy only when one was actually written. Without a copy, says the old data goes on the next change.
 export function recoveryMessage(copyKept: boolean): string {
   const base = "We couldn't read your saved data, so sample data is shown."
-  return copyKept ? `${base} A copy was kept on this device.` : base
+  return copyKept ? `${base} A copy was kept on this device.` : `${base} Your old data will be replaced when you make a change.`
 }
 
 // Shown after saved data could not be read and sample data took its place. Dismissing hides it for this visit only.

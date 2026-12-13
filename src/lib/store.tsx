@@ -1,8 +1,8 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
-import { debtOccurrences, localToday, periodOccurrences } from './money'
+import { localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime, scheduleError } from './schedule'
@@ -274,18 +274,20 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       // Recorded like a commitment: one expense per occurrence, from the chosen account. It also lowers what is owed.
       const today = new Date(`${action.today}T00:00:00Z`)
       const d = state.debts.find(x => x.id === action.debtId)
-      const occurrence = d && debtOccurrences(d.dueDay, today, state.payday).find(o => o.month === action.month)
-      if (!d || !occurrence || d.paid?.[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
+      const occurrence = d && periodOccurrences(d.dueDay, today, state.payday).find(o => o.month === action.month)
+      // Pays the monthly due, or what is still owed if that is less; the expense and the owed reduction are the same amount.
+      const amount = d ? Math.min(d.monthlyDue, d.owed) : 0
+      if (!d || !occurrence || amount <= 0 || d.paid?.[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
       return {
         ...state,
         debts: state.debts.map(x =>
           x.id === d.id
-            ? { ...x, owed: Math.max(0, x.owed - d.monthlyDue), paid: { ...x.paid, [occurrence.month]: action.accountId } }
+            ? { ...x, owed: x.owed - amount, paid: { ...x.paid, [occurrence.month]: action.accountId } }
             : x,
         ),
         txns: [
           ...state.txns,
-          { id: action.id, date: action.today, amount: d.monthlyDue, type: 'expense', accountId: action.accountId, category: 'other', note: d.name },
+          { id: action.id, date: action.today, amount, type: 'expense', accountId: action.accountId, category: 'other', note: d.name },
         ],
       }
     }
@@ -399,24 +401,40 @@ function backupUnreadable(raw: string): boolean {
   }
 }
 
+// Startup read: unreadable data is kept (through `keep`) before anything can replace it. When no copy could be kept,
+// the first save is held back so the old data stays until the user makes a change.
+export function recoverSavedData(
+  raw: string | null,
+  keep: (raw: string) => boolean,
+): { state: OrbyState; recovered: boolean; copyKept: boolean; holdFirstSave: boolean } {
+  const read = readState(raw)
+  const copyKept = read.recovered && raw !== null && keep(raw)
+  return { state: read.state, recovered: read.recovered, copyKept, holdFirstSave: read.recovered && !copyKept }
+}
+
 export function OrbyProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(orbyStoreReducer, null)
   // A reducer rather than useState, so the read result can be set from the mount effect without a cascading render.
   const [recovery, setRecovery] = useReducer((_: Recovery, next: Recovery) => next, NO_RECOVERY)
   const saveError = useSyncExternalStore(subscribeSave, () => saveFailed, () => false)
 
+  // Set on startup when unreadable data could not be backed up; cleared by the first save that is skipped.
+  const holdFirstSave = useRef(false)
+
   // Read storage only after mount, so server and client render the same markup.
   useEffect(() => {
-    const raw = readStored()
-    const read = readState(raw)
-    // The backup is written before the first save below replaces the unreadable blob.
-    const copyKept = read.recovered && raw !== null && backupUnreadable(raw)
-    setRecovery({ recovered: read.recovered, copyKept })
-    dispatch({ type: 'hydrate', state: read.state })
+    const r = recoverSavedData(readStored(), backupUnreadable)
+    holdFirstSave.current = r.holdFirstSave
+    setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
+    dispatch({ type: 'hydrate', state: r.state })
   }, [])
 
   useEffect(() => {
     if (state === null) return
+    if (holdFirstSave.current) {
+      holdFirstSave.current = false
+      return
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify(state))
       setSaveFailed(false)

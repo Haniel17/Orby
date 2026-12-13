@@ -67,10 +67,20 @@ describe('upcomingDues', () => {
     expect(upcomingDues(s, TODAY).map(d => d.name)).toEqual(['Gym'])
   })
 
-  it('excludes a debt due on the next payday', () => {
-    // Next payday is 1 Jan 2027, so a due on the 1st belongs to the next period.
-    const s = withItems([], [debt({ id: 'd-jan', name: 'Car loan', dueDay: 1 }), debt({ id: 'd-15', name: 'Card', dueDay: 15 })])
-    expect(upcomingDues(s, TODAY).map(d => d.name)).toEqual(['Card'])
+  it('lists a debt due on the period start, and not one due on the next payday', () => {
+    // Period is 1 Dec to 1 Jan: the 1 Dec due is in it (overdue, unpaid); a due on 1 Jan belongs to the next period.
+    const s = withItems([], [debt({ id: 'd-1', name: 'Car loan', dueDay: 1 }), debt({ id: 'd-15', name: 'Card', dueDay: 15 })])
+    expect(upcomingDues(s, TODAY).map(d => [d.name, d.daysLeft])).toEqual([
+      ['Car loan', -12],
+      ['Card', 2],
+    ])
+  })
+
+  it('lists an unpaid debt from earlier in the period as overdue, and an earlier paid one not at all', () => {
+    const s = withItems([], [debt({ id: 'd', name: 'Old loan', dueDay: 5 })])
+    expect(upcomingDues(s, TODAY)).toEqual([{ id: 'd', name: 'Old loan', amount: 20000, date: '2026-12-05', daysLeft: -8, kind: 'debt' }])
+    const paid = withItems([], [debt({ id: 'd', name: 'Old loan', dueDay: 5, paid: { '2026-12': 'acc-hdfc' } })])
+    expect(upcomingDues(paid, TODAY)).toEqual([])
   })
 
   it('sorts by date then name', () => {
@@ -128,8 +138,9 @@ describe('upcomingDues', () => {
   it('clamps a month-end payday: 10 Feb with payday 31 starts the period on 31 Jan', () => {
     const feb10 = new Date('2027-02-10T00:00:00Z')
     const s = { ...withItems([commitment({ id: 'c', name: 'Rent', dueDay: 31 })], [debt({ id: 'd', name: 'Loan', dueDay: 31 })]), payday: 31 }
-    // Period 31 Jan to 28 Feb: the rent due 31 Jan is in the period; the loan due on 28 Feb is the next period's.
+    // Period 31 Jan to 28 Feb: the 31 Jan rent and loan dues are in it; the loan's 28 Feb date is the next period's.
     expect(upcomingDues(s, feb10)).toEqual([
+      { id: 'd', name: 'Loan', amount: 20000, date: '2027-01-31', daysLeft: -10, kind: 'debt' },
       { id: 'c', name: 'Rent', amount: 10000, date: '2027-01-31', daysLeft: -10, kind: 'commitment' },
     ])
   })

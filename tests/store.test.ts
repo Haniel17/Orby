@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { keepUnreadableBackup, loadState, newId, orbyReducer, orbyStoreReducer, readState, sampleState } from '@/lib/store'
+import { keepUnreadableBackup, loadState, newId, orbyReducer, orbyStoreReducer, readState, recoverSavedData, sampleState } from '@/lib/store'
 import { accountBalance, holdingValue, localToday, netWorth, netWorthInputs } from '@/lib/money'
 import type { OrbyState } from '@/lib/sample-data'
 
@@ -110,6 +110,23 @@ describe('loadState checks added in the final review', () => {
 
   it('defaults a debt without a paid map to an empty one', () => {
     expect(edited(x => delete x.debts[0].paid).debts[0].paid).toEqual({})
+  })
+})
+
+describe('recoverSavedData', () => {
+  it('uses sample data with nothing held back when nothing is stored', () => {
+    const r = recoverSavedData(null, () => false)
+    expect(r).toMatchObject({ recovered: false, copyKept: false, holdFirstSave: false })
+  })
+
+  it('holds the first save when unreadable data could not be kept, so the old data is not replaced yet', () => {
+    const r = recoverSavedData('{bad', () => false)
+    expect(r).toMatchObject({ recovered: true, copyKept: false, holdFirstSave: true })
+    expect(r.state.profile.name).toBe('Haniel')
+  })
+
+  it('does not hold the first save when the unreadable copy was kept', () => {
+    expect(recoverSavedData('{bad', () => true)).toMatchObject({ recovered: true, copyKept: true, holdFirstSave: false })
   })
 })
 
@@ -330,9 +347,17 @@ describe('payDebt', () => {
     expect(netWorthOf(next)).toBe(netWorthOf(s))
   })
 
-  it('floors the owed amount at zero', () => {
+  it('pays only what is owed when that is less than a monthly due, so net worth still does not change', () => {
     const small = { ...s, debts: s.debts.map(d => (d.id === 'debt-cc' ? { ...d, owed: 100000 } : d)) }
-    expect(orbyReducer(small, { ...pay, accountId: 'acc-icici' }).debts.find(d => d.id === 'debt-cc')?.owed).toBe(0)
+    const next = orbyReducer(small, { ...pay, accountId: 'acc-icici' })
+    expect(next.txns.at(-1)).toMatchObject({ amount: 100000, type: 'expense', accountId: 'acc-icici' })
+    expect(next.debts.find(d => d.id === 'debt-cc')?.owed).toBe(0)
+    expect(netWorthOf(next)).toBe(netWorthOf(small))
+  })
+
+  it('ignores a payment when nothing is owed', () => {
+    const cleared = { ...s, debts: s.debts.map(d => (d.id === 'debt-cc' ? { ...d, owed: 0 } : d)) }
+    expect(orbyReducer(cleared, { ...pay, accountId: 'acc-icici' })).toBe(cleared)
   })
 
   it('does nothing when the debt is already paid for that occurrence, or the account, debt or occurrence is unknown', () => {

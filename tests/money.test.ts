@@ -11,7 +11,6 @@ import {
   periodStart,
   occurrencesBetween,
   periodOccurrences,
-  debtOccurrences,
   nextOccurrence,
   safeToSpend,
   percentShares,
@@ -167,7 +166,7 @@ describe('safeToSpend', () => {
   const today = new Date('2026-12-13')
   const rent: FixedCommitment = { id: 'c1', name: 'Rent', group: 'rent', amount: 120000, dueDay: 1, accountId: 'a1', paid: {} }
   const emi: Debt = { id: 'd1', kind: 'emi', name: 'Car loan', owed: 1000000, monthlyDue: 34000, dueDay: 20 }
-  // Due 5th, before today, so it counts as already handled this period.
+  // Due 5th, earlier in this period and unpaid, so it is overdue and reserved too.
   const loan: Debt = { id: 'd2', kind: 'loan', name: 'Old loan', owed: 50000, monthlyDue: 5000, dueDay: 5 }
 
   it('subtracts unpaid commitments, debt dues before next payday and the amount set aside', () => {
@@ -182,7 +181,7 @@ describe('safeToSpend', () => {
         today,
         payday: 1,
       }),
-    ).toBe(246000)
+    ).toBe(241000)
   })
 
   it('does not subtract a commitment already paid for the period', () => {
@@ -348,13 +347,20 @@ describe('each monthly due belongs to exactly one pay period', () => {
     expect(safeToSpend({ ...base, commitments: [c({ '2026-02': 'a1' })] })).toBe(490000)
   })
 
-  it('counts a debt due from today to the next payday once, and not an earlier due in the period', () => {
-    const emi = { id: 'd', kind: 'emi' as const, name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay: 20 }
-    expect(debtOccurrences(20, new Date('2026-12-13'), 1).map(o => o.month)).toEqual(['2026-12'])
-    expect(debtOccurrences(5, new Date('2026-12-13'), 1)).toEqual([])
+  it('reserves a debt due earlier in the period, and a debt due in it, once each', () => {
+    const debt = (dueDay: number): Debt => ({ id: `d${dueDay}`, kind: 'emi', name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay })
+    const reserved = (debts: Debt[]) =>
+      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts, savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-12-13'), payday: 1 })
+    expect(reserved([debt(5)])).toBe(466000)
+    expect(reserved([debt(20)])).toBe(466000)
+    expect(reserved([debt(5), debt(20)])).toBe(432000)
+  })
+
+  it('reserves nothing for a debt whose occurrence is already paid in the period', () => {
+    const paid: Debt = { id: 'd', kind: 'emi', name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay: 5, paid: { '2026-12': 'a1' } }
     expect(
-      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts: [emi], savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-12-13'), payday: 1 }),
-    ).toBe(466000)
+      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts: [paid], savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-12-13'), payday: 1 }),
+    ).toBe(500000)
   })
 })
 
