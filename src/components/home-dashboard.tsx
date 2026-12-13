@@ -81,7 +81,7 @@ export function HomeDashboard() {
           <div className="flex items-center justify-between">
             <Link
               href="/menu"
-              aria-label="Open menu"
+              aria-label="Open settings"
               className="grid size-11 place-items-center rounded-pill bg-surface text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <Menu aria-hidden="true" className="size-5" />

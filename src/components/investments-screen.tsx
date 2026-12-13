@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { CalendarClock, ChartColumnBig, ChartLine, ChartPie, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
 import { LineChart, type LinePoint } from '@/components/line-chart'
 import { Amount } from '@/components/money'
 import { formatINR, formatUSD, holdingValue, localToday, maturityValue, percentShares } from '@/lib/money'
@@ -40,31 +41,44 @@ const TYPE_LABEL: Record<AssetType, string> = {
   fd: 'Fixed deposits',
 }
 
-const TYPE_DOT: Record<AssetType, string> = {
-  'in-stock': 'bg-pastel-1',
-  'us-stock': 'bg-pastel-2',
-  'mutual-fund': 'bg-pastel-3',
-  fd: 'bg-pastel-4',
+// Unpicked donut segments are greys of different depth, so the picked one is the only colour, as in the reference.
+const GREY: Record<AssetType, string> = {
+  'in-stock': 'text-muted/60',
+  'us-stock': 'text-muted/40',
+  'mutual-fund': 'text-muted/75',
+  fd: 'text-muted/25',
 }
+
+type View = 'growth' | 'allocation' | 'contributors'
+const VIEWS: { value: View; label: string; Icon: LucideIcon }[] = [
+  { value: 'growth', label: 'Growth', Icon: ChartLine },
+  { value: 'allocation', label: 'Allocation', Icon: ChartPie },
+  { value: 'contributors', label: 'Top contributors', Icon: ChartColumnBig },
+]
 
 const RANGE_NAME: Record<Range, string> = { '1M': 'last month', '3M': 'last 3 months', '1Y': 'last year', ALL: 'all time' }
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const shortFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const qtyFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 4 })
+const compactINR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
 const fmtDate = (iso: string) => dateFmt.format(new Date(`${iso}T00:00:00Z`))
 const shortDate = (iso: string) => shortFmt.format(new Date(`${iso}T00:00:00Z`))
 const rupeesPerUsd = (rate: number) => formatINR(Math.round(rate * 100))
+const signOf = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '')
+const toneOf = (n: number) => (n > 0 ? 'text-success' : n < 0 ? 'text-danger' : 'text-muted')
 
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const chip = (active: boolean) =>
-  `rounded-pill px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-    active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-text'
+  `h-9 shrink-0 rounded-pill px-4 text-sm font-medium transition-colors ${focusRing} ${
+    active ? 'bg-text text-bg' : 'bg-surface text-text hover:bg-surface-2'
   }`
 
 export function InvestmentsScreen() {
   const { state } = useOrby()
   const [tab, setTab] = useState<TabId>('all')
   const [range, setRange] = useState<Range>('ALL')
+  const [view, setView] = useState<View>('growth')
   const asOf = localToday().toISOString().slice(0, 10)
   const usdInr = state.usdInr.rate
   const summary = summarize({ holdings: state.holdings, fds: state.fds, usdInr })
@@ -72,54 +86,81 @@ export function InvestmentsScreen() {
   const series = chartSeries({ holdings: state.holdings, fds: state.fds, usdInr, asOf, tab })
 
   return (
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
-      <h1 className="sr-only">Investments</h1>
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+      <section aria-labelledby="investments-heading" className="flex min-w-0 flex-col gap-5">
+        <Headline summary={summary} view={view} onView={setView} />
+        {view === 'growth' && <GrowthView tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />}
+        {view === 'allocation' && <AllocationView summary={summary} asOf={asOf} />}
+        {view === 'contributors' && <ContributorsView holdings={state.holdings} usdInr={usdInr} />}
+        <p className="text-xs text-muted">
+          {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {rupeesPerUsd(usdInr)} as of {fmtDate(state.usdInr.date)}.
+          Fixed deposits counted at principal.
+        </p>
+      </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-        <section aria-labelledby="total-heading" className="min-w-0 rounded-card bg-surface p-5">
-          <h2 id="total-heading" className="text-sm font-medium text-muted">
-            Total value
-          </h2>
-          <Amount paise={summary.value} className="mt-1 block text-3xl font-bold whitespace-nowrap text-text" />
-          <p className="mt-3 text-sm text-muted">Gain on stocks and funds</p>
-          <GainLine gain={summary.gain} format={formatINR} />
-          <p className="mt-3 text-xs text-muted">
-            {priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = {rupeesPerUsd(usdInr)} as of {fmtDate(state.usdInr.date)}.
-            Fixed deposits counted at principal.
-          </p>
-        </section>
-        <ChartCard tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />
-      </div>
-      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+        <MaturityNote fds={state.fds} asOf={asOf} />
         <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} fds={state.fds} usdInr={usdInr} asOf={asOf} summary={summary} />
-        <section aria-labelledby="allocation-heading" className="min-w-0 rounded-card bg-surface p-5">
-          <h2 id="allocation-heading" className="text-lg font-semibold text-text">
-            Allocation
-          </h2>
-          <AllocationList summary={summary} />
-        </section>
-        <ContributorsCard holdings={state.holdings} usdInr={usdInr} />
       </div>
     </div>
   )
 }
 
-function GainLine({ gain, format }: { gain: Gain; format: (minor: number) => string }) {
-  // The sign and percentage are text, so colour is never the only cue.
-  const sign = gain.amount > 0 ? '+' : gain.amount < 0 ? '−' : ''
-  const tone = gain.amount > 0 ? 'text-success' : gain.amount < 0 ? 'text-danger' : 'text-muted'
-  const pct = gain.pct === null ? '' : ` (${sign}${Math.abs(gain.pct).toFixed(1)}%)`
+function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: View; onView: (v: View) => void }) {
+  const invested = ASSET_TYPES.reduce((sum, t) => sum + summary.byType[t].invested, 0)
+  const { amount, pct } = summary.gain
+  const Trend = amount < 0 ? TrendingDown : TrendingUp
+  // Paise sit smaller and quieter than the rupees.
+  const text = formatINR(summary.value)
+  const dot = text.lastIndexOf('.')
+  const whole = dot === -1 ? text : text.slice(0, dot)
+  const fraction = dot === -1 ? '' : text.slice(dot)
+
   return (
-    <p className={`mt-1 text-sm font-semibold tabular-nums ${tone}`}>
-      {sign}
-      {format(Math.abs(gain.amount))}
-      {pct}
-    </p>
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-3">
+        <h1 id="investments-heading" className="text-xl font-semibold text-text">
+          Investments
+        </h1>
+        <div role="group" aria-label="Chart" className="flex shrink-0 gap-1 rounded-pill bg-surface p-1">
+          {VIEWS.map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              title={label}
+              onClick={() => onView(value)}
+              className={`grid size-9 place-items-center rounded-pill transition-colors ${focusRing} ${
+                view === value ? 'bg-text text-bg' : 'text-muted hover:text-text'
+              }`}
+            >
+              <Icon aria-hidden="true" className="size-[1.125rem]" />
+              <span className="sr-only">{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-muted">Total value</p>
+      <p className="mt-1 text-[clamp(2.25rem,11vw,3.25rem)] leading-none font-bold tracking-tight whitespace-nowrap text-text tabular-nums">
+        {whole}
+        {fraction && <span className="text-[0.5em] font-semibold text-muted">{fraction}</span>}
+      </p>
+      <p className={`mt-3 flex flex-wrap items-center gap-x-1.5 text-sm font-semibold tabular-nums ${toneOf(amount)}`}>
+        <Trend aria-hidden="true" className="size-4 shrink-0" />
+        <span>
+          {signOf(amount)}
+          {formatINR(Math.abs(amount))}
+          {pct !== null && ` (${signOf(amount)}${Math.abs(pct).toFixed(2)}%)`}
+        </span>
+        <span className="font-normal text-muted">on stocks and funds</span>
+      </p>
+      <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
+    </div>
   )
 }
 
 const STEP_GAP_MS = 2 * 86_400_000
 
-function ChartCard({
+function GrowthView({
   tab,
   series,
   range,
@@ -141,30 +182,214 @@ function ChartCard({
     if (!prev || t - Date.parse(`${prev.date}T00:00:00Z`) <= STEP_GAP_MS) return [pt]
     return [{ x: shortDate(p.date), y: prev.value, t: t - 1 }, pt]
   })
-  const what = tab === 'all' ? 'Total value' : TABS.find(t => t.value === tab)?.label ?? 'Value'
+  const what = tab === 'all' ? 'Total value' : (TABS.find(t => t.value === tab)?.label ?? 'Value')
   return (
-    <section aria-labelledby="chart-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">
-      <h2 id="chart-heading" className="text-lg font-semibold text-text">
-        Value over time
-      </h2>
-      <div role="group" aria-label="Chart range" className="flex flex-wrap gap-2">
+    <div className="flex min-w-0 flex-col gap-4">
+      {points.length >= 2 ? (
+        <div className="pt-8">
+          <LineChart
+            series={[{ label: what, points, colorClass: 'text-accent' }]}
+            ariaLabel={`${what}, ${RANGE_NAME[range]}`}
+            formatY={y => formatINR(y)}
+            yDomain="auto"
+            smooth
+            marker
+            tall
+            legend={false}
+          />
+        </div>
+      ) : (
+        <p className="grid h-56 place-items-center rounded-card bg-surface text-sm text-muted">Not enough history for this range yet.</p>
+      )}
+      <div role="group" aria-label="Chart range" className="flex gap-2">
         {RANGES.map(r => (
           <button key={r} type="button" aria-pressed={range === r} onClick={() => onRange(r)} className={chip(range === r)}>
             {r === 'ALL' ? 'All' : r}
           </button>
         ))}
       </div>
-      {points.length >= 2 ? (
-        <LineChart
-          series={[{ label: what, points, colorClass: 'text-accent' }]}
-          ariaLabel={`${what}, ${RANGE_NAME[range]}`}
-          formatY={y => formatINR(y)}
-          yDomain="auto"
-        />
+      {tab !== 'all' && <p className="text-xs text-muted">Showing {what.toLowerCase()} only. Pick All in Holdings for everything.</p>}
+    </div>
+  )
+}
+
+// SVG geometry for the donut, in a square viewBox centred on 0,0 so it never stretches.
+const R = 78
+const STROKE = 20
+const C = 2 * Math.PI * R
+const GAP = 7
+
+function AllocationView({ summary, asOf }: { summary: PortfolioSummary; asOf: string }) {
+  const values = ASSET_TYPES.map(t => summary.byType[t].value)
+  const shares = percentShares(values)
+  const total = values.reduce((a, b) => a + b, 0)
+  const [picked, setPicked] = useState<AssetType>(() => ASSET_TYPES[values.indexOf(Math.max(...values))])
+  const pickedIndex = ASSET_TYPES.indexOf(picked)
+
+  if (total <= 0) return <p className="grid h-56 place-items-center rounded-card bg-surface text-sm text-muted">No investments yet.</p>
+
+  const segments = ASSET_TYPES.map((t, i) => ({
+    t,
+    i,
+    frac: values[i] / total,
+    start: values.slice(0, i).reduce((a, b) => a + b, 0) / total,
+  })).filter(s => s.frac > 0)
+  const gap = segments.length > 1 ? GAP : 0
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="text-sm text-muted">Portfolio allocation as of {fmtDate(asOf)}</p>
+      <div className="relative mx-auto w-full max-w-[18rem]">
+        <svg viewBox="-125 -125 250 250" aria-hidden="true" className="block aspect-square w-full">
+          {segments.map(s => {
+            const active = s.t === picked
+            const len = Math.max(s.frac * C - gap, 1)
+            return (
+              <circle
+                key={s.t}
+                r={R}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={active ? STROKE + 8 : STROKE}
+                strokeDasharray={`${len} ${C}`}
+                strokeDashoffset={-(s.start * C + gap / 2)}
+                transform="rotate(-90)"
+                className={`transition-all duration-300 ${active ? 'text-accent' : GREY[s.t]}`}
+              />
+            )
+          })}
+          {segments.map(s => {
+            const a = (s.start + s.frac / 2) * 2 * Math.PI - Math.PI / 2
+            return (
+              <text
+                key={s.t}
+                x={Math.cos(a) * 112}
+                y={Math.sin(a) * 112}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className={`text-[11px] font-medium ${s.t === picked ? 'fill-text' : 'fill-muted'}`}
+              >
+                {shares[s.i]}%
+              </text>
+            )
+          })}
+        </svg>
+        <div className="absolute inset-0 grid place-items-center text-center">
+          <div className="max-w-[9rem]">
+            <p className="text-sm font-semibold text-text">
+              {TYPE_LABEL[picked]} {shares[pickedIndex]}%
+            </p>
+            <Amount paise={values[pickedIndex]} className="mt-0.5 block text-xs text-muted" />
+          </div>
+        </div>
+      </div>
+      <ul className="grid grid-cols-2 gap-2">
+        {ASSET_TYPES.map((t, i) => (
+          <li key={t} className="min-w-0">
+            <button
+              type="button"
+              aria-pressed={t === picked}
+              onClick={() => setPicked(t)}
+              className={`flex w-full min-w-0 items-center gap-2.5 rounded-2xl p-3 text-left transition-colors ${focusRing} ${
+                t === picked ? 'bg-surface-2' : 'bg-surface hover:bg-surface-2'
+              }`}
+            >
+              <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${t === picked ? 'bg-accent' : 'bg-muted/50'}`} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-text">{TYPE_LABEL[t]}</span>
+                <span className="block truncate text-xs text-muted tabular-nums">
+                  {formatINR(values[i])} · {shares[i]}%
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const BAR_MAX = 176
+
+function ContributorsView({ holdings, usdInr }: { holdings: Holding[]; usdInr: number }) {
+  const top = topContributors(contributions(holdings, usdInr), 5)
+  const biggest = Math.max(1, ...top.map(c => Math.abs(c.gain.amount)))
+  const symbol = (id: string) => holdings.find(h => h.id === id)?.symbol ?? ''
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="text-sm text-muted">Top contributors to your return, in rupees</p>
+      {top.length === 0 ? (
+        <p className="grid h-56 place-items-center rounded-card bg-surface text-sm text-muted">No stocks or funds yet.</p>
       ) : (
-        <p className="text-sm text-muted">Not enough history for this range yet.</p>
+        <ul className="flex h-64 items-end gap-2">
+          {top.map(c => {
+            const { amount, pct } = c.gain
+            const fill = amount < 0 ? 'from-danger/25 to-danger' : 'from-accent/25 to-accent'
+            const full = `${signOf(amount)}${formatINR(Math.abs(amount))}${pct === null ? '' : ` (${signOf(amount)}${Math.abs(pct).toFixed(1)}%)`}`
+            return (
+              <li key={c.id} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                <div aria-hidden="true" className="w-full min-w-0 text-center">
+                  <p className="truncate text-xs font-semibold text-text" title={c.name}>
+                    {symbol(c.id) || c.name}
+                  </p>
+                  <p className={`truncate text-[0.6875rem] font-medium tabular-nums ${toneOf(amount)}`}>
+                    {signOf(amount)}
+                    {compactINR.format(Math.abs(amount) / 100)}
+                  </p>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={`block w-full max-w-16 rounded-t-2xl rounded-b-md bg-linear-to-t ${fill}`}
+                  style={{ height: `${Math.max(8, Math.round((Math.abs(amount) / biggest) * BAR_MAX))}px` }}
+                />
+                <span className="sr-only">
+                  {c.name}: {full}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
       )}
+    </div>
+  )
+}
+
+// The nearest fixed deposit still to mature: a real date the user may want to act on, nothing more.
+function MaturityNote({ fds, asOf }: { fds: FixedDeposit[]; asOf: string }) {
+  const next = fds
+    .map(f => ({ f, days: daysToMaturity(f, asOf) }))
+    .filter(x => x.days >= 0)
+    .sort((a, b) => a.days - b.days)[0]
+  if (!next) return null
+  const { f, days } = next
+  return (
+    <section aria-label="Next maturity" className="flex min-w-0 items-center gap-3 rounded-card bg-surface p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent">
+        <CalendarClock aria-hidden="true" className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-muted">
+          <span className="font-semibold text-text">Next maturity</span> · {fmtDate(f.maturityDate)}
+        </p>
+        <p className="text-sm text-text">
+          {f.bank} fixed deposit {days === 0 ? 'matures today' : `matures in ${days} ${days === 1 ? 'day' : 'days'}`}, about{' '}
+          {formatINR(maturityValue(f))}.
+        </p>
+      </div>
     </section>
+  )
+}
+
+function GainLine({ gain, format }: { gain: Gain; format: (minor: number) => string }) {
+  // The sign and percentage are text, so colour is never the only cue.
+  const pct = gain.pct === null ? '' : ` (${signOf(gain.amount)}${Math.abs(gain.pct).toFixed(1)}%)`
+  return (
+    <p className={`mt-0.5 text-xs font-semibold tabular-nums ${toneOf(gain.amount)}`}>
+      {signOf(gain.amount)}
+      {format(Math.abs(gain.amount))}
+      {pct}
+    </p>
   )
 }
 
@@ -192,20 +417,32 @@ function HoldingsCard({
   const empty = shownHoldings.length === 0 && shownFds.length === 0
 
   return (
-    <section aria-labelledby="holdings-heading" className="flex min-w-0 flex-col gap-5 rounded-card bg-surface p-5">
-      <h2 id="holdings-heading" className="text-lg font-semibold text-text">
-        Holdings
-      </h2>
-      <div role="group" aria-label="Investment type" className="flex flex-wrap gap-2">
+    <section aria-labelledby="holdings-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <h2 id="holdings-heading" className="text-lg font-semibold text-text">
+          Holdings
+        </h2>
+        <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
+      </div>
+      {/* One scrolling row on a phone, so the chips never stack into a block. */}
+      <div
+        role="group"
+        aria-label="Investment type"
+        className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {TABS.map(t => (
-          <button key={t.value} type="button" aria-pressed={tab === t.value} onClick={() => onTab(t.value)} className={chip(tab === t.value)}>
+          <button
+            key={t.value}
+            type="button"
+            aria-pressed={tab === t.value}
+            onClick={() => onTab(t.value)}
+            className={`h-9 shrink-0 rounded-pill px-4 text-sm font-medium whitespace-nowrap transition-colors ${focusRing} ${
+              tab === t.value ? 'bg-text text-bg' : 'bg-surface-2 text-text hover:bg-bg'
+            }`}
+          >
             {t.label}
           </button>
         ))}
-      </div>
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <p className="text-sm text-muted">Total</p>
-        <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
       </div>
       {tab === 'us-stock' && (
         <p className="text-xs text-muted">US stocks are shown in dollars, with rupees beside them at 1 USD = {rupeesPerUsd(usdInr)}.</p>
@@ -213,7 +450,7 @@ function HoldingsCard({
       {empty ? (
         <p className="py-6 text-center text-sm text-muted">{current.empty}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul className="flex flex-col">
           {shownHoldings.map(h => (
             <HoldingRow key={h.id} h={h} usdInr={usdInr} />
           ))}
@@ -226,28 +463,43 @@ function HoldingsCard({
   )
 }
 
+// A monogram disc stands in for a logo: no third-party marks.
+function Monogram({ text }: { text: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-[0.625rem] font-bold tracking-tight text-text"
+    >
+      {text.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase()}
+    </span>
+  )
+}
+
 function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
   const usd = h.kind === 'us-stock'
   const fmt = usd ? formatUSD : formatINR
   const native = holdingValue(h)
   const inr = holdingInr(h, usdInr).value
   const unit = h.kind === 'mutual-fund' ? 'units' : 'shares'
-  const detail = `${qtyFmt.format(h.quantity)} ${unit} · Invested ${fmt(costOf(h))}`
   return (
-    <li className="flex min-w-0 items-start justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="truncate font-medium text-text" title={h.name}>
+    <li className="flex min-w-0 items-center gap-3 py-3">
+      <Monogram text={h.symbol} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-text" title={h.name}>
           {h.name}
         </p>
-        <p className="text-sm text-muted">{detail}</p>
+        <p className="text-xs text-muted">
+          {qtyFmt.format(h.quantity)} {unit}
+        </p>
+        <p className="text-xs text-muted tabular-nums">Invested {fmt(costOf(h))}</p>
       </div>
       <div className="flex shrink-0 flex-col items-end text-right">
         {usd ? (
-          <Amount cents={native} className="font-semibold whitespace-nowrap text-text" />
+          <Amount cents={native} className="text-sm font-semibold whitespace-nowrap text-text" />
         ) : (
-          <Amount paise={native} className="font-semibold whitespace-nowrap text-text" />
+          <Amount paise={native} className="text-sm font-semibold whitespace-nowrap text-text" />
         )}
-        {usd && <span className="text-sm text-muted tabular-nums whitespace-nowrap">≈ {formatINR(inr)}</span>}
+        {usd && <span className="text-xs text-muted tabular-nums whitespace-nowrap">≈ {formatINR(inr)}</span>}
         <GainLine gain={gainLoss(native, costOf(h))} format={fmt} />
       </div>
     </li>
@@ -257,89 +509,26 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
 function FdRow({ f, asOf }: { f: FixedDeposit; asOf: string }) {
   const days = daysToMaturity(f, asOf)
   return (
-    <li className="flex min-w-0 items-start justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="truncate font-medium text-text" title={`${f.bank} fixed deposit`}>
+    <li className="flex min-w-0 items-start gap-3 py-3">
+      <Monogram text="FD" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-text" title={`${f.bank} fixed deposit`}>
           {f.bank} fixed deposit
         </p>
-        <p className="text-sm text-muted">
+        <p className="text-xs text-muted">
           {f.ratePct}% a year · started {fmtDate(f.startDate)}
           {days >= 0 && ` · matures ${fmtDate(f.maturityDate)}`}
         </p>
         {days < 0 ? (
-          <p className="text-sm text-muted">Matured on {fmtDate(f.maturityDate)}</p>
+          <p className="text-xs text-muted">Matured on {fmtDate(f.maturityDate)}</p>
         ) : (
           <>
-            <p className="text-sm text-muted">{days === 0 ? 'Matures today' : `${days} ${days === 1 ? 'day' : 'days'} to maturity`}</p>
+            <p className="text-xs text-muted">{days === 0 ? 'Matures today' : `${days} ${days === 1 ? 'day' : 'days'} to maturity`}</p>
             <p className="text-xs text-muted">Maturity value {formatINR(maturityValue(f))} (estimate, not in the total)</p>
           </>
         )}
       </div>
-      <Amount paise={f.principal} className="shrink-0 font-semibold whitespace-nowrap text-text" />
+      <Amount paise={f.principal} className="shrink-0 text-sm font-semibold whitespace-nowrap text-text" />
     </li>
-  )
-}
-
-function AllocationList({ summary }: { summary: PortfolioSummary }) {
-  const shares = percentShares(ASSET_TYPES.map(t => summary.byType[t].value))
-  return (
-    <>
-      <ul className="mt-4 flex flex-col gap-3">
-        {ASSET_TYPES.map((t, i) => (
-          <li key={t} className="flex items-center gap-3 text-sm">
-            <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${TYPE_DOT[t]}`} />
-            <span className="min-w-0 flex-1 truncate text-text" title={TYPE_LABEL[t]}>
-              {TYPE_LABEL[t]}
-            </span>
-            <Amount paise={summary.byType[t].value} className="whitespace-nowrap text-text" />
-            <span className="w-12 shrink-0 text-right tabular-nums text-muted">{shares[i]}%</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 text-xs text-muted">Shares of total value. Fixed deposits are at principal.</p>
-    </>
-  )
-}
-
-function ContributorsCard({ holdings, usdInr }: { holdings: Holding[]; usdInr: number }) {
-  const top = topContributors(contributions(holdings, usdInr), 5)
-  const biggest = Math.max(1, ...top.map(c => Math.abs(c.gain.amount)))
-  return (
-    <section aria-labelledby="contributors-heading" className="min-w-0 rounded-card bg-surface p-5">
-      <h2 id="contributors-heading" className="text-lg font-semibold text-text">
-        Top contributors
-      </h2>
-      <p className="mt-1 text-xs text-muted">Gain or loss in rupees, largest first.</p>
-      {top.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">No stocks or funds yet.</p>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-4">
-          {top.map(c => {
-            const { amount, pct } = c.gain
-            const sign = amount > 0 ? '+' : amount < 0 ? '−' : ''
-            const tone = amount > 0 ? 'text-success' : amount < 0 ? 'text-danger' : 'text-muted'
-            const fill = amount > 0 ? 'bg-success' : amount < 0 ? 'bg-danger' : 'bg-muted'
-            const pctText = pct === null ? '' : ` (${sign}${Math.abs(pct).toFixed(1)}%)`
-            return (
-              <li key={c.id} className="min-w-0">
-                <div className="flex min-w-0 items-baseline justify-between gap-3">
-                  <p className="min-w-0 truncate text-text" title={c.name}>
-                    {c.name}
-                  </p>
-                  <p className={`shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums ${tone}`}>
-                    {sign}
-                    {formatINR(Math.abs(amount))}
-                    {pctText}
-                  </p>
-                </div>
-                <div className="mt-1.5 h-2 rounded-pill bg-surface-2">
-                  <span aria-hidden="true" className={`block h-full rounded-pill ${fill}`} style={{ width: `${(Math.abs(amount) / biggest) * 100}%` }} />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
   )
 }

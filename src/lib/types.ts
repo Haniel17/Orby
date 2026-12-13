@@ -84,6 +84,16 @@ export type SchedulePattern =
   | { kind: 'weekly'; days: number[]; start: string; end: string } // days: 0 = Sun
   | { kind: 'rotation'; on: number; off: number; anchor: string; start: string; end: string } // anchor: YYYY-MM-DD, first on-day
 
+// A to-do on the Tasks page. Dates are local calendar dates; remindAt is a local date and minute.
+export interface Task {
+  id: string
+  title: string
+  done: boolean
+  createdAt: string // YYYY-MM-DD
+  due?: string // YYYY-MM-DD
+  remindAt?: string // YYYY-MM-DDTHH:MM
+}
+
 export interface PlannerEntry {
   id: string
   date: string

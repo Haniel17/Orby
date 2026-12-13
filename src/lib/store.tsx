@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
+import { checkTaskInput, isTask, toTask, type TaskInput } from './tasks'
 import { debtDues, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
@@ -115,7 +116,9 @@ function isOrbyState(x: unknown): x is OrbyState {
     all(x.debts, isDebt) &&
     all(x.holdings, isHolding) &&
     all(x.fds, isFd) &&
-    all(x.planner, isPlanner)
+    all(x.planner, isPlanner) &&
+    // Saved before tasks existed: no list, which loads as empty.
+    (x.tasks === undefined || all(x.tasks, isTask))
   )
 }
 
@@ -130,7 +133,10 @@ export function readState(raw: string | null): { state: OrbyState; recovered: bo
     const parsed: unknown = JSON.parse(raw)
     if (isOrbyState(parsed)) {
       // Debts saved before period payments existed have no paid map; they start with none.
-      return { state: { ...parsed, debts: parsed.debts.map(d => ({ ...d, paid: d.paid ?? {} })) }, recovered: false }
+      return {
+        state: { ...parsed, debts: parsed.debts.map(d => ({ ...d, paid: d.paid ?? {} })), tasks: parsed.tasks ?? [] },
+        recovered: false,
+      }
     }
   } catch {
     // Unparseable JSON is handled below like any other invalid blob.
@@ -177,6 +183,10 @@ export type OrbyAction =
   | { type: 'removePlannerEntry'; id: string }
   | { type: 'setSchedule'; schedule: SchedulePattern }
   | { type: 'setName'; name: string }
+  | { type: 'addTask'; id: string; today: string; entry: TaskInput }
+  | { type: 'updateTask'; id: string; entry: TaskInput }
+  | { type: 'toggleTask'; id: string }
+  | { type: 'removeTask'; id: string }
 
 const NAME_MAX = 60
 // The same rule the date inputs enforce: a real calendar date, and not after today.
@@ -313,6 +323,22 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'setSchedule':
       if (scheduleError(action.schedule)) return state
       return { ...state, schedule: action.schedule }
+    case 'addTask':
+      if (checkTaskInput(action.entry)) return state
+      return { ...state, tasks: [...state.tasks, toTask(action.id, action.entry, action.today)] }
+    case 'updateTask': {
+      const t = state.tasks.find(x => x.id === action.id)
+      if (!t || checkTaskInput(action.entry)) return state
+      // Rebuilt from the input so a cleared date or reminder really goes; done and createdAt are kept.
+      const next = { ...toTask(t.id, action.entry, t.createdAt), done: t.done }
+      return { ...state, tasks: state.tasks.map(x => (x.id === t.id ? next : x)) }
+    }
+    case 'toggleTask':
+      if (!state.tasks.some(x => x.id === action.id)) return state
+      return { ...state, tasks: state.tasks.map(x => (x.id === action.id ? { ...x, done: !x.done } : x)) }
+    case 'removeTask':
+      if (!state.tasks.some(x => x.id === action.id)) return state
+      return { ...state, tasks: state.tasks.filter(x => x.id !== action.id) }
     case 'setName': {
       const name = action.name.trim()
       if (name === '' || name.length > NAME_MAX) return state
@@ -350,6 +376,10 @@ export interface OrbyApi {
   removePlannerEntry(id: string): void
   setSchedule(s: SchedulePattern): void
   setName(name: string): void
+  addTask(i: TaskInput): void
+  updateTask(id: string, i: TaskInput): void
+  toggleTask(id: string): void
+  removeTask(id: string): void
   payDebt(debtId: string, accountId: string, month: string): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
@@ -498,6 +528,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             removePlannerEntry: id => dispatch({ type: 'removePlannerEntry', id }),
             setSchedule: schedule => dispatch({ type: 'setSchedule', schedule }),
             setName: name => dispatch({ type: 'setName', name }),
+            addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
+            updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
+            toggleTask: id => dispatch({ type: 'toggleTask', id }),
+            removeTask: id => dispatch({ type: 'removeTask', id }),
             saveError,
           },
     [state, saveError, recovery],

@@ -13,6 +13,8 @@ export interface CarouselAccount {
 }
 
 const SETTLE_MS = 600
+// Each card takes the next pastel, so neighbours never match. Literal classes so Tailwind keeps them.
+const TONES = ['bg-pastel-2', 'bg-pastel-4', 'bg-pastel-1', 'bg-pastel-3']
 
 // Horizontal scroll-snap cards. The centred card is the selected one; the others scale down.
 // Touch and wheel scroll, and the prev/next buttons and the scroll region work from the keyboard.
@@ -73,7 +75,7 @@ export function AccountCarousel({
         role="region"
         aria-label="Bank accounts"
         tabIndex={0}
-        className="relative -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[10%] py-2 md:mx-0 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[10%] py-2 md:mx-0 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
       >
         {accounts.map((a, i) => {
           const active = i === index
@@ -84,44 +86,53 @@ export function AccountCarousel({
               aria-roledescription="slide"
               aria-label={`Card ${i + 1} of ${count}: ${a.nickname}`}
               aria-current={active ? 'true' : undefined}
-              className="flex min-h-44 w-[90%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-card bg-accent p-4 text-on-accent sm:p-5 transition-transform duration-200 ease-out"
+              className={`flex min-h-48 w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-[1.75rem] p-5 text-on-pastel transition-transform duration-200 ease-out ${TONES[i % TONES.length]}`}
               style={{ transform: `scale(${active ? 1 : 0.92})` }}
             >
               <div className="flex min-w-0 items-start justify-between gap-3">
                 <p className="min-w-0 truncate text-base font-semibold" title={a.nickname}>
                   {a.nickname}
                 </p>
-                <span className="shrink-0 text-xs">{a.kind === 'cash' ? 'Cash' : 'Bank'}</span>
+                <span className="shrink-0 rounded-pill bg-black/10 px-2.5 py-0.5 text-xs font-medium">{a.kind === 'cash' ? 'Cash' : 'Bank'}</span>
               </div>
-              <p className="text-sm">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
+              <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
               <div className="min-w-0">
-                <p className="text-xs">Balance</p>
-                <Amount paise={a.balance} className="block font-bold whitespace-nowrap text-[clamp(1.125rem,10cqi,1.5rem)]" />
+                <p className="text-xs font-medium opacity-75">Balance</p>
+                <Amount paise={a.balance} className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.375rem,12cqi,2rem)]" />
               </div>
             </div>
           )
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-center gap-4">
         <button
           type="button"
           aria-label="Previous card"
           onClick={() => go(index - 1)}
           disabled={index === 0}
-          className="grid size-11 place-items-center rounded-pill bg-surface-2 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="grid size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <ChevronLeft aria-hidden="true" className="size-5" />
         </button>
-        <p aria-live="polite" className="text-sm text-muted tabular-nums">
-          Card {index + 1} of {count}
-        </p>
+        <div className="flex items-center gap-1.5">
+          {accounts.map((a, i) => (
+            <span
+              key={a.id}
+              aria-hidden="true"
+              className={`h-1.5 rounded-full transition-all duration-200 ${i === index ? 'w-5 bg-text' : 'w-1.5 bg-border'}`}
+            />
+          ))}
+          <p aria-live="polite" className="sr-only">
+            Card {index + 1} of {count}
+          </p>
+        </div>
         <button
           type="button"
           aria-label="Next card"
           onClick={() => go(index + 1)}
           disabled={index >= count - 1}
-          className="grid size-11 place-items-center rounded-pill bg-surface-2 text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="grid size-10 place-items-center rounded-pill bg-surface text-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <ChevronRight aria-hidden="true" className="size-5" />
         </button>

@@ -11,12 +11,15 @@ import {
   Check,
   ChevronDown,
   Coins,
+  Minus,
   Fuel,
   House,
   Repeat,
   ShoppingBag,
   Tag,
   Train,
+  TrendingDown,
+  TrendingUp,
   Utensils,
   Wine,
   type LucideIcon,
@@ -83,20 +86,21 @@ export function FinanceScreen() {
   // The selected card drives both the carousel and the transactions list.
   const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
   return (
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
       <h1 className="sr-only">Finance</h1>
       <Suspense fallback={null}>
         <QuickAddSheet />
       </Suspense>
-      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-        <NetWorthCard />
-        <AccountsCard selectedId={selectedId} onSelect={setSelectedId} />
-        <CommitmentsCard />
+      <div className="flex min-w-0 flex-col gap-6">
+        <NetWorthHeader />
+        <QuickActions />
+        <MyCards selectedId={selectedId} onSelect={setSelectedId} />
+        <TransactionsCard key={selectedId} selectedId={selectedId} />
       </div>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <AnalyticsCard />
+        <CommitmentsCard />
         <DebtsCard />
-        <TransactionsCard key={selectedId} selectedId={selectedId} />
       </div>
     </div>
   )
@@ -122,7 +126,8 @@ function Card({ id, title, children, className = '' }: { id?: string; title: str
   )
 }
 
-function NetWorthCard() {
+// Net worth leads the page as a plain headline, as in the reference; the breakdown opens beneath it.
+function NetWorthHeader() {
   const { state } = useOrby()
   const [open, setOpen] = useState(false)
   const today = localToday()
@@ -150,31 +155,39 @@ function NetWorthCard() {
     )
   }
   if (state.modules.debts) rows.push({ label: 'Debts', value: <>− <Amount paise={p.debts} /></>, danger: true })
+  // Paise sit smaller and quieter than the rupees.
+  const text = formatINR(nw.total)
+  const dot = text.lastIndexOf('.')
+  const whole = dot === -1 ? text : text.slice(0, dot)
+  const fraction = dot === -1 ? '' : text.slice(dot)
 
   return (
-    <section aria-labelledby="net-worth-heading" className="min-w-0 overflow-hidden rounded-card">
-      <div className="bg-gradient-to-b from-header-from to-header-to p-5 text-on-header">
-        <h2 id="net-worth-heading" className="text-sm font-medium">
-          Net worth
-        </h2>
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <Amount paise={nw.total} className="min-w-0 text-3xl font-bold whitespace-nowrap" />
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="net-worth-breakdown"
-            onClick={() => setOpen(v => !v)}
-            className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <span className="sr-only">{open ? 'Hide breakdown' : 'Show breakdown'}</span>
-            <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-          </button>
+    <section aria-labelledby="net-worth-heading" className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="net-worth-heading" className="text-sm font-medium text-muted">
+            Net worth
+          </h2>
+          <p className="mt-1.5 text-[clamp(2.25rem,11vw,3.25rem)] leading-none font-bold tracking-tight whitespace-nowrap text-text tabular-nums">
+            {whole}
+            {fraction && <span className="text-[0.5em] font-semibold text-muted">{fraction}</span>}
+          </p>
+          <p className="mt-3 text-xs text-muted">
+            USD rate {state.usdInr.rate.toFixed(2)} · {longDate.format(new Date(`${state.usdInr.date}T00:00:00Z`))}
+          </p>
         </div>
-        <p className="mt-2 text-xs">
-          USD rate {state.usdInr.rate.toFixed(2)} · {longDate.format(new Date(`${state.usdInr.date}T00:00:00Z`))}
-        </p>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="net-worth-breakdown"
+          onClick={() => setOpen(v => !v)}
+          className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface text-text transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <span className="sr-only">{open ? 'Hide breakdown' : 'Show breakdown'}</span>
+          <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
       </div>
-      <div id="net-worth-breakdown" hidden={!open} className="bg-surface p-5 text-text">
+      <div id="net-worth-breakdown" hidden={!open} className="mt-4 rounded-card bg-surface p-5 text-text">
         <ul className="flex flex-col divide-y divide-border">
           {rows.map(r => (
             <li key={r.label} className="flex min-w-0 items-center justify-between gap-4 py-2.5 text-sm">
@@ -191,36 +204,58 @@ function NetWorthCard() {
   )
 }
 
-function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+const ACTIONS: { href: string; label: string; sr?: string; Icon: LucideIcon }[] = [
+  { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
+  { href: '/finance?add=income', label: 'Income', sr: 'Add ', Icon: ArrowDownLeft },
+  { href: '/finance?add=expense', label: 'Expense', sr: 'Add ', Icon: ArrowUpRight },
+]
+
+// Pills with an icon disc, three across as in the reference.
+function QuickActions() {
+  return (
+    <nav aria-label="Quick actions" className="grid grid-cols-3 gap-2">
+      {ACTIONS.map(({ href, label, sr, Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          scroll={false}
+          className="flex h-12 min-w-0 items-center gap-1.5 rounded-pill bg-surface py-1 pr-2.5 pl-1 text-[0.8125rem] font-semibold whitespace-nowrap text-text min-[400px]:gap-2 min-[400px]:pr-4 min-[400px]:text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent min-[400px]:size-10">
+            <Icon aria-hidden="true" className="size-4" />
+          </span>
+          <span className="min-w-0 truncate">
+            {sr && <span className="sr-only">{sr}</span>}
+            {label}
+          </span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
   const { state } = useOrby()
   const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
   const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
-  // Icon above a wrapping label: labels are never cut off on a phone.
-  const actionClass = 'flex h-18 min-w-0 flex-col items-center justify-center gap-1.5 rounded-card px-2 text-center text-sm leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
   return (
-    <Card id="accounts" title="Accounts" className="flex flex-col gap-5">
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <p className="text-sm text-muted">Total balance</p>
-        <Amount paise={total} className="min-w-0 text-lg font-semibold whitespace-nowrap text-text" />
+    <section id="accounts" aria-labelledby="accounts-heading" className="min-w-0 scroll-mt-6">
+      <div className="mb-3 flex min-w-0 items-baseline justify-between gap-3">
+        <h2 id="accounts-heading" className="text-lg font-semibold text-text">
+          My cards
+        </h2>
+        <p className="min-w-0 truncate text-sm text-muted">
+          Total <Amount paise={total} className="font-semibold text-text" />
+        </p>
       </div>
-      <nav aria-label="Quick actions" className="grid grid-cols-3 gap-2">
-        <Link href="/finance?add=expense" scroll={false} className={`${actionClass} bg-accent text-on-accent`}>
-          <ArrowUpRight aria-hidden="true" className="size-5" />
-          <span><span className="sr-only">Add </span>Expense</span>
-        </Link>
-        <Link href="/finance?add=income" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
-          <ArrowDownLeft aria-hidden="true" className="size-5" />
-          <span><span className="sr-only">Add </span>Income</span>
-        </Link>
-        <Link href="/finance?add=transfer" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
-          <ArrowLeftRight aria-hidden="true" className="size-5" />
-          <span>Transfer</span>
-        </Link>
-      </nav>
-      {selected && <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />}
-    </Card>
+      {selected ? (
+        <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} />
+      ) : (
+        <p className="rounded-card bg-surface p-5 text-sm text-muted">No accounts yet.</p>
+      )}
+    </section>
   )
 }
 
@@ -395,35 +430,51 @@ function AnalyticsCard() {
             { label: 'Income this period', colorClass: 'text-success', points: pts(incomeCur) },
           ]
 
-  const compare = (label: string, cur: number, prev: number[]) => {
+  // Against the same number of days last period, so a part-way period is compared fairly.
+  const compare = (label: string, cur: number, prev: number[]): { text: string; pct: number | null } => {
     const prevSame = prev[Math.min(elapsed, prev.length - 1)] ?? 0
-    if (prevSame <= 0) return `No ${label.toLowerCase()} last period to compare with yet.`
+    if (prevSame <= 0) return { text: `No ${label.toLowerCase()} last period to compare with yet.`, pct: null }
     const pct = Math.round(((cur - prevSame) / prevSame) * 100)
-    return pct === 0
-      ? `${label} is level with the same days last period.`
-      : `${label} is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on the same days last period.`
+    return {
+      text:
+        pct === 0
+          ? `${label} is level with the same days last period.`
+          : `${label} is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on the same days last period.`,
+      pct,
+    }
   }
-  const summary =
-    view === 'income' ? compare('Income', income, incomePrev) : compare('Spending', spent, spendPrev)
+  const summary = view === 'income' ? compare('Income', income, incomePrev) : compare('Spending', spent, spendPrev)
+  const TrendIcon = summary.pct === null || summary.pct === 0 ? Minus : summary.pct > 0 ? TrendingUp : TrendingDown
   const chartLabel =
     view === 'income'
       ? 'Income over the current and last period'
       : view === 'spending'
         ? 'Spending over the current and last period'
         : 'Spending and income over the current and last period'
+  const headline =
+    view === 'income'
+      ? { label: 'Income this period', value: income }
+      : view === 'spending'
+        ? { label: 'Spent this period', value: spent }
+        : { label: 'Net this period', value: income - spent }
 
   const curISO = iso(curStart)
   const todayISO = iso(todayMs)
   const chip = (active: boolean) =>
-    `rounded-pill px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-      active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-text'
+    `h-9 rounded-pill px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      active ? 'bg-text text-bg' : 'bg-surface-2 text-text hover:bg-bg'
     }`
 
   return (
-    <Card id="analytics" title="Analytics" className="flex flex-col gap-5">
-      <p className="text-sm text-muted">
-        {fmtDay(curISO)} to {fmtDay(todayISO)}
-      </p>
+    <section id="analytics" aria-labelledby="analytics-heading" className="flex min-w-0 scroll-mt-6 flex-col gap-5 rounded-card bg-surface p-5">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <h2 id="analytics-heading" className="text-lg font-semibold text-text">
+          Analytics
+        </h2>
+        <p className="shrink-0 text-xs text-muted">
+          {fmtDay(curISO)} – {fmtDay(todayISO)}
+        </p>
+      </div>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {VIEWS.map(v => (
           <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)} className={chip(view === v.value)}>
@@ -431,19 +482,47 @@ function AnalyticsCard() {
           </button>
         ))}
       </div>
-      <dl className="grid grid-cols-2 divide-x divide-border border-y border-border py-3">
-        <div className="min-w-0 pr-4">
-          <dt className="text-xs text-muted">Income</dt>
-          <dd><Amount paise={income} className="block truncate text-lg font-semibold whitespace-nowrap text-success tabular-nums" /></dd>
+      <div className="min-w-0">
+        <p className="text-sm text-muted">{headline.label}</p>
+        <p className={`mt-1 text-3xl font-bold tracking-tight whitespace-nowrap tabular-nums ${headline.value < 0 ? 'text-danger' : 'text-text'}`}>
+          {headline.value < 0 && '−'}
+          <Amount paise={Math.abs(headline.value)} />
+        </p>
+      </div>
+      <div className="pt-6">
+        <LineChart series={series} ariaLabel={chartLabel} formatY={y => formatINR(y)} smooth marker />
+      </div>
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-surface-2 p-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+            <ArrowDownLeft aria-hidden="true" className="size-[1.125rem]" />
+          </span>
+          <div className="min-w-0">
+            <dt className="text-xs text-muted">Total income</dt>
+            <dd>
+              <Amount paise={income} className="mt-0.5 block text-lg font-semibold whitespace-nowrap text-text" />
+            </dd>
+          </div>
         </div>
-        <div className="min-w-0 pl-4">
-          <dt className="text-xs text-muted">Spent</dt>
-          <dd><Amount paise={spent} className="block truncate text-lg font-semibold whitespace-nowrap text-text tabular-nums" /></dd>
+        <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-surface-2 p-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/20 text-accent">
+            <ArrowUpRight aria-hidden="true" className="size-[1.125rem]" />
+          </span>
+          <div className="min-w-0">
+            <dt className="text-xs text-muted">Total spent</dt>
+            <dd>
+              <Amount paise={spent} className="mt-0.5 block text-lg font-semibold whitespace-nowrap text-text" />
+            </dd>
+          </div>
         </div>
       </dl>
-      <LineChart series={series} ariaLabel={chartLabel} formatY={y => formatINR(y)} />
-      <p className="text-sm text-muted">{summary}</p>
-    </Card>
+      <p className="flex items-center gap-3 rounded-2xl bg-pastel-2 p-3 text-sm font-medium text-on-pastel">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-black/10">
+          <TrendIcon aria-hidden="true" className="size-[1.125rem]" />
+        </span>
+        {summary.text}
+      </p>
+    </section>
   )
 }
 
@@ -578,9 +657,13 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   )
 }
 
+const LATEST = 4
+
+// The latest few for the selected card, opening to the full paged history with See all.
 function TransactionsCard({ selectedId }: { selectedId: string }) {
   const { state } = useOrby()
-  const [shown, setShown] = useState(PAGE_SIZE)
+  const [shown, setShown] = useState(LATEST)
+  const expanded = shown > LATEST
   const today = localToday()
   const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
   const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
@@ -603,33 +686,51 @@ function TransactionsCard({ selectedId }: { selectedId: string }) {
   const dayLabel = (d: string) => (d === todayISO ? 'Today' : d === yesterdayISO ? 'Yesterday' : fmtDay(d))
 
   return (
-    <Card id="transactions" title="Transactions" className="flex flex-col gap-4">
-      <p className="text-sm text-muted">Newest first, for {selected?.nickname ?? 'this account'}. Choose a card in Accounts to change it.</p>
+    <section id="transactions" aria-labelledby="transactions-heading" className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-card bg-surface p-5">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="transactions-heading" className="text-lg font-semibold text-text">
+            {expanded ? 'Transactions' : 'Latest transactions'}
+          </h2>
+          <p className="truncate text-xs text-muted">{selected?.nickname ?? 'This account'} · swipe the cards to switch</p>
+        </div>
+        {all.length > LATEST && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls="transactions-list"
+            onClick={() => setShown(expanded ? LATEST : PAGE_SIZE)}
+            className="inline-flex h-9 shrink-0 items-center rounded-pill bg-surface-2 px-4 text-sm font-medium text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {expanded ? 'Show less' : 'See all'}
+          </button>
+        )}
+      </div>
 
       {groups.length === 0 ? (
         <p className="text-sm text-muted">No transactions for {selected?.nickname ?? 'this account'} yet.</p>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div id="transactions-list" className="flex flex-col gap-3">
           {groups.map(g => (
             <div key={g.date}>
               <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
-              <ul className="mt-1 flex flex-col divide-y divide-border">
+              <ul className="mt-1 flex flex-col">
                 {g.items.map(t => {
                   const isTransfer = t.type === 'transfer'
                   const Icon = isTransfer ? ArrowLeftRight : CATEGORY_ICON[t.category]
                   const incoming = t.type === 'income' || (t.type === 'transfer' && t.toAccountId === selectedId)
-                  const sign = t.type === 'transfer' ? (incoming ? '+' : '−') : incoming ? '+' : '−'
-                  const colour = t.type === 'transfer' ? 'text-text' : incoming ? 'text-success' : 'text-danger'
+                  const sign = incoming ? '+' : '−'
+                  const colour = t.type === 'income' ? 'text-success' : 'text-text'
                   const base = isTransfer ? 'Transfer' : CATEGORY_LABEL[t.category]
                   const label = t.note ?? base
                   const sub = isTransfer ? `${nickname(t.accountId)} to ${nickname(t.toAccountId)}` : `${base} · ${nickname(t.accountId)}`
                   return (
-                    <li key={t.id} className="flex min-w-0 items-center gap-3 py-3">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
-                        <Icon aria-hidden="true" className="size-4" />
+                    <li key={t.id} className="flex min-w-0 items-center gap-3 py-2.5">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+                        <Icon aria-hidden="true" className="size-[1.125rem]" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-text" title={label}>
+                        <p className="truncate text-sm font-semibold text-text" title={label}>
                           {label}
                         </p>
                         <p className="truncate text-xs text-muted" title={sub}>
@@ -652,7 +753,7 @@ function TransactionsCard({ selectedId }: { selectedId: string }) {
         </div>
       )}
 
-      {all.length > shown && (
+      {expanded && all.length > shown && (
         <button
           type="button"
           onClick={() => setShown(n => n + PAGE_SIZE)}
@@ -661,6 +762,6 @@ function TransactionsCard({ selectedId }: { selectedId: string }) {
           Show more
         </button>
       )}
-    </Card>
+    </section>
   )
 }

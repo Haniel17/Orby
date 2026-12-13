@@ -24,6 +24,46 @@ export function yBounds(values: number[], domain: 'zero' | 'auto'): [number, num
   return [min - pad, max + pad]
 }
 
+// Monotone cubic (Fritsch–Carlson): a smooth curve that never overshoots the data, so a running total never dips.
+// Points must be in x order.
+export function smoothPath(pts: [number, number][]): string {
+  const f = (v: number) => v.toFixed(2)
+  const n = pts.length
+  if (n < 3) return pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${f(x)} ${f(y)}`).join(' ')
+  const dx: number[] = []
+  const slope: number[] = []
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = pts[i + 1][0] - pts[i][0]
+    slope[i] = dx[i] === 0 ? 0 : (pts[i + 1][1] - pts[i][1]) / dx[i]
+  }
+  const m: number[] = [slope[0]]
+  for (let i = 1; i < n - 1; i++) m[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2
+  m[n - 1] = slope[n - 2]
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) {
+      m[i] = 0
+      m[i + 1] = 0
+      continue
+    }
+    const a = m[i] / slope[i]
+    const b = m[i + 1] / slope[i]
+    const h = a * a + b * b
+    if (h > 9) {
+      const t = 3 / Math.sqrt(h)
+      m[i] = t * a * slope[i]
+      m[i + 1] = t * b * slope[i]
+    }
+  }
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i]
+    const [x1, y1] = pts[i + 1]
+    const h = dx[i] / 3
+    d += ` C${f(x0 + h)} ${f(y0 + m[i] * h)} ${f(x1 - h)} ${f(y1 - m[i + 1] * h)} ${f(x1)} ${f(y1)}`
+  }
+  return d
+}
+
 // Plain SVG, no chart library. Axis labels, the legend and a screen-reader table are HTML so text
 // stays readable when the SVG stretches to the card width.
 // yDomain 'zero' starts the axis at 0 (default). 'auto' fits the data with 10% padding, for series that
@@ -33,11 +73,23 @@ export function LineChart({
   ariaLabel,
   formatY = String,
   yDomain = 'zero',
+  smooth = false,
+  marker = false,
+  tall = false,
+  legend = true,
 }: {
   series: LineSeries[]
   ariaLabel: string
   formatY?: (y: number) => string
   yDomain?: 'zero' | 'auto'
+  // Curved lines; leave off for data with real steps, which a curve would soften.
+  smooth?: boolean
+  // A dot and a value bubble on the first series' latest point, with its axis label highlighted.
+  marker?: boolean
+  // A taller plot, for a chart that leads its page.
+  tall?: boolean
+  // The colour key; a single, already-titled series can do without it.
+  legend?: boolean
 }) {
   const longest = series.reduce<LinePoint[]>((a, s) => (s.points.length > a.length ? s.points : a), [])
   const n = longest.length
@@ -49,17 +101,12 @@ export function LineChart({
   const timed = n > 1 && longest.every(p => p.t !== undefined) && longest[n - 1].t! > longest[0].t!
   const t0 = timed ? longest[0].t! : 0
   const span = timed ? longest[n - 1].t! - t0 : 1
-  const px = (i: number) =>
-    n <= 1 ? 0 : timed ? ((longest[Math.min(i, n - 1)].t! - t0) / span) * W : (i / (n - 1)) * W
+  const px = (i: number) => (n <= 1 ? 0 : timed ? ((longest[Math.min(i, n - 1)].t! - t0) / span) * W : (i / (n - 1)) * W)
   const py = (y: number) => H - ((y - lo) / (hi - lo)) * H
   // Non-finite points are skipped, so the line bridges over them rather than breaking.
   const pathFor = (s: LineSeries) => {
-    let d = ''
-    s.points.forEach((p, i) => {
-      if (!Number.isFinite(p.y)) return
-      d += `${d === '' ? 'M' : ' L'}${px(i).toFixed(2)} ${py(p.y).toFixed(2)}`
-    })
-    return d
+    const pts = s.points.flatMap((p, i): [number, number][] => (Number.isFinite(p.y) ? [[px(i), py(p.y)]] : []))
+    return smooth ? smoothPath(pts) : pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ')
   }
 
   // The middle axis label sits under the chart's horizontal middle.
@@ -68,50 +115,86 @@ export function LineChart({
     : Math.floor((n - 1) / 2)
   const firstIndex = (s: LineSeries) => s.points.findIndex(p => Number.isFinite(p.y))
   const lastIndex = (s: LineSeries) => s.points.findLastIndex(p => Number.isFinite(p.y))
+  const markAt = marker && series[0] ? lastIndex(series[0]) : -1
+  const markX = markAt >= 0 ? (px(markAt) / W) * 100 : 0
+  const markY = markAt >= 0 ? (py(series[0].points[markAt].y) / H) * 100 : 0
+  // Keep the bubble inside the chart near either edge.
+  const bubbleShift = markX > 75 ? '-100%' : markX < 25 ? '0%' : '-50%'
 
   return (
     <figure className="min-w-0">
-      <svg
-        role="img"
-        aria-label={ariaLabel}
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="h-40 w-full overflow-visible"
-      >
-        {[H / 3, (2 * H) / 3].map(y => (
-          <line key={y} x1="0" x2={W} y1={y} y2={y} className="stroke-border" strokeWidth="1" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
-        ))}
-        <line x1="0" x2={W} y1={H} y2={H} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        {/* A soft fill under the first (primary) series gives the chart a body without a second colour. */}
-        {series[0] && firstIndex(series[0]) >= 0 && (
-          <path
-            d={`${pathFor(series[0])} L${px(lastIndex(series[0])).toFixed(2)} ${H} L${px(firstIndex(series[0])).toFixed(2)} ${H} Z`}
-            fill="currentColor"
-            fillOpacity="0.14"
-            stroke="none"
-            className={series[0].colorClass}
-          />
+      <div className="relative">
+        <svg
+          role="img"
+          aria-label={ariaLabel}
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          className={`${tall ? 'h-56' : 'h-40'} w-full overflow-visible`}
+        >
+          {[H / 3, (2 * H) / 3].map(y => (
+            <line
+              key={y}
+              x1="0"
+              x2={W}
+              y1={y}
+              y2={y}
+              className="stroke-border"
+              strokeWidth="1"
+              strokeDasharray="3 5"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          <line x1="0" x2={W} y1={H} y2={H} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          {/* A soft fill under the first (primary) series gives the chart a body without a second colour. */}
+          {series[0] && firstIndex(series[0]) >= 0 && (
+            <path
+              d={`${pathFor(series[0])} L${px(lastIndex(series[0])).toFixed(2)} ${H} L${px(firstIndex(series[0])).toFixed(2)} ${H} Z`}
+              fill="currentColor"
+              fillOpacity="0.14"
+              stroke="none"
+              className={series[0].colorClass}
+            />
+          )}
+          {series.map(s => (
+            <path
+              key={s.label}
+              d={pathFor(s)}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className={s.colorClass}
+            />
+          ))}
+        </svg>
+        {markAt >= 0 && (
+          <div aria-hidden="true" className={series[0].colorClass}>
+            <span
+              className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-current"
+              style={{ left: `${markX}%`, top: `${markY}%` }}
+            />
+            <span
+              className="absolute rounded-pill bg-text px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-bg tabular-nums"
+              style={{
+                left: `${markX}%`,
+                top: `${markY}%`,
+                transform: `translate(${bubbleShift}, calc(-100% - 10px))`,
+              }}
+            >
+              {formatY(series[0].points[markAt].y)}
+            </span>
+          </div>
         )}
-        {series.map(s => (
-          <path
-            key={s.label}
-            d={pathFor(s)}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-            className={s.colorClass}
-          />
-        ))}
-      </svg>
+      </div>
       <figcaption className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
         <span>{longest[0]?.x}</span>
         <span>{longest[midIndex]?.x}</span>
-        <span>{longest[n - 1]?.x}</span>
+        <span className={marker ? 'rounded-pill bg-surface-2 px-2 py-0.5 font-medium text-text' : ''}>{longest[n - 1]?.x}</span>
       </figcaption>
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text">
+      {legend && (
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text">
         {series.map(s => (
           <li key={s.label} className={`flex items-center gap-2 ${s.colorClass}`}>
             <span aria-hidden="true" className="size-2.5 rounded-full bg-current" />
@@ -119,31 +202,32 @@ export function LineChart({
           </li>
         ))}
       </ul>
+      )}
       {/* sr-only on a wrapper: overflow:hidden is ignored on a table itself, so a wide table would widen the page. */}
       <div className="sr-only">
-      <table>
-        <caption>{ariaLabel}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Point</th>
-            {series.map(s => (
-              <th key={s.label} scope="col">
-                {s.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: n }, (_, i) => (
-            <tr key={i}>
-              <th scope="row">{longest[i]?.x}</th>
+        <table>
+          <caption>{ariaLabel}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Point</th>
               {series.map(s => (
-                <td key={s.label}>{s.points[i] ? formatY(s.points[i].y) : 'no value'}</td>
+                <th key={s.label} scope="col">
+                  {s.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {Array.from({ length: n }, (_, i) => (
+              <tr key={i}>
+                <th scope="row">{longest[i]?.x}</th>
+                {series.map(s => (
+                  <td key={s.label}>{s.points[i] ? formatY(s.points[i].y) : 'no value'}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </figure>
   )

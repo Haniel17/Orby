@@ -24,7 +24,7 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 export function MenuScreen() {
   return (
     <div className="flex flex-col gap-4 md:gap-6">
-      <h1 className="text-2xl font-semibold text-text">Menu</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-text">Settings</h1>
       <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4 md:gap-6">
           <ProfileCard />

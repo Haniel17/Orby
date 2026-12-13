@@ -7,6 +7,7 @@ import type {
   FixedDeposit,
   Holding,
   PlannerEntry,
+  Task,
   SchedulePattern,
   Savings,
   Transaction,
@@ -26,6 +27,7 @@ export interface OrbyState {
   fds: FixedDeposit[]
   usdInr: { rate: number; date: string }
   planner: PlannerEntry[]
+  tasks: Task[]
   schedule: SchedulePattern
   modules: { debts: boolean; investments: boolean }
   lastAccountByCategory: Partial<Record<Category, string>>
@@ -137,6 +139,11 @@ export function sampleState(today: Date = localToday()): OrbyState {
       { id: 'pl-emi', date: ahead(3), title: 'Car loan EMI', kind: 'due' },
       { id: 'pl-metro', date: ahead(4), title: 'Renew metro card', kind: 'task' },
       { id: 'pl-gym', date: ahead(6), start: '18:30', end: '19:30', title: 'Gym session', kind: 'task' },
+    ],
+    tasks: [
+      { id: 'task-tax', title: 'Upload rent receipts for tax proof', done: false, createdAt: todayStr, due: ahead(2), remindAt: `${ahead(2)}T10:00` },
+      { id: 'task-insurance', title: 'Compare bike insurance quotes', done: false, createdAt: todayStr },
+      { id: 'task-kyc', title: 'Update KYC with the bank', done: true, createdAt: todayStr },
     ],
     schedule: { kind: 'weekly', days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00' },
     modules: { debts: true, investments: true },
