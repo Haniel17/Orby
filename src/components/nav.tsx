@@ -33,7 +33,7 @@ const itemClass = [
 ].join(' ')
 
 // Labels sit hidden beside the icon and fade in as the rail opens, a beat after it starts moving.
-const labelClass = `md:whitespace-nowrap md:opacity-0 md:-translate-x-2 md:transition-[opacity,translate] md:duration-300 ${ease} md:group-hover/nav:translate-x-0 md:group-hover/nav:opacity-100 md:group-hover/nav:delay-75 md:group-focus-within/nav:translate-x-0 md:group-focus-within/nav:opacity-100`
+const labelClass = `md:whitespace-nowrap md:opacity-0 md:-translate-x-2 md:transition-[opacity,translate] md:duration-300 ${ease} md:group-hover/nav:translate-x-0 md:group-hover/nav:opacity-100 md:group-hover/nav:delay-150 md:group-focus-within/nav:translate-x-0 md:group-focus-within/nav:opacity-100`
 
 // Phone: the active state is a capsule around the icon, so it stays inside the bar. 768px+: the button fills black, a circle when closed and a pill when open.
 function ItemBody({ Icon, label, full, active }: { Icon: LucideIcon; label: string; full?: string; active: boolean }) {
@@ -96,7 +96,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className={`group/nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width,box-shadow] md:duration-300 ${ease} md:hover:w-60 md:hover:shadow-[12px_0_40px_-12px_rgba(20,20,20,0.18)] md:focus-within:w-60`}
+      className={`group/nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width] md:duration-300 ${ease} md:hover:w-60 md:hover:delay-100 md:focus-within:w-60`}
     >
       <Link href="/home" aria-label="Orby home" className={`hidden items-center gap-1 rounded-full md:flex ${focusRing}`}>
         <span className="shrink-0">
