@@ -51,7 +51,15 @@ const isTxn = (t: unknown) =>
   isStr(t.accountId) &&
   isCategory(t.category)
 const isCommitment = (c: unknown) =>
-  isObj(c) && isStr(c.id) && isStr(c.name) && isStr(c.group) && isNum(c.amount) && isDay(c.dueDay) && isStr(c.accountId) && isObj(c.paid)
+  isObj(c) &&
+  isStr(c.id) &&
+  isStr(c.name) &&
+  isStr(c.group) &&
+  isNum(c.amount) &&
+  isDay(c.dueDay) &&
+  isStr(c.accountId) &&
+  isObj(c.paid) &&
+  (c.remindDays === undefined || (Number.isInteger(c.remindDays) && (c.remindDays as number) >= 0 && (c.remindDays as number) <= 31))
 const isDebt = (d: unknown) =>
   isObj(d) &&
   isStr(d.id) &&

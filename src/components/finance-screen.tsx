@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowDownLeft,
   ArrowLeftRight,
-  ArrowRight,
   ArrowUpRight,
   Banknote,
   Check,
@@ -33,7 +32,8 @@ import { AddAccountSheet } from '@/components/add-account-sheet'
 import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
 import { Amount } from '@/components/money'
-import { BudgetsCard, GoalsCard } from '@/components/plans-screens'
+import { FinanceHub } from '@/components/finance-tabs'
+import { SubscriptionReminders } from '@/components/subscriptions'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
@@ -89,26 +89,18 @@ function dueText(days: number): string {
 }
 
 export function FinanceScreen() {
-  const { state } = useOrby()
-  // The selected card drives both the carousel and the transactions list.
-  const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
+  // The overview is net worth, the three entries, anything billing soon, and one button per section.
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+    <div className="flex min-w-0 flex-col gap-6">
       <h1 className="sr-only">Finance</h1>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
         <NetWorthHeader />
-        <QuickActions />
-        <MyCards selectedId={selectedId} onSelect={setSelectedId} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <QuickActions />
+          <SubscriptionReminders />
+        </div>
       </div>
-      <AnalyticsCard />
-      <BudgetsCard />
-      <GoalsCard />
-      <CommitmentsCard id="fixed" title="Fixed this month" groups={['rent', 'travel', 'subscriptions']} />
-      <DebtsCard />
-      {/* Last on the page: the newest few for the selected card, with the way into the full list. */}
-      <div className="min-w-0 lg:col-span-2">
-        <LatestTransactions key={selectedId} selectedId={selectedId} />
-      </div>
+      <FinanceHub />
     </div>
   )
 }
@@ -826,8 +818,6 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   )
 }
 
-const LATEST = 5
-
 type TxnFilter = 'all' | 'expense' | 'income' | 'transfer'
 const TXN_FILTERS: { value: TxnFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -914,40 +904,6 @@ function TxnGroups({ txns, viewpoint }: { txns: Transaction[]; viewpoint?: strin
 
 const pillButton =
   'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-
-// The foot of the Finance overview: the newest few for the selected card, and the way into the full list.
-function LatestTransactions({ selectedId }: { selectedId: string }) {
-  const { state } = useOrby()
-  const selected = state.accounts.find(a => a.id === selectedId)
-  const mine = newestFirst(state.txns.filter(t => t.accountId === selectedId || t.toAccountId === selectedId))
-
-  return (
-    <section
-      id="transactions"
-      aria-labelledby="transactions-heading"
-      className="flex min-w-0 scroll-mt-6 flex-col gap-4 rounded-card bg-surface p-5 md:p-6"
-    >
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="transactions-heading" className="text-lg font-semibold text-text">
-            Latest transactions
-          </h2>
-          <p className="truncate text-xs text-muted">{selected?.nickname ?? 'This account'} · switch cards above to change</p>
-        </div>
-        <Link href="/finance/transactions" className={`${pillButton} bg-text text-bg`}>
-          <span className="sm:hidden">See all</span>
-          <span className="hidden sm:inline">All transactions</span>
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
-      {mine.length === 0 ? (
-        <p className="text-sm text-muted">No transactions for {selected?.nickname ?? 'this account'} yet.</p>
-      ) : (
-        <TxnGroups txns={mine.slice(0, LATEST)} viewpoint={selectedId} />
-      )}
-    </section>
-  )
-}
 
 // Every transaction, narrowed by account, by kind and by a search over the note, category, card and amount.
 export function TransactionsScreen() {

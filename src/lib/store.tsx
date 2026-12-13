@@ -24,6 +24,7 @@ import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInpu
 import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, validMoney } from './saved-state'
 import type { Category, SchedulePattern } from './types'
 import type { GrowwSnapshot } from './groww'
+import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
 
 export { sampleState }
 export type { OrbyState }
@@ -66,6 +67,8 @@ export type OrbyAction =
   | { type: 'addGoal'; id: string; today: string; entry: GoalInput }
   | { type: 'moveGoalMoney'; id: string; amount: number }
   | { type: 'removeGoal'; id: string }
+  | { type: 'addSubscription'; id: string; entry: SubscriptionInput }
+  | { type: 'removeCommitment'; id: string }
 
 const NAME_MAX = 60
 // The same rule the date inputs enforce: a real calendar date, and not after today.
@@ -251,6 +254,17 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return { ...state, goals: state.goals.map(g => (g.id === action.id ? moveGoalMoney(g, action.amount) : g)) }
     case 'removeGoal':
       return { ...state, goals: state.goals.filter(g => g.id !== action.id) }
+    case 'addSubscription':
+      if (
+        checkSubscription(
+          action.entry,
+          state.accounts.map(a => a.id),
+        )
+      )
+        return state
+      return { ...state, commitments: [...state.commitments, toSubscription(action.id, action.entry)] }
+    case 'removeCommitment':
+      return { ...state, commitments: state.commitments.filter(c => c.id !== action.id) }
     case 'setName': {
       const name = action.name.trim()
       if (name === '' || name.length > NAME_MAX) return state
@@ -302,6 +316,8 @@ export interface OrbyApi {
   addGoal(i: GoalInput): void
   moveGoalMoney(id: string, amount: number): void
   removeGoal(id: string): void
+  addSubscription(i: SubscriptionInput): void
+  removeCommitment(id: string): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
   // True when that unreadable copy was written to a backup key; false if it could not be kept.
@@ -648,6 +664,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             addGoal: i => dispatch({ type: 'addGoal', id: newId(), today: todayISO(), entry: i }),
             moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),
             removeGoal: id => dispatch({ type: 'removeGoal', id }),
+            addSubscription: entry => dispatch({ type: 'addSubscription', id: newId(), entry }),
+            removeCommitment: id => dispatch({ type: 'removeCommitment', id }),
             saveError,
             syncError,
             replaced,

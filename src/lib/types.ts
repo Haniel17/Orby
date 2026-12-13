@@ -45,6 +45,7 @@ export interface FixedCommitment {
   dueDay: number
   accountId: string
   paid: Record<string, string> // occurrence month (YYYY-MM of the due date) -> accountId
+  remindDays?: number // subscriptions: days before billing to remind; absent means the default
 }
 
 export interface Debt {
