@@ -15,6 +15,10 @@ import type {
   Transaction,
 } from './types'
 
+// Light or dark, or follow the phone or computer (missing = system).
+export type Theme = 'system' | 'light' | 'dark'
+export const THEMES: Theme[] = ['system', 'light', 'dark']
+
 export interface OrbyState {
   version: 1
   profile: { name: string; photo?: string }
@@ -35,6 +39,7 @@ export interface OrbyState {
   schedule: SchedulePattern
   modules: { debts: boolean; investments: boolean }
   lastAccountByCategory: Partial<Record<Category, string>>
+  theme?: Theme
 }
 
 const PAYDAY = 1

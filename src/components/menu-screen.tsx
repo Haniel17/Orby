@@ -13,7 +13,10 @@ import {
   HandCoins,
   LineChart,
   LogOut,
+  Monitor,
+  Moon,
   RotateCcw,
+  Sun,
   Pencil,
   ShieldCheck,
   Target,
@@ -26,6 +29,7 @@ import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem, pictureToDataUrl } from '@/lib/photo'
 import { authClient } from '@/lib/auth-client'
 import { KEY } from '@/lib/saved-state'
+import type { Theme } from '@/lib/sample-data'
 import { useOrby } from '@/lib/store'
 
 const NAME_MAX = 60
@@ -108,7 +112,8 @@ export function MenuScreen() {
               <div className="flex items-start gap-3">
                 <Tile Icon={ShieldCheck} tone="bg-pastel-4" />
                 <p className="min-w-0 text-sm text-muted">
-                  Everything stays on this device. Card numbers are never stored, only the last 4 digits.
+                  Everything is saved to your account and kept in step across your devices. Card numbers are never stored, only the last 4
+                  digits.
                 </p>
               </div>
               <div className="flex items-start gap-3">
@@ -122,6 +127,9 @@ export function MenuScreen() {
           </Group>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
+          <Group id="appearance" title="Appearance">
+            <AppearanceRow />
+          </Group>
           <Group id="work-schedule" title="Work schedule">
             <div className="flex items-start gap-3 p-3">
               <Tile Icon={Briefcase} tone="bg-pastel-3" />
@@ -184,6 +192,44 @@ function AccountRow() {
         <LogOut aria-hidden="true" className="size-4" />
         {busy ? 'Signing out…' : 'Sign out'}
       </button>
+    </div>
+  )
+}
+
+const LOOKS: { value: Theme; label: string; Icon: LucideIcon }[] = [
+  { value: 'system', label: 'System', Icon: Monitor },
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+]
+
+// Light, dark, or the phone's own setting; saved with the account (ThemeSync applies it).
+function AppearanceRow() {
+  const { state, setTheme } = useOrby()
+  const current = state.theme ?? 'system'
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+      <Tile Icon={current === 'dark' ? Moon : Sun} tone="bg-pastel-3" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">Theme</span>
+        <span className="block text-sm text-muted">{current === 'system' ? 'Follows your device' : `Always ${current}`}</span>
+      </span>
+      <div role="radiogroup" aria-label="Theme" className="flex shrink-0 gap-1 rounded-pill bg-surface-2 p-1">
+        {LOOKS.map(({ value, label, Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={current === value}
+            onClick={() => setTheme(value)}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-pill px-3 text-sm font-semibold transition-colors ${focusRing} ${
+              current === value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'
+            }`}
+          >
+            <Icon aria-hidden="true" className="size-4" />
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

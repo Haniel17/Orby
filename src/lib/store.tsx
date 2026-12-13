@@ -16,7 +16,7 @@ import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { applyPurchase, checkFd, checkPurchase, toFd, type FdInput, type PurchaseInput } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
-import { emptyState, sampleState, type OrbyState } from './sample-data'
+import { emptyState, sampleState, THEMES, type OrbyState, type Theme } from './sample-data'
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
@@ -31,6 +31,7 @@ export { BACKUP_KEY, keepUnreadableBackup, loadState, readState } from './saved-
 export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
   | { type: 'reset'; today: Date }
+  | { type: 'setTheme'; theme: Theme }
   | {
       type: 'addExpense'
       id: string
@@ -78,9 +79,11 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
   switch (action.type) {
     case 'hydrate':
       return action.state
-    // Start fresh: every entry gone, totals at zero; only the name and photo stay.
+    // Start fresh: every entry gone, totals at zero; only the name, photo and look stay.
     case 'reset':
-      return emptyState(action.today, state.profile)
+      return { ...emptyState(action.today, state.profile), theme: state.theme }
+    case 'setTheme':
+      return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
     case 'addExpense':
       if (!validMoney(action.amount) || !validDate(action.date, action.today)) return state
       return {
@@ -285,6 +288,7 @@ export interface OrbyApi {
   setSchedule(s: SchedulePattern): void
   setName(name: string): void
   startFresh(): void
+  setTheme(theme: Theme): void
   addTask(i: TaskInput): void
   updateTask(id: string, i: TaskInput): void
   toggleTask(id: string): void
@@ -626,6 +630,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setSchedule: schedule => dispatch({ type: 'setSchedule', schedule }),
             setName: name => dispatch({ type: 'setName', name }),
             startFresh: () => dispatch({ type: 'reset', today: localToday() }),
+            setTheme: theme => dispatch({ type: 'setTheme', theme }),
             addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
             toggleTask: id => dispatch({ type: 'toggleTask', id }),

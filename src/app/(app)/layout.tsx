@@ -3,6 +3,7 @@ import { AppNav } from '@/components/nav'
 import { OpeningSplash } from '@/components/opening-splash'
 import { RecoveryNotice } from '@/components/recovery-notice'
 import { SaveStatus } from '@/components/save-status'
+import { ThemeSync } from '@/components/theme-sync'
 import { OrbyGate, OrbyProvider } from '@/lib/store'
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -19,6 +20,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <OrbyGate>
               <RecoveryNotice />
               <SaveStatus />
+              <ThemeSync />
               {children}
             </OrbyGate>
           </main>

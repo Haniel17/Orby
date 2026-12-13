@@ -1,6 +1,18 @@
 @import 'tailwindcss';
 @import './themes.css';
 
+/* dark: utilities follow the chosen look (themes.css), not only the device setting. */
+@custom-variant dark {
+  &:where(.theme-dark, .theme-dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.theme-light), :root:not(.theme-light) *) {
+      @slot;
+    }
+  }
+}
+
 /* Utilities read the active theme's custom properties at runtime, so they are inlined. */
 @theme inline {
   --color-bg: var(--bg);
@@ -98,32 +110,12 @@ body {
   overflow: hidden;
 }
 
-/* Moving between pages (app/(app)/template.tsx): the old page fades and sinks slightly while the new one rises
-   and sharpens, overlapping, so the eye follows one movement. Everything else (the nav) swaps in place. */
-::view-transition {
-  pointer-events: none; /* taps during the move reach the new page */
-}
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-old(.page) {
-  animation: page-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-::view-transition-new(.page) {
-  animation: page-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
-}
-@keyframes page-out {
-  to {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.99);
-  }
-}
+/* Moving between pages (app/(app)/template.tsx): only the new page fades in, opacity and a small lift, which
+   phones run on the compositor. */
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
-    filter: blur(4px);
+    transform: translateY(6px);
   }
 }
 
@@ -220,12 +212,6 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  ::view-transition-group(*) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
-  }
   *,
   *::before,
   *::after {

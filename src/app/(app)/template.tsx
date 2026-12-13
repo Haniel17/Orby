@@ -1,12 +1,7 @@
-import { ViewTransition, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
-// Remounted by Next on every move between sections. Link navigations run as view transitions: the old page fades
-// away as the new one lifts into place, so there is never a blank moment between them (globals.css, .page).
-// The browser's own back and forward swap instantly, as React leaves those alone.
+// Remounted by Next on every move between sections, so the new page alone fades in quickly; the old one is
+// already gone, so the two never show at once.
 export default function AppTemplate({ children }: { children: ReactNode }) {
-  return (
-    <ViewTransition enter="page" exit="page" default="none">
-      <div>{children}</div>
-    </ViewTransition>
-  )
+  return <div className="animate-[page-in_220ms_cubic-bezier(0.22,1,0.36,1)]">{children}</div>
 }

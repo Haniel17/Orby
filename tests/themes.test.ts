@@ -96,7 +96,13 @@ describe('investments market look', () => {
 })
 
 describe('dark mode', () => {
-  const block = themesCss.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? ''
+  const block = themesCss.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\.theme-light\)\s*\{([^}]*)\}/)?.[1] ?? ''
+  const chosen = themesCss.match(/:root\.theme-dark\s*\{([^}]*)\}/)?.[1] ?? ''
+  const norm = (css: string) => css.replace(/\s+/g, ' ').trim()
+
+  it('looks the same whether dark comes from the device or the Theme switch', () => {
+    expect(norm(chosen)).toBe(norm(block))
+  })
   const dark = new Map<string, string>()
   for (const d of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) dark.set(d[1], d[2].trim())
   const k = (t: string) => dark.get(t)!

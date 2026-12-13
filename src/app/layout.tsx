@@ -25,7 +25,16 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
+    // The script adds theme-light or theme-dark before the first paint, so React leaves that class alone.
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* The look chosen in Menu, kept on this device by ThemeSync (theme-sync.tsx), applied before anything shows. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('orby:theme');if(t==='light'||t==='dark')document.documentElement.classList.add('theme-'+t)}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   )

@@ -27,10 +27,25 @@
   --font-sans: var(--font-jakarta);
 }
 
-/* When the phone or computer is in dark mode: the same look in reverse, warm near-black pages with cream ink and
-   controls. Pastel cards and their dark ink stay as they are, so cards read the same in both modes. */
+/* Dark: the same look in reverse, warm near-black pages with cream ink and controls. Pastel cards and their dark
+   ink stay as they are, so cards read the same in both modes. It follows the phone or computer unless the user
+   picks Light or Dark in Menu (theme-light / theme-dark on <html>, set by ThemeSync and the script in layout.tsx). */
+:root.theme-dark {
+  color-scheme: dark;
+  --bg: #12110e;
+  --surface: #1c1a16;
+  --surface-2: #27241f;
+  --text: #f4efe3;
+  --muted: #a7a091;
+  --accent: #f4efe3;
+  --on-accent: #12110e;
+  --danger: #ff8a80;
+  --success: #7fd49a;
+  --warning: #f2c264;
+  --border: rgba(244, 239, 227, 0.09);
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.theme-light) {
     color-scheme: dark;
     --bg: #12110e;
     --surface: #1c1a16;
@@ -125,7 +140,7 @@
 @media (prefers-reduced-motion: no-preference) {
   :root {
     transition-property: --bg, --surface, --surface-2, --text, --muted, --accent, --on-accent, --danger, --success, --warning, --border;
-    transition-duration: 650ms;
+    transition-duration: 220ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
