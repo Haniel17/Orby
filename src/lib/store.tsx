@@ -370,11 +370,11 @@ export type GrowwFeed =
   | ({ status: 'ok'; at: number; refreshing?: boolean } & GrowwSnapshot)
   | { status: 'error'; message: string }
 
-// With Groww connected, its holdings replace the Indian stocks typed in by hand, so nothing is counted twice.
-// Pure: the saved state keeps the typed-in ones, and they come back if Groww is turned off.
+// With Groww connected, Groww is the only source of holdings: everything typed in by hand (sample data included) is
+// set aside, here and in net worth. Pure: the saved state keeps them, and they come back if Groww is turned off.
 export function withGroww(state: OrbyState, feed: GrowwFeed): OrbyState {
   if (feed.status !== 'ok') return state
-  return { ...state, holdings: [...state.holdings.filter(h => h.kind !== 'in-stock'), ...feed.holdings] }
+  return { ...state, holdings: feed.holdings }
 }
 
 // Never throws: any failure becomes a feed the screen can explain.
