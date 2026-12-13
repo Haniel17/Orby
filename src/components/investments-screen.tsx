@@ -41,8 +41,10 @@ const TABS: { value: AssetType; label: string; empty: string }[] = [
   { value: 'in-stock', label: 'Indian stocks', empty: 'No Indian stocks yet.' },
   { value: 'us-stock', label: 'US stocks', empty: 'No US stocks yet.' },
   { value: 'mutual-fund', label: 'Mutual funds', empty: 'No mutual funds yet.' },
-  { value: 'fd', label: 'Fixed deposits', empty: 'No fixed deposits yet.' },
 ]
+
+// Fixed deposits live in Finance › Fixed deposits (and still count in net worth); this page is stocks and funds only.
+const SHOWN_TYPES: AssetType[] = ASSET_TYPES.filter(t => t !== 'fd')
 
 const TYPE_LABEL: Record<AssetType, string> = {
   'in-stock': 'Indian stocks',
@@ -94,10 +96,9 @@ export function InvestmentsScreen() {
   const usdInr = state.usdInr.rate
   // With Groww connected, Indian stocks are Groww's (state.holdings, from withGroww); the rest is entered by hand.
   const live = groww.status === 'ok'
-  const fds = state.fds
-  const summary = summarize({ holdings: state.holdings, fds, usdInr })
+  const summary = summarize({ holdings: state.holdings, fds: [], usdInr })
   const priceDate = state.holdings.reduce((latest, h) => (h.priceDate > latest ? h.priceDate : latest), '')
-  const series = chartSeries({ holdings: state.holdings, fds, usdInr, asOf, tab })
+  const series = chartSeries({ holdings: state.holdings, fds: [], usdInr, asOf, tab })
 
   // Until Groww answers, show nothing rather than numbers that are about to be replaced.
   if (groww.status === 'loading')
@@ -121,30 +122,20 @@ export function InvestmentsScreen() {
         {view === 'contributors' && <ContributorsView holdings={state.holdings} usdInr={usdInr} />}
         <p className="text-xs text-muted">
           {live
-            ? `Indian stocks from your Groww account. 1 USD = ${rupeesPerUsd(usdInr)}. Fixed deposits counted at principal.`
-            : `${priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = ${rupeesPerUsd(usdInr)} as of ${fmtDate(state.usdInr.date)}. Fixed deposits counted at principal.`}
+            ? `Indian stocks from your Groww account. 1 USD = ${rupeesPerUsd(usdInr)}.`
+            : `${priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = ${rupeesPerUsd(usdInr)} as of ${fmtDate(state.usdInr.date)}.`}
         </p>
       </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <GrowwStatus feed={groww} onRefresh={refreshGroww} />
-        <MaturityNote fds={fds} asOf={asOf} />
-        <HoldingsCard
-          tab={tab}
-          onTab={setTab}
-          holdings={state.holdings}
-          fds={fds}
-          usdInr={usdInr}
-          asOf={asOf}
-          summary={summary}
-          live={live}
-        />
+        <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} usdInr={usdInr} summary={summary} live={live} />
       </div>
     </div>
   )
 }
 
 function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; view: View; onView: (v: View) => void; live: boolean }) {
-  const invested = ASSET_TYPES.reduce((sum, t) => sum + summary.byType[t].invested, 0)
+  const invested = SHOWN_TYPES.reduce((sum, t) => sum + summary.byType[t].invested, 0)
   const { amount, pct } = summary.gain
   const Trend = amount < 0 ? TrendingDown : TrendingUp
   // Paise sit smaller and quieter than the rupees.
@@ -192,7 +183,7 @@ function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; 
         <span className="font-normal text-muted">on stocks and funds</span>
       </p>
       <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
-      <div className="mt-5 grid grid-cols-2 gap-2.5">
+      <div className="mt-5 grid">
         <Link
           href={`/investments?add=${live ? 'us-stock' : 'in-stock'}`}
           scroll={false}
@@ -200,14 +191,6 @@ function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; 
         >
           <Plus aria-hidden="true" className="size-4" />
           Add investment
-        </Link>
-        <Link
-          href="/investments?add=fd"
-          scroll={false}
-          className={`${addPill} border border-border bg-surface text-text hover:bg-surface-2`}
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Fixed deposit
         </Link>
       </div>
     </div>
@@ -310,15 +293,15 @@ const C = 2 * Math.PI * R
 const GAP = 7
 
 function AllocationView({ summary, asOf }: { summary: PortfolioSummary; asOf: string }) {
-  const values = ASSET_TYPES.map(t => summary.byType[t].value)
+  const values = SHOWN_TYPES.map(t => summary.byType[t].value)
   const shares = percentShares(values)
   const total = values.reduce((a, b) => a + b, 0)
-  const [picked, setPicked] = useState<AssetType>(() => ASSET_TYPES[values.indexOf(Math.max(...values))])
-  const pickedIndex = ASSET_TYPES.indexOf(picked)
+  const [picked, setPicked] = useState<AssetType>(() => SHOWN_TYPES[values.indexOf(Math.max(...values))])
+  const pickedIndex = SHOWN_TYPES.indexOf(picked)
 
   if (total <= 0) return <p className="grid h-56 place-items-center rounded-card bg-surface text-sm text-muted">No investments yet.</p>
 
-  const segments = ASSET_TYPES.map((t, i) => ({
+  const segments = SHOWN_TYPES.map((t, i) => ({
     t,
     i,
     frac: values[i] / total,
@@ -374,7 +357,7 @@ function AllocationView({ summary, asOf }: { summary: PortfolioSummary; asOf: st
         </div>
       </div>
       <ul className="grid grid-cols-2 gap-2">
-        {ASSET_TYPES.map((t, i) => (
+        {SHOWN_TYPES.map((t, i) => (
           <li key={t} className="min-w-0">
             <button
               type="button"
@@ -487,27 +470,22 @@ function HoldingsCard({
   tab,
   onTab,
   holdings,
-  fds,
   usdInr,
-  asOf,
   summary,
   live,
 }: {
   tab: AssetType
   onTab: (t: AssetType) => void
   holdings: Holding[]
-  fds: FixedDeposit[]
   usdInr: number
-  asOf: string
   summary: PortfolioSummary
   live: boolean // Groww is connected: its Indian stocks can't be added by hand
 }) {
   const current = TABS.find(t => t.value === tab) ?? TABS[0]
   const shownHoldings = holdings.filter(h => h.kind === tab)
-  const shownFds = tab === 'fd' ? fds : []
   const tabValue = summary.byType[tab].value
   const groww = live && tab === 'in-stock'
-  const empty = shownHoldings.length === 0 && shownFds.length === 0
+  const empty = shownHoldings.length === 0
 
   return (
     <section aria-labelledby="holdings-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">
@@ -558,9 +536,6 @@ function HoldingsCard({
         <ul className="flex flex-col">
           {shownHoldings.map(h => (
             <HoldingRow key={h.id} h={h} usdInr={usdInr} />
-          ))}
-          {shownFds.map(f => (
-            <FdRow key={f.id} f={f} asOf={asOf} />
           ))}
         </ul>
       )}

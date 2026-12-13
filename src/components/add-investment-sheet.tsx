@@ -78,7 +78,8 @@ function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClos
 function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => void }) {
   // With Groww connected, Indian stocks come from Groww only.
   const live = useOrby().groww.status === 'ok'
-  const kinds = live ? KINDS.filter(k => k.value !== 'in-stock') : KINDS
+  // Fixed deposits are added from Finance › Fixed deposits only.
+  const kinds = KINDS.filter(k => (k.value !== 'in-stock' || !live) && (k.value !== 'fd' || initial === 'fd'))
   const [kind, setKind] = useState<InvestKind>(live && initial === 'in-stock' ? 'us-stock' : initial)
   return (
     <div className="flex flex-col gap-5 p-6">

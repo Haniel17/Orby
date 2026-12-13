@@ -67,13 +67,16 @@ const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string 
 // The Finance overview's way into every section: one button each, with a live figure.
 export function FinanceHub() {
   const { state } = useOrby()
+  const sections = FINANCE_SECTIONS.filter(s => DETAIL[s.href] && (s.module === undefined || state.modules[s.module]))
+  // The last tile stretches over whatever its row leaves empty: two columns on phones, three from 768px.
+  const lastSpan = `${sections.length % 2 === 1 ? 'col-span-2' : ''} ${['md:col-span-1', 'md:col-span-3', 'md:col-span-2'][sections.length % 3]}`
   return (
     <nav aria-label="Finance sections">
       <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-        {FINANCE_SECTIONS.filter(s => DETAIL[s.href] && (s.module === undefined || state.modules[s.module])).map(s => {
+        {sections.map((s, i) => {
           const { Icon, line } = DETAIL[s.href]
           return (
-            <li key={s.href} className="min-w-0">
+            <li key={s.href} className={`min-w-0 ${i === sections.length - 1 ? lastSpan : ''}`}>
               <Link
                 href={s.href}
                 className="flex h-full min-w-0 flex-col gap-3 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
