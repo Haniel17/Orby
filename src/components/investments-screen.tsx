@@ -72,9 +72,9 @@ export function InvestmentsScreen() {
   const series = chartSeries({ holdings: state.holdings, fds: state.fds, usdInr, asOf, tab })
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
       <h1 className="sr-only">Investments</h1>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <section aria-labelledby="total-heading" className="min-w-0 rounded-card bg-surface p-5">
           <h2 id="total-heading" className="text-sm font-medium text-muted">
             Total value
@@ -89,7 +89,7 @@ export function InvestmentsScreen() {
         </section>
         <ChartCard tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />
       </div>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} fds={state.fds} usdInr={usdInr} asOf={asOf} summary={summary} />
         <section aria-labelledby="allocation-heading" className="min-w-0 rounded-card bg-surface p-5">
           <h2 id="allocation-heading" className="text-lg font-semibold text-text">
@@ -117,6 +117,8 @@ function GainLine({ gain, format }: { gain: Gain; format: (minor: number) => str
   )
 }
 
+const STEP_GAP_MS = 2 * 86_400_000
+
 function ChartCard({
   tab,
   series,
@@ -131,7 +133,14 @@ function ChartCard({
   asOf: string
 }) {
   const shown = inRange(series, range, asOf)
-  const points: LinePoint[] = shown.map(p => ({ x: shortDate(p.date), y: p.value }))
+  // Value holds until the next known date, so a gap is drawn flat then a step, never as an invented slope.
+  const points: LinePoint[] = shown.flatMap((p, i) => {
+    const t = Date.parse(`${p.date}T00:00:00Z`)
+    const prev = shown[i - 1]
+    const pt = { x: shortDate(p.date), y: p.value, t }
+    if (!prev || t - Date.parse(`${prev.date}T00:00:00Z`) <= STEP_GAP_MS) return [pt]
+    return [{ x: shortDate(p.date), y: prev.value, t: t - 1 }, pt]
+  })
   const what = tab === 'all' ? 'Total value' : TABS.find(t => t.value === tab)?.label ?? 'Value'
   return (
     <section aria-labelledby="chart-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">

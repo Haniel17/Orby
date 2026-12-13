@@ -1,6 +1,7 @@
 export interface LinePoint {
   x: string
   y: number
+  t?: number // optional time (ms); when every point of the longest series has one, x spacing follows time
 }
 
 export interface LineSeries {
@@ -44,7 +45,12 @@ export function LineChart({
     series.flatMap(s => s.points.map(p => p.y)),
     yDomain,
   )
-  const px = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * W)
+  // Time spacing keeps an early, sparse point from sitting next to daily data as if it were the day before.
+  const timed = n > 1 && longest.every(p => p.t !== undefined) && longest[n - 1].t! > longest[0].t!
+  const t0 = timed ? longest[0].t! : 0
+  const span = timed ? longest[n - 1].t! - t0 : 1
+  const px = (i: number) =>
+    n <= 1 ? 0 : timed ? ((longest[Math.min(i, n - 1)].t! - t0) / span) * W : (i / (n - 1)) * W
   const py = (y: number) => H - ((y - lo) / (hi - lo)) * H
   // Non-finite points are skipped, so the line bridges over them rather than breaking.
   const pathFor = (s: LineSeries) => {
@@ -56,6 +62,13 @@ export function LineChart({
     return d
   }
 
+  // The middle axis label sits under the chart's horizontal middle.
+  const midIndex = timed
+    ? longest.reduce((best, p, i) => (Math.abs(p.t! - (t0 + span / 2)) < Math.abs(longest[best].t! - (t0 + span / 2)) ? i : best), 0)
+    : Math.floor((n - 1) / 2)
+  const firstIndex = (s: LineSeries) => s.points.findIndex(p => Number.isFinite(p.y))
+  const lastIndex = (s: LineSeries) => s.points.findLastIndex(p => Number.isFinite(p.y))
+
   return (
     <figure className="min-w-0">
       <svg
@@ -63,9 +76,22 @@ export function LineChart({
         aria-label={ariaLabel}
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        className="h-36 w-full overflow-visible"
+        className="h-40 w-full overflow-visible"
       >
+        {[H / 3, (2 * H) / 3].map(y => (
+          <line key={y} x1="0" x2={W} y1={y} y2={y} className="stroke-border" strokeWidth="1" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
+        ))}
         <line x1="0" x2={W} y1={H} y2={H} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        {/* A soft fill under the first (primary) series gives the chart a body without a second colour. */}
+        {series[0] && firstIndex(series[0]) >= 0 && (
+          <path
+            d={`${pathFor(series[0])} L${px(lastIndex(series[0])).toFixed(2)} ${H} L${px(firstIndex(series[0])).toFixed(2)} ${H} Z`}
+            fill="currentColor"
+            fillOpacity="0.14"
+            stroke="none"
+            className={series[0].colorClass}
+          />
+        )}
         {series.map(s => (
           <path
             key={s.label}
@@ -82,7 +108,7 @@ export function LineChart({
       </svg>
       <figcaption className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
         <span>{longest[0]?.x}</span>
-        <span>{longest[Math.floor((n - 1) / 2)]?.x}</span>
+        <span>{longest[midIndex]?.x}</span>
         <span>{longest[n - 1]?.x}</span>
       </figcaption>
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text">

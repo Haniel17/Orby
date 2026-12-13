@@ -83,17 +83,17 @@ export function FinanceScreen() {
   // The selected card drives both the carousel and the transactions list.
   const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
       <h1 className="sr-only">Finance</h1>
       <Suspense fallback={null}>
         <QuickAddSheet />
       </Suspense>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <NetWorthCard />
         <AccountsCard selectedId={selectedId} onSelect={setSelectedId} />
         <CommitmentsCard />
       </div>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <AnalyticsCard />
         <DebtsCard />
         <TransactionsCard key={selectedId} selectedId={selectedId} />
@@ -197,7 +197,7 @@ function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: 
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
   const selected = accounts.find(a => a.id === selectedId) ?? accounts[0]
   // Icon above a wrapping label: labels are never cut off on a phone.
-  const actionClass = 'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-card px-2 py-3 text-center text-sm leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  const actionClass = 'flex h-18 min-w-0 flex-col items-center justify-center gap-1.5 rounded-card px-2 text-center text-sm leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
   return (
     <Card id="accounts" title="Accounts" className="flex flex-col gap-5">
@@ -208,11 +208,11 @@ function AccountsCard({ selectedId, onSelect }: { selectedId: string; onSelect: 
       <nav aria-label="Quick actions" className="grid grid-cols-3 gap-2">
         <Link href="/finance?add=expense" scroll={false} className={`${actionClass} bg-accent text-on-accent`}>
           <ArrowUpRight aria-hidden="true" className="size-5" />
-          <span>Add expense</span>
+          <span><span className="sr-only">Add </span>Expense</span>
         </Link>
         <Link href="/finance?add=income" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
           <ArrowDownLeft aria-hidden="true" className="size-5" />
-          <span>Add income</span>
+          <span><span className="sr-only">Add </span>Income</span>
         </Link>
         <Link href="/finance?add=transfer" scroll={false} className={`${actionClass} bg-surface-2 text-text`}>
           <ArrowLeftRight aria-hidden="true" className="size-5" />
@@ -314,11 +314,11 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
             </label>
           )}
           {short && <p className="text-xs text-warning">{chosen?.nickname} may not cover this payment.</p>}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => confirmPaid(c.id, payFrom, occurrence.month)}
-              className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex h-10 items-center rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Mark paid
               <span className="sr-only"> for {c.name}</span>
@@ -330,10 +330,10 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
                 setChanging(v => !v)
                 setPicked(c.accountId)
               }}
-              className="rounded-pill px-2 py-2 text-sm font-medium text-muted underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex h-10 items-center rounded-pill bg-surface-2 px-4 text-sm font-medium text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {changing ? 'Use default account' : 'Change account for this month'}
-              <span className="sr-only"> ({c.name})</span>
+              {changing ? 'Use default' : 'Change account'}
+              <span className="sr-only"> for this month ({c.name})</span>
             </button>
           </div>
         </div>
@@ -431,16 +431,16 @@ function AnalyticsCard() {
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0 rounded-2xl bg-surface-2 p-4">
-          <p className="text-xs text-muted">Income</p>
-          <Amount paise={income} className="block truncate font-semibold whitespace-nowrap text-success" />
+      <dl className="grid grid-cols-2 divide-x divide-border border-y border-border py-3">
+        <div className="min-w-0 pr-4">
+          <dt className="text-xs text-muted">Income</dt>
+          <dd><Amount paise={income} className="block truncate text-lg font-semibold whitespace-nowrap text-success tabular-nums" /></dd>
         </div>
-        <div className="min-w-0 rounded-2xl bg-surface-2 p-4">
-          <p className="text-xs text-muted">Spent</p>
-          <Amount paise={spent} className="block truncate font-semibold whitespace-nowrap text-text" />
+        <div className="min-w-0 pl-4">
+          <dt className="text-xs text-muted">Spent</dt>
+          <dd><Amount paise={spent} className="block truncate text-lg font-semibold whitespace-nowrap text-text tabular-nums" /></dd>
         </div>
-      </div>
+      </dl>
       <LineChart series={series} ariaLabel={chartLabel} formatY={y => formatINR(y)} />
       <p className="text-sm text-muted">{summary}</p>
     </Card>
@@ -490,7 +490,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   const shown = occurrence ? (paidFrom !== undefined ? d.monthlyDue : share) : Math.min(d.monthlyDue, d.owed)
 
   return (
-    <li className="flex min-w-0 flex-col gap-3 py-3">
+    <li className="flex min-w-0 flex-col gap-3 py-4">
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-text" title={d.name}>
@@ -547,12 +547,12 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
           {chosen !== undefined && wouldOverdraw(chosen, state.txns, share) && (
             <p className="text-xs text-warning">{chosen.nickname} may not cover this payment.</p>
           )}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={chosen === undefined}
               onClick={() => payDebt(d.id, payFrom, occurrence.month)}
-              className="rounded-pill bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex h-10 items-center rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity active:opacity-80 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Mark paid
               <span className="sr-only"> for {d.name}</span>
@@ -565,10 +565,10 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
                   setChanging(v => !v)
                   setPicked(defaultAccount.id)
                 }}
-                className="rounded-pill px-2 py-2 text-sm font-medium text-muted underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="inline-flex h-10 items-center rounded-pill bg-surface-2 px-4 text-sm font-medium text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                {changing ? 'Use default account' : 'Change account for this month'}
-                <span className="sr-only"> ({d.name})</span>
+                {changing ? 'Use default' : 'Change account'}
+                <span className="sr-only"> for this month ({d.name})</span>
               </button>
             )}
           </div>

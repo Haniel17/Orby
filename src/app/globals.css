@@ -39,6 +39,14 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  accent-color: var(--accent);
+  caret-color: var(--accent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* F1-only shell detailing. Always in the markup; shown only under the racing theme. */

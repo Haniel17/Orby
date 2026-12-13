@@ -75,8 +75,8 @@ export function HomeDashboard() {
   const comingMore = allComing.length - coming.length
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-      <div className="flex min-w-0 flex-col gap-6">
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <header className="rounded-card bg-gradient-to-b from-header-from to-header-to p-5 text-on-header">
           <div className="flex items-center justify-between">
             <Link
@@ -96,15 +96,16 @@ export function HomeDashboard() {
 
         <section
           aria-labelledby="safe-heading"
-          className="flex min-w-0 flex-col gap-1 rounded-pill bg-surface-2 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          className="flex min-w-0 flex-col gap-2 rounded-card bg-surface-2 px-5 py-5"
         >
-          <div className="min-w-0">
-            <h2 id="safe-heading" className="text-sm font-medium text-muted">
-              Safe to spend
-            </h2>
-            <p className="text-sm text-muted">until {payday}</p>
-          </div>
-          <Amount paise={safe} className="max-w-full self-end text-right text-2xl font-bold whitespace-nowrap text-text min-[420px]:text-3xl sm:self-auto sm:text-4xl" />
+          <h2 id="safe-heading" className="flex items-baseline justify-between gap-3 text-sm text-muted">
+            <span className="font-medium">Safe to spend</span>
+            <span className="rounded-pill bg-surface px-3 py-1 text-xs">until {payday}</span>
+          </h2>
+          <Amount
+            paise={safe}
+            className="block max-w-full text-[2rem] leading-tight font-bold tracking-tight whitespace-nowrap text-text tabular-nums min-[400px]:text-4xl"
+          />
         </section>
 
         <section aria-label="This period" className="rounded-card bg-surface p-5">
@@ -136,7 +137,7 @@ export function HomeDashboard() {
         </nav>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <section aria-labelledby="report-heading" className="rounded-card bg-surface p-5">
           <h2 id="report-heading" className="text-lg font-semibold text-text">
             Financial report

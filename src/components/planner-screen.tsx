@@ -63,7 +63,7 @@ export function PlannerScreen() {
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4 md:gap-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold wrap-break-word text-text">Stay on top of your week</h1>
@@ -159,7 +159,7 @@ function DayView({
   return (
     <>
       {/* Phones: week strip, then the selected day as a list and timeline. */}
-      <div className="flex flex-col gap-6 md:hidden">
+      <div className="flex flex-col gap-4 md:gap-6 md:hidden">
         <WeekStrip state={state} week={week} selected={selected} todayIso={todayIso} onSelect={onSelect} onWeek={onWeek} />
         <section aria-labelledby="all-day-heading" className="flex flex-col gap-3">
           <h2 id="all-day-heading" className="text-sm font-semibold text-muted">
