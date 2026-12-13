@@ -1,20 +1,22 @@
 import type { Metadata } from 'next'
 import { InvestmentsScreen } from '@/components/investments-screen'
+import { MarketTheme } from '@/components/market-theme'
 import { ModuleRoute } from '@/components/module-route'
 
 export const metadata: Metadata = { title: 'Investments · Orby' }
 
 export default function InvestmentsPage() {
   return (
-    // .theme-market switches the whole screen to the dark green market look (themes.css) while this page is open.
-    <div className="theme-market">
+    <>
+      {/* Switches the whole screen to the dark green market look while this page is showing, and back when it hides. */}
+      <MarketTheme />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[28rem] bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--accent)_16%,transparent),transparent)]"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[28rem] animate-[market-glow_900ms_ease-out] bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--accent)_16%,transparent),transparent)]"
       />
       <ModuleRoute module="investments" title="Investments">
         <InvestmentsScreen />
       </ModuleRoute>
-    </div>
+    </>
   )
 }

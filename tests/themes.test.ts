@@ -75,7 +75,7 @@ describe('design tokens', () => {
 })
 
 describe('investments market look', () => {
-  const block = themesCss.match(/:root:has\(\.theme-market\)\s*\{([^}]*)\}/)?.[1] ?? ''
+  const block = themesCss.match(/:root\.theme-market\s*\{([^}]*)\}/)?.[1] ?? ''
   const market = new Map<string, string>()
   for (const d of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) market.set(d[1], d[2].trim())
   const m = (t: string) => market.get(t)!

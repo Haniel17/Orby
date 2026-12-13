@@ -27,9 +27,9 @@
   --font-sans: var(--font-jakarta);
 }
 
-/* Investments only: a trading-floor look, near-black with green, switched on while a .theme-market element is on the page.
-   Pure CSS, so it applies at first paint with no flash; every other page keeps the cream look above. */
-:root:has(.theme-market) {
+/* Investments only: a trading-floor look, near-black with green. MarketTheme (market-theme.tsx) adds the class to <html>
+   while the Investments page is showing and removes it when the user leaves; every other page keeps the cream look. */
+:root.theme-market {
   color-scheme: dark;
   --bg: #07100b;
   --surface: #0f1a13;
@@ -42,4 +42,23 @@
   --success: #3ddc84;
   --warning: #f5b94a;
   --border: rgba(236, 247, 239, 0.08);
+}
+
+/* The switch into and out of the market look: a slow whole-screen crossfade where View Transitions exist... */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 550ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ...and elsewhere every colour eases across instead. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-fade,
+  :root.theme-fade *,
+  :root.theme-fade *::before,
+  :root.theme-fade *::after {
+    transition-property: background-color, border-color, color, fill, stroke, outline-color !important;
+    transition-duration: 500ms !important;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
 }

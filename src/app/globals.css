@@ -1,5 +1,5 @@
-@import "tailwindcss";
-@import "./themes.css";
+@import 'tailwindcss';
+@import './themes.css';
 
 /* Utilities read the active theme's custom properties at runtime, so they are inlined. */
 @theme inline {
@@ -42,8 +42,12 @@ body {
   accent-color: var(--accent);
   caret-color: var(--accent);
   -webkit-tap-highlight-color: transparent;
-  /* Eases the switch into and out of the Investments market look. */
-  transition: background-color 300ms ease, color 300ms ease;
+}
+
+@keyframes market-glow {
+  from {
+    opacity: 0;
+  }
 }
 
 ::selection {
