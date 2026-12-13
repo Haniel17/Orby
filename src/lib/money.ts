@@ -163,9 +163,18 @@ export function periodOccurrences(dueDay: number, today: Date, payday: number): 
   return occurrencesBetween(dueDay, periodStart(today, payday), nextPayday(today, payday).getTime())
 }
 
-// What one occurrence of a debt asks for: the monthly due, or what is still owed if that is less. Nothing once owed is 0.
-export function debtDue(d: Debt): number {
-  return Math.min(d.monthlyDue, d.owed)
+// The unpaid occurrences of a debt in the period holding today, in date order, each with what it asks for. Each takes
+// the monthly due, or what is still owed after the earlier unpaid ones; an occurrence that gets 0 is left out.
+export function debtDues(d: Debt, today: Date, payday: number): { occurrence: Occurrence; amount: number }[] {
+  let left = d.owed
+  const out: { occurrence: Occurrence; amount: number }[] = []
+  for (const occurrence of periodOccurrences(d.dueDay, today, payday)) {
+    if (d.paid?.[occurrence.month] !== undefined) continue
+    const amount = Math.min(d.monthlyDue, left)
+    left -= amount
+    if (amount > 0) out.push({ occurrence, amount })
+  }
+  return out
 }
 
 // The first occurrence on or after `from`, shown for a period that has none.
@@ -190,12 +199,10 @@ export function safeToSpend(i: {
   const unpaid = sum(
     i.commitments.map(c => c.amount * periodOccurrences(c.dueDay, i.today, i.payday).filter(o => c.paid[o.month] === undefined).length),
   )
-  const debtDues = sum(
-    i.debts.map(d => debtDue(d) * periodOccurrences(d.dueDay, i.today, i.payday).filter(o => d.paid?.[o.month] === undefined).length),
-  )
+  const debtReserve = sum(i.debts.map(d => sum(debtDues(d, i.today, i.payday).map(x => x.amount))))
   const setAside = i.savings.mode === 'amount' ? i.savings.value : Math.round((i.salary * i.savings.value) / 100)
 
-  return balance - unpaid - debtDues - setAside
+  return balance - unpaid - debtReserve - setAside
 }
 
 // Whole percentages that sum to exactly 100 (largest remainder). All zero when there is nothing to share.

@@ -365,6 +365,15 @@ describe('each monthly due belongs to exactly one pay period', () => {
     expect(reserved(debt(50000))).toBe(466000)
   })
 
+  it('reserves no more than is owed across two unpaid occurrences, and only the rest once the first is paid', () => {
+    // Payday 30, due 29: the period [28 Feb, 30 Mar) holds 28 Feb and 29 Mar. Owed 50000 with a 34000 due.
+    const debt = (paid: Record<string, string>, owed: number): Debt => ({ id: 'd', kind: 'loan', name: 'Loan', owed, monthlyDue: 34000, dueDay: 29, paid })
+    const reserved = (d: Debt) =>
+      safeToSpend({ accounts: [bank('a1', 500000)], txns: [], commitments: [], debts: [d], savings: { mode: 'amount', value: 0 }, salary: 0, today: new Date('2026-03-01'), payday: 30 })
+    expect(reserved(debt({}, 50000))).toBe(450000)
+    expect(reserved(debt({ '2026-02': 'a1' }, 16000))).toBe(484000)
+  })
+
   it('reserves nothing for a debt whose occurrence is already paid in the period', () => {
     const paid: Debt = { id: 'd', kind: 'emi', name: 'Car', owed: 1000000, monthlyDue: 34000, dueDay: 5, paid: { '2026-12': 'a1' } }
     expect(

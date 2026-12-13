@@ -82,6 +82,14 @@ describe('upcomingDues', () => {
     expect(upcomingDues(owed(0), TODAY)).toEqual([])
   })
 
+  it('lists two unpaid occurrences of one debt at what is left of the owed amount, in order', () => {
+    const s = { ...withItems([], [{ ...debt({ id: 'd', name: 'Loan', dueDay: 29 }), owed: 50000, monthlyDue: 34000 }]), payday: 30 }
+    expect(upcomingDues(s, new Date('2026-03-01T00:00:00Z')).map(d => [d.date, d.amount, d.daysLeft])).toEqual([
+      ['2026-02-28', 34000, -1],
+      ['2026-03-29', 16000, 28],
+    ])
+  })
+
   it('lists an unpaid debt from earlier in the period as overdue, and an earlier paid one not at all', () => {
     const s = withItems([], [debt({ id: 'd', name: 'Old loan', dueDay: 5 })])
     expect(upcomingDues(s, TODAY)).toEqual([{ id: 'd', name: 'Old loan', amount: 20000, date: '2026-12-05', daysLeft: -8, kind: 'debt' }])

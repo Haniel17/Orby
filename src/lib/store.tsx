@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
-import { debtDue, localToday, periodOccurrences } from './money'
+import { debtDues, localToday, periodOccurrences } from './money'
 import { CATEGORY_LABEL } from './categories'
 import { sampleState, type OrbyState } from './sample-data'
 import { isIsoDate, isTime, scheduleError } from './schedule'
@@ -21,6 +21,8 @@ const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null
 const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x)
 const isStr = (x: unknown): boolean => typeof x === 'string'
 const isBool = (x: unknown): boolean => typeof x === 'boolean'
+// Amounts owed or due are never negative.
+const isMoney = (x: unknown): boolean => isNum(x) && (x as number) >= 0
 // A YYYY-MM-DD text that is a real calendar day: 2026-02-31 is refused by the round trip through Date.
 const isDate = (x: unknown): boolean => {
   if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
@@ -54,8 +56,8 @@ const isDebt = (d: unknown) =>
   isStr(d.id) &&
   isOneOf(d.kind, DEBT_KINDS) &&
   isStr(d.name) &&
-  isNum(d.owed) &&
-  isNum(d.monthlyDue) &&
+  isMoney(d.owed) &&
+  isMoney(d.monthlyDue) &&
   isDay(d.dueDay) &&
   (d.accountId === undefined || isStr(d.accountId)) &&
   isPaidMap(d.paid)
@@ -274,15 +276,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       // Recorded like a commitment: one expense per occurrence, from the chosen account. It also lowers what is owed.
       const today = new Date(`${action.today}T00:00:00Z`)
       const d = state.debts.find(x => x.id === action.debtId)
-      const occurrence = d && periodOccurrences(d.dueDay, today, state.payday).find(o => o.month === action.month)
-      // Pays the monthly due, or what is still owed if that is less; the expense and the owed reduction are the same amount.
-      const amount = d ? debtDue(d) : 0
-      if (!d || !occurrence || amount <= 0 || d.paid?.[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
+      // The occurrence's share of what is owed, as the Finance row and safe to spend show it; the expense and the owed reduction are that amount.
+      const amount = d ? (debtDues(d, today, state.payday).find(x => x.occurrence.month === action.month)?.amount ?? 0) : 0
+      if (!d || amount <= 0 || !state.accounts.some(a => a.id === action.accountId)) return state
       return {
         ...state,
         debts: state.debts.map(x =>
           x.id === d.id
-            ? { ...x, owed: x.owed - amount, paid: { ...x.paid, [occurrence.month]: action.accountId } }
+            ? { ...x, owed: x.owed - amount, paid: { ...x.paid, [action.month]: action.accountId } }
             : x,
         ),
         txns: [

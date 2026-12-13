@@ -91,6 +91,12 @@ describe('loadState checks added in the final review', () => {
     expect(edited(x => (x.commitments[0].dueDay = 0)).profile.name).toBe('Haniel')
   })
 
+  it('rejects a debt with a negative amount owed or monthly due', () => {
+    expect(edited(x => (x.debts[0].owed = -1)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].monthlyDue = -1)).profile.name).toBe('Haniel')
+    expect(edited(x => (x.debts[0].owed = 0)).debts[0].owed).toBe(0)
+  })
+
   it('rejects a debt due day outside 1 to 31, like a commitment', () => {
     expect(edited(x => (x.debts[0].dueDay = 0)).profile.name).toBe('Haniel')
     expect(edited(x => (x.debts[0].dueDay = 32)).profile.name).toBe('Haniel')
@@ -353,6 +359,16 @@ describe('payDebt', () => {
     expect(next.txns.at(-1)).toMatchObject({ amount: 100000, type: 'expense', accountId: 'acc-icici' })
     expect(next.debts.find(d => d.id === 'debt-cc')?.owed).toBe(0)
     expect(netWorthOf(next)).toBe(netWorthOf(small))
+  })
+
+  it('pays each occurrence its own amount: the first takes the monthly due, the second what is left', () => {
+    const two = { ...s, payday: 30, debts: [{ id: 'd', kind: 'loan' as const, name: 'Loan', owed: 50000, monthlyDue: 34000, dueDay: 29, paid: {} }] }
+    const first = orbyReducer(two, { type: 'payDebt', id: 't1', today: '2026-03-01', debtId: 'd', accountId: 'acc-icici', month: '2026-02' })
+    expect(first.txns.at(-1)).toMatchObject({ amount: 34000 })
+    expect(first.debts[0]).toMatchObject({ owed: 16000, paid: { '2026-02': 'acc-icici' } })
+    const second = orbyReducer(first, { type: 'payDebt', id: 't2', today: '2026-03-01', debtId: 'd', accountId: 'acc-icici', month: '2026-03' })
+    expect(second.txns.at(-1)).toMatchObject({ amount: 16000 })
+    expect(second.debts[0].owed).toBe(0)
   })
 
   it('ignores a payment when nothing is owed', () => {

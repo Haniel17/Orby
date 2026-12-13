@@ -28,7 +28,7 @@ import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
-  debtDue,
+  debtDues,
   formatINR,
   localToday,
   netWorth,
@@ -482,6 +482,12 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
   const paidAccount = state.accounts.find(a => a.id === paidFrom)
   const nextDue = occurrence?.date ?? nextOccurrence(d.dueDay, nextPayday(today, state.payday).getTime())
   const daysLeft = occurrence ? Math.round((occurrence.date - Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) / DAY_MS) : 0
+  // This occurrence's unpaid share of what is owed; 0 when nothing is owed for it.
+  const share = occurrence ? (debtDues(d, today, state.payday).find(x => x.occurrence.month === occurrence.month)?.amount ?? 0) : 0
+  // Nothing to pay: the debt is cleared, or this occurrence gets nothing. Such a row has no due text, Overdue or Mark paid.
+  const settled = paidFrom === undefined && (d.owed === 0 || (occurrence !== undefined && share === 0))
+  // A paid occurrence shows its monthly due; an unpaid one its share; a period without one, what the next due would take.
+  const shown = occurrence ? (paidFrom !== undefined ? d.monthlyDue : share) : Math.min(d.monthlyDue, d.owed)
 
   return (
     <li className="flex min-w-0 flex-col gap-3 py-3">
@@ -491,20 +497,29 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
             {d.name}
           </p>
           <p className="text-xs text-muted">
-            {DEBT_KIND[d.kind]} · {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(nextDue))} · <Amount paise={debtDue(d)} />
+            {settled ? (
+              DEBT_KIND[d.kind]
+            ) : (
+              <>
+                {DEBT_KIND[d.kind]} · {occurrence ? 'Due' : 'Next due'} {dayFormat.format(new Date(nextDue))} · <Amount paise={shown} />
+              </>
+            )}
           </p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xs text-muted">Owed</p>
           <Amount paise={d.owed} className="block font-semibold whitespace-nowrap text-danger" />
-          {occurrence && paidFrom === undefined && (
-            <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
+          {settled ? (
+            <p className="text-xs font-medium text-muted">Nothing owed</p>
+          ) : (
+            occurrence &&
+            paidFrom === undefined && <p className={`text-xs font-medium ${daysLeft < 0 ? 'text-danger' : 'text-muted'}`}>{dueText(daysLeft)}</p>
           )}
         </div>
       </div>
 
-      {/* Nothing is owed, so there is nothing to pay; a period without an occurrence has nothing to mark. */}
-      {!occurrence || (d.owed === 0 && paidFrom === undefined) ? null : paidFrom !== undefined ? (
+      {/* A period without an occurrence, or one with nothing to pay, has nothing to mark. */}
+      {!occurrence || settled ? null : paidFrom !== undefined ? (
         <p className="flex items-center gap-1 text-xs font-medium text-success">
           <Check aria-hidden="true" className="size-3.5" />
           Paid from {paidAccount?.nickname ?? 'an account'} this month.
@@ -529,7 +544,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
               </select>
             </label>
           )}
-          {chosen !== undefined && wouldOverdraw(chosen, state.txns, debtDue(d)) && (
+          {chosen !== undefined && wouldOverdraw(chosen, state.txns, share) && (
             <p className="text-xs text-warning">{chosen.nickname} may not cover this payment.</p>
           )}
           <div className="flex flex-wrap items-center gap-3">
