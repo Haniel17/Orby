@@ -1,4 +1,5 @@
-import { auth, db } from '@/lib/auth'
+import { db } from '@/lib/auth'
+import { unlockedSession } from '@/lib/passkey'
 import { lastClue, makePuzzle, solves, trailDay } from '@/lib/trail'
 
 // Trail, the daily puzzle (lib/trail.ts). The server keeps the time: the clock starts when the person presses Start
@@ -62,22 +63,19 @@ async function payload(userId: string, day: string) {
   }
 }
 
-async function signedIn(request: Request): Promise<string | null> {
-  const session = await auth.api.getSession({ headers: request.headers })
-  return session?.user.id ?? null
-}
-
 export async function GET(request: Request) {
-  const id = await signedIn(request)
-  if (!id) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { session, error } = await unlockedSession(request)
+  if (!session) return error
+  const id = session.user.id
   await ensureTable()
   return Response.json(await payload(id, trailDay(Date.now())), { headers: NO_STORE })
 }
 
 // { action: 'start' } starts today's clock (once). { action: 'finish', day, path } stops it if the line solves that day.
 export async function POST(request: Request) {
-  const id = await signedIn(request)
-  if (!id) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { session, error } = await unlockedSession(request)
+  if (!session) return error
+  const id = session.user.id
   await ensureTable()
   const body = await request.json().catch(() => null)
 

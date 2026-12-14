@@ -1,20 +1,16 @@
-import { auth, db } from '@/lib/auth'
+import { db } from '@/lib/auth'
+import { unlockedSession } from '@/lib/passkey'
 import { readState } from '@/lib/saved-state'
 
 // A whole Orby state, photo included (2 MB picture ≈ 2.7 MB as text), stays well under this.
 const MAX_BYTES = 4_000_000
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
-async function userId(request: Request): Promise<string | null> {
-  const session = await auth.api.getSession({ headers: request.headers })
-  return session?.user.id ?? null
-}
-
 // The signed-in person's saved state and its revision, or state null and revision 0 for a new account, which also
 // gets the name it signed up with to start from.
 export async function GET(request: Request) {
-  const session = await auth.api.getSession({ headers: request.headers })
-  if (!session) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { session, error } = await unlockedSession(request)
+  if (!session) return error
   const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id])
   const state = rows[0]?.state ?? null
   return Response.json(
@@ -27,8 +23,9 @@ export async function GET(request: Request) {
 // old copy can never overwrite newer changes from another one. The body gets the same checks as data read from the
 // device; anything else is refused. 409 sends back the newer copy for the device to show.
 export async function PUT(request: Request) {
-  const id = await userId(request)
-  if (!id) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { session, error } = await unlockedSession(request)
+  if (!session) return error
+  const id = session.user.id
   const base = Number(request.headers.get('X-Orby-Revision'))
   if (!Number.isInteger(base) || base < 0) return Response.json({ error: 'Missing revision.' }, { status: 428 })
   const text = await request.text()

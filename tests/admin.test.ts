@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { activity, deviceName, sign, toAdminUser, verify } from '@/lib/admin'
+import { FRESH_MS, isFresh } from '@/lib/passkey'
 
 const SECRET = 'test-secret'
 const NOW = Date.parse('2026-12-14T10:00:00Z')
@@ -85,5 +86,28 @@ describe('admin profiles', () => {
     expect(u.setUp).toBe(false)
     expect(u.modules).toEqual([])
     expect(u.name).toBe('No name')
+  })
+})
+
+describe('app lock', () => {
+  const secret = 'test-secret'
+  it('keeps the app unlock and the admin unlock apart', () => {
+    const app = sign({ u: 'u1', k: 'app', e: Date.now() + 60_000 }, secret)
+    expect(verify(app, 'app', 'u1', secret)).not.toBeNull()
+    // A password sign-in earns an app unlock; it must never open the admin page, and the other way round.
+    expect(verify(app, 'unlock', 'u1', secret)).toBeNull()
+    const admin = sign({ u: 'u1', k: 'unlock', e: Date.now() + 60_000 }, secret)
+    expect(verify(admin, 'app', 'u1', secret)).toBeNull()
+    expect(verify(app, 'app', 'u2', secret)).toBeNull()
+  })
+
+  it('counts a password sign-in as fresh for five minutes only', () => {
+    const now = Date.parse('2026-12-14T10:00:00Z')
+    expect(isFresh(new Date(now - 60_000), now)).toBe(true)
+    expect(isFresh(new Date(now - FRESH_MS + 1), now)).toBe(true)
+    expect(isFresh(new Date(now - FRESH_MS), now)).toBe(false)
+    expect(isFresh('2026-12-13T10:00:00Z', now)).toBe(false)
+    expect(isFresh(new Date(now + 60_000), now)).toBe(false) // a clock from the future is not trusted
+    expect(isFresh('not a date', now)).toBe(false)
   })
 })

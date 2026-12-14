@@ -25,6 +25,7 @@ import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validM
 import type { Category, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
+import { relock, UNLOCKED } from './lock-events'
 
 export { sampleState }
 export type { OrbyState }
@@ -478,10 +479,10 @@ export function withGroww(state: OrbyState, feed: GrowwFeed): OrbyState {
   return { ...state, holdings: [...priced, ...state.holdings.filter(h => h.kind !== 'in-stock')] }
 }
 
-// Never throws: any failure becomes a feed the screen can explain.
+// Never throws: any failure becomes a feed the screen can explain. Locked: waits for the unlock, then asks again.
 function fetchGroww(refresh: boolean): Promise<GrowwFeed> {
   return fetch(refresh ? '/api/groww?refresh' : '/api/groww', { cache: 'no-store' })
-    .then(res => (res.ok ? res.json() : { status: 'off' }))
+    .then(res => (res.status === 423 ? relock().then(() => fetchGroww(refresh)) : res.ok ? res.json() : { status: 'off' }))
     .then((body: GrowwFeed) => (body.status === 'ok' || body.status === 'error' ? body : { status: 'off' as const }))
     .catch(() => ({ status: 'error' as const, message: 'Could not reach Groww. Check your connection.' }))
 }
@@ -502,6 +503,8 @@ async function fetchAccountState(): Promise<AccountState> {
   try {
     const res = await fetch('/api/state', { cache: 'no-store' })
     if (res.status === 401) return { kind: 'signed-out' }
+    // The unlock ended: never fall back to the device's copy; wait for the person to unlock, then ask again.
+    if (res.status === 423) return relock().then(fetchAccountState)
     if (!res.ok) return { kind: 'offline' }
     return readAccountCopy(await res.json())
   } catch {
@@ -525,15 +528,6 @@ function readUnsent(): number | null {
   } catch {
     return null
   }
-}
-
-// The first load of the account and of Groww start as soon as this code runs, before React has built the page,
-// so the opening waits on the network only once. Each is used by the first mount and then dropped.
-let earlyAccount: Promise<AccountState> | null = typeof window === 'undefined' ? null : fetchAccountState()
-let earlyGroww: Promise<GrowwFeed> | null = typeof window === 'undefined' ? null : fetchGroww(false)
-function take<T>(p: T | null, clear: () => void): T | null {
-  clear()
-  return p
 }
 
 // Browsers drop keepalive requests over 64 KB, so only small saves use it; larger ones are sent normally.
@@ -591,6 +585,12 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
           else markUnsent(revision.current)
           return setSyncError(false)
         }
+        if (res.status === 423) {
+          // The unlock ended mid-save: keep the change waiting; it goes up as soon as the person unlocks again.
+          pending.current ??= body
+          setSyncError(true)
+          return void relock()
+        }
         if (res.status === 409) {
           // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
           const latest = readAccountCopy(await res.json())
@@ -629,14 +629,15 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     fetchGroww(refresh).then(setGroww)
   }, [])
   useEffect(() => {
-    ;(take(earlyGroww, () => (earlyGroww = null)) ?? fetchGroww(false)).then(feed => startTransition(() => setGroww(feed)))
+    // Mounted only once the app is unlocked (components/app-lock.tsx), so nothing is fetched before that.
+    fetchGroww(false).then(feed => startTransition(() => setGroww(feed)))
   }, [])
 
   useEffect(() => {
     let cancelled = false
     const raw = readStored()
     const r = recoverSavedData(raw, backupUnreadable)
-    ;(take(earlyAccount, () => (earlyAccount = null)) ?? fetchAccountState()).then(account => {
+    fetchAccountState().then(account => {
       if (cancelled) return
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
       if (account.kind === 'signed-out') return window.location.assign('/sign-in')
@@ -670,6 +671,15 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [adopt])
+
+  // A save held back by the lock goes up as soon as the app is unlocked again.
+  useEffect(() => {
+    const onUnlocked = () => {
+      if (pending.current !== null) void push()
+    }
+    window.addEventListener(UNLOCKED, onUnlocked)
+    return () => window.removeEventListener(UNLOCKED, onUnlocked)
+  }, [push])
 
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {

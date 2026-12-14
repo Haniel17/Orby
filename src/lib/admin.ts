@@ -10,8 +10,10 @@ export function ownerEmail(): string | null {
 export const isOwner = (email: string | null | undefined) => !!email && email.trim().toLowerCase() === ownerEmail()
 
 // Short-lived signed values kept in httpOnly cookies: the challenge a biometric check must sign, and the unlock it
-// earns. Signed with the auth secret, so they cannot be made or changed on the device.
-type Token = { u: string; k: 'challenge' | 'unlock'; c?: string; e: number }
+// earns: 'unlock' for the admin page, 'app' for the app lock (lib/passkey.ts). Each kind opens only its own door, so an
+// app unlock (which a fresh password sign-in also earns) never opens the admin page. Signed with the auth secret, so
+// they cannot be made or changed on the device.
+type Token = { u: string; k: 'challenge' | 'unlock' | 'app'; c?: string; e: number }
 
 function mac(body: string, secret: string) {
   return createHmac('sha256', secret).update(body).digest('base64url')

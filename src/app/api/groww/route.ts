@@ -1,4 +1,4 @@
-import { auth } from '@/lib/auth'
+import { unlockedSession } from '@/lib/passkey'
 import { GrowwError, growwConfig, growwSnapshot, type GrowwSnapshot } from '@/lib/groww'
 
 // The Groww keys are the owner's own, so only the signed-in account with the owner's email sees these holdings.
@@ -8,8 +8,8 @@ const FRESH_MS = 60_000 // prices move, but one look a minute is plenty and spar
 let last: ({ at: number } & GrowwSnapshot) | null = null
 
 export async function GET(request: Request) {
-  const session = await auth.api.getSession({ headers: request.headers })
-  if (!session) return Response.json({ error: 'Sign in first.' }, { status: 401 })
+  const { session, error } = await unlockedSession(request)
+  if (!session) return error
   const c = growwConfig()
   const headers = { 'Cache-Control': 'no-store' }
   if (!c || session.user.email.toLowerCase() !== c.ownerEmail) return Response.json({ status: 'off' }, { headers })
