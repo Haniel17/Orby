@@ -250,7 +250,7 @@ function DayView({
         </section>
         <section className="rounded-card bg-surface p-4 sm:p-5">
           <p className="mb-6 text-sm text-muted">{timed.length === 0 ? 'Nothing planned yet. ' : ''}Tap an empty hour to add something.</p>
-          <Timeline items={timed} onOpen={onOpen} onAdd={onAdd} />
+          <Timeline items={timed} nowMin={isoOf(selected) === todayIso ? nowMin : null} onOpen={onOpen} onAdd={onAdd} />
         </section>
       </div>
 
@@ -341,20 +341,35 @@ function WeekStrip({
 
 // Phone timeline: hour labels down the left, overlapping items side by side up to three columns.
 // Busier clusters are listed in full below the hours, so no title is hidden behind a scroll.
-function Timeline({ items, onOpen, onAdd }: { items: PlanItem[]; onOpen(i: PlanItem): void; onAdd(start: string): void }) {
+function Timeline({
+  items,
+  nowMin,
+  onOpen,
+  onAdd,
+}: {
+  items: PlanItem[]
+  nowMin: number | null // set only when the day shown is today
+  onOpen(i: PlanItem): void
+  onAdd(start: string): void
+}) {
   const spans = items.map(item => ({ item, ...minuteSpan({ start: item.start ?? '00:00', end: item.end }) }))
   const first = Math.min(DAY_START, ...spans.map(s => s.start))
   const last = Math.max(DAY_END, ...spans.map(s => s.end))
   const fromH = Math.floor(first / 60)
   const hours = Array.from({ length: Math.ceil(last / 60) - fromH }, (_, i) => fromH + i)
   const { over } = splitClusters(items, 3)
+  const showNow = nowMin !== null && nowMin >= fromH * 60 && nowMin < Math.ceil(last / 60) * 60
 
   return (
     <>
       <div className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
         {hours.map(h => (
           <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX, height: HOUR_PX }}>
-            <span className="absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums">{pad(h)}:00</span>
+            <span
+              className={`absolute -top-2.5 -left-14 w-11 text-right text-xs text-muted tabular-nums ${showNow && Math.abs(nowMin - h * 60) < 15 ? 'opacity-0' : ''}`}
+            >
+              {pad(h)}:00
+            </span>
             {/* The empty hour itself is the add button; blocks drawn later sit on top of it. */}
             {h < 24 && (
               <button
@@ -367,6 +382,7 @@ function Timeline({ items, onOpen, onAdd }: { items: PlanItem[]; onOpen(i: PlanI
           </div>
         ))}
         <Blocks items={items} fromH={fromH} hourPx={HOUR_PX} maxLanes={3} onOpen={onOpen} />
+        {showNow && <NowLine min={nowMin} top={((nowMin - fromH * 60) / 60) * HOUR_PX} pill="-left-14" line="left-0 right-0" />}
       </div>
       {over.map((group, i) => (
         <OverlapGroup key={i} id={`phone-overlap-${i}`} group={group} onOpen={onOpen} />
@@ -405,6 +421,7 @@ function WeekGrid({
   const hours = Array.from({ length: Math.ceil(last / 60) - fromH }, (_, i) => fromH + i)
   const nowTop = ((nowMin - fromH * 60) / 60) * WEEK_HOUR_PX
   const showNow = cols.some(c => c.iso === todayIso) && nowMin >= fromH * 60 && nowMin < Math.ceil(last / 60) * 60
+  const todayCol = cols.findIndex(c => c.iso === todayIso)
   const cols8 = 'grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] gap-2'
   const overs = cols.map(c => splitClusters(c.timed, 2).over)
 
@@ -485,12 +502,17 @@ function WeekGrid({
             ))}
           </div>
           {showNow && (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-30" style={{ top: nowTop }}>
-              <span className="absolute left-1 -translate-y-1/2 rounded-pill bg-pastel-1 px-1.5 py-0.5 text-[0.65rem] font-semibold text-on-pastel tabular-nums">
-                {hm(nowMin)}
-              </span>
-              <span className="absolute right-0 left-[3.75rem] border-t-2 border-dashed border-text/50" />
-            </div>
+            <NowLine
+              min={nowMin}
+              top={nowTop}
+              pill="left-1"
+              line="right-0 left-[3.75rem]"
+              // Bold over today's own column: grid of a 3.5rem gutter and 7 columns with 0.5rem gaps.
+              today={{
+                left: `calc(4rem + ${todayCol} * ((100% - 7rem) / 7 + 0.5rem))`,
+                width: 'calc((100% - 7rem) / 7)',
+              }}
+            />
           )}
         </div>
       </section>
@@ -506,6 +528,41 @@ function WeekGrid({
         )),
       )}
     </>
+  )
+}
+
+// The time right now, drawn across the timeline: a pill with the time, a faint line across, and a solid line with a
+// softly pulsing dot where today is. Moves each minute with the planner's clock.
+function NowLine({
+  min,
+  top,
+  pill,
+  line,
+  today,
+}: {
+  min: number
+  top: number
+  pill: string // where the time pill sits in the hour gutter
+  line: string // the line's extent
+  today?: { left: string; width: string } // week grid: today's column; the phone timeline is all today
+}) {
+  return (
+    <div role="img" aria-label={`Now, ${hm(min)}`} className="pointer-events-none absolute inset-x-0 z-30" style={{ top }}>
+      <span
+        className={`absolute ${pill} z-10 -translate-y-1/2 rounded-pill bg-pastel-1 px-1.5 py-0.5 text-[0.65rem] font-semibold text-on-pastel tabular-nums`}
+      >
+        {hm(min)}
+      </span>
+      <span
+        className={`absolute ${line} -translate-y-1/2 border-t ${today ? 'border-text/25' : 'border-text'} border-solid`}
+        style={{ borderTopWidth: today ? 1 : 2 }}
+      />
+      <span className="absolute -translate-y-1/2" style={today ? { left: today.left, width: today.width } : { left: 0, right: 0 }}>
+        <span className="absolute inset-x-0 top-0 -translate-y-1/2 border-t-2 border-text" />
+        <span className="absolute top-0 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text" />
+        <span className="absolute top-0 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-text/40" />
+      </span>
+    </div>
   )
 }
 
