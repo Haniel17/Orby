@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
+import { accountOptions, Select } from '@/components/select'
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories'
 import { accountBalance, formatINR, localToday, parseRupees, wouldOverdraw } from '@/lib/money'
 import { useOrby } from '@/lib/store'
@@ -233,26 +234,19 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
         <label htmlFor="entry-account" className="text-sm font-medium">
           {kind === 'expense' ? 'Pay from' : 'Into'}
         </label>
-        <select
+        <Select
           id="entry-account"
-          name="account"
           value={accountId}
-          onChange={e => {
-            setAccountId(e.target.value)
+          options={accountOptions(state.accounts)}
+          onChange={v => {
+            setAccountId(v)
             setAccountTouched(true)
             setErrors(prev => ({ ...prev, account: undefined }))
           }}
-          aria-invalid={errors.account ? true : undefined}
-          aria-describedby={errors.account ? 'entry-account-error' : undefined}
+          invalid={!!errors.account}
+          describedBy={errors.account ? 'entry-account-error' : undefined}
           className={fieldClass}
-        >
-          {state.accounts.map(a => (
-            <option key={a.id} value={a.id}>
-              {a.nickname}
-              {a.last4 ? ` (•••• ${a.last4})` : ''}
-            </option>
-          ))}
-        </select>
+        />
         {errors.account && (
           <p id="entry-account-error" className={errorClass}>
             {errors.account}
@@ -378,7 +372,6 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
   const fieldClass =
     'w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
   const errorClass = 'text-sm text-danger'
-  const option = (a: { id: string; nickname: string; last4?: string }) => `${a.nickname}${a.last4 ? ` (•••• ${a.last4})` : ''}`
 
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-5 p-6">
@@ -426,24 +419,18 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
         <label htmlFor="transfer-from" className="text-sm font-medium">
           From
         </label>
-        <select
+        <Select
           id="transfer-from"
-          name="from"
           value={fromId}
-          onChange={e => {
-            setFromId(e.target.value)
+          options={accountOptions(state.accounts)}
+          onChange={v => {
+            setFromId(v)
             setErrors(prev => ({ ...prev, from: undefined, to: undefined }))
           }}
-          aria-invalid={errors.from ? true : undefined}
-          aria-describedby={errors.from ? 'transfer-from-error' : undefined}
+          invalid={!!errors.from}
+          describedBy={errors.from ? 'transfer-from-error' : undefined}
           className={fieldClass}
-        >
-          {state.accounts.map(a => (
-            <option key={a.id} value={a.id}>
-              {option(a)}
-            </option>
-          ))}
-        </select>
+        />
         {errors.from && (
           <p id="transfer-from-error" className={errorClass}>
             {errors.from}
@@ -455,24 +442,18 @@ function TransferForm({ fromAccount, onDone }: { fromAccount?: string; onDone: (
         <label htmlFor="transfer-to" className="text-sm font-medium">
           To
         </label>
-        <select
+        <Select
           id="transfer-to"
-          name="to"
           value={toId}
-          onChange={e => {
-            setToId(e.target.value)
+          options={accountOptions(state.accounts)}
+          onChange={v => {
+            setToId(v)
             setErrors(prev => ({ ...prev, to: undefined }))
           }}
-          aria-invalid={errors.to ? true : undefined}
-          aria-describedby={errors.to ? 'transfer-to-error' : undefined}
+          invalid={!!errors.to}
+          describedBy={errors.to ? 'transfer-to-error' : undefined}
           className={fieldClass}
-        >
-          {state.accounts.map(a => (
-            <option key={a.id} value={a.id}>
-              {option(a)}
-            </option>
-          ))}
-        </select>
+        />
         {errors.to && (
           <p id="transfer-to-error" className={errorClass}>
             {errors.to}

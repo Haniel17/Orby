@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { BellRing, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import { Amount } from '@/components/money'
+import { accountOptions, Select } from '@/components/select'
 import { formatINR, localToday, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import { billsWhen, checkSubscription, DEFAULT_REMIND_DAYS, REMIND_CHOICES, subscriptionReminders } from '@/lib/subscriptions'
@@ -175,14 +176,7 @@ function SubscriptionForm({ onDone }: { onDone: () => void }) {
       </div>
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Paid from
-        <select value={accountId} onChange={e => setAccountId(e.target.value)} className={fieldClass}>
-          {state.accounts.map(a => (
-            <option key={a.id} value={a.id}>
-              {a.nickname}
-              {a.last4 ? ` (•••• ${a.last4})` : ''}
-            </option>
-          ))}
-        </select>
+        <Select value={accountId} options={accountOptions(state.accounts)} onChange={setAccountId} className={fieldClass} />
       </label>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-sm font-medium">Remind me</legend>

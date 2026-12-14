@@ -5,6 +5,7 @@ import { AnalyticsCard, CommitmentsCard, DebtsCard, MyCards } from '@/components
 import { CashFlowCard, SpendingCard } from '@/components/home-dashboard'
 import { SubscriptionList, SubscriptionReminders } from '@/components/subscriptions'
 import { BankBadge, shortBankName } from '@/components/bank-badge'
+import { Balance } from '@/components/account-carousel'
 import { Amount } from '@/components/money'
 import { bankByCode } from '@/lib/banks'
 import { accountBalance, localToday, periodStart } from '@/lib/money'
@@ -52,6 +53,7 @@ export function AnalyticsScreen() {
 export function AccountsScreen() {
   const { state } = useOrby()
   const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
+  const [hidden, setHidden] = useState(true) // balances start hidden each time the page opens; the eye in My cards shows them
   const from = new Date(periodStart(localToday(), state.payday)).toISOString().slice(0, 10)
   // Money in and out of each account since payday. Transfers between own accounts count for both sides.
   const flow = (id: string) => {
@@ -71,7 +73,7 @@ export function AccountsScreen() {
     <>
       <PageTitle title="Accounts" sub="Each account's balance, and what came in and went out since payday." />
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
-        <MyCards selectedId={selectedId} onSelect={setSelectedId} />
+        <MyCards selectedId={selectedId} onSelect={setSelectedId} hidden={hidden} setHidden={setHidden} />
         <section aria-labelledby="account-list-heading" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
           <h2 id="account-list-heading" className="text-lg font-semibold text-text">
             All accounts
@@ -100,7 +102,11 @@ export function AccountsScreen() {
                         · in <Amount paise={moneyIn} /> · out <Amount paise={moneyOut} />
                       </p>
                     </div>
-                    <Amount paise={accountBalance(a, state.txns)} className="shrink-0 font-semibold whitespace-nowrap text-text" />
+                    <Balance
+                      paise={accountBalance(a, state.txns)}
+                      hidden={hidden}
+                      className="shrink-0 font-semibold whitespace-nowrap text-text"
+                    />
                   </button>
                 </li>
               )

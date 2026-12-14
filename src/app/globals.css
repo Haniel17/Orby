@@ -590,3 +590,50 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
     scale: 0.3;
   }
 }
+
+/* Orby's drop-down list (components/select.tsx): a popover placed under (or over) its field. It grows in from the
+   field and fades out, on transform and opacity only; reduced motion turns it off with everything else. */
+.select-list {
+  inset: auto;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  transform-origin: top center;
+  transition:
+    opacity 160ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+}
+.select-list[data-up] {
+  transform: translateY(6px) scale(0.97);
+  transform-origin: bottom center;
+}
+.select-list:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .select-list:popover-open {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  .select-list[data-up]:popover-open {
+    transform: translateY(6px) scale(0.97);
+  }
+}
+.select-list::backdrop {
+  background: transparent;
+}
+
+/* A card balance and its hidden dots swap with a soft fade and lift (components/account-carousel.tsx, Balance). */
+.balance-swap {
+  display: inline-block;
+  animation: balance-swap 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes balance-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(3px);
+  }
+}

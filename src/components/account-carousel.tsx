@@ -17,6 +17,17 @@ export interface CarouselAccount {
 }
 
 const SETTLE_MS = 600
+
+// A balance, or dots in its place while balances are hidden. Each change fades in (globals.css, .balance-swap).
+export function Balance({ paise, hidden, className = '' }: { paise: number; hidden: boolean; className?: string }) {
+  return hidden ? (
+    <span key="hidden" aria-label="Balance hidden" className={`balance-swap tabular-nums ${className}`}>
+      ₹ ••••••
+    </span>
+  ) : (
+    <Amount key="shown" paise={paise} className={`balance-swap ${className}`} />
+  )
+}
 // Each card takes the next pastel, so neighbours never match. Literal classes so Tailwind keeps them.
 const TONES = ['bg-pastel-2', 'bg-pastel-4', 'bg-pastel-1', 'bg-pastel-3']
 
@@ -27,8 +38,10 @@ export function AccountCarousel({
   selectedId,
   onSelect,
   onOpen,
+  hidden = false,
 }: {
   accounts: CarouselAccount[]
+  hidden?: boolean // balances show as dots
   selectedId: string
   onSelect: (id: string) => void
   // Tapping the centred card calls this; tapping a side card centres it first.
@@ -126,7 +139,11 @@ export function AccountCarousel({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium opacity-75">Balance</p>
-                <Amount paise={a.balance} className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.375rem,12cqi,2rem)]" />
+                <Balance
+                  paise={a.balance}
+                  hidden={hidden}
+                  className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.375rem,12cqi,2rem)]"
+                />
               </div>
               {onOpen && (
                 <button

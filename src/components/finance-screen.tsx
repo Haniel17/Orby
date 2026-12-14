@@ -9,6 +9,8 @@ import {
   ArrowUpRight,
   Banknote,
   Check,
+  Eye,
+  EyeOff,
   Plus,
   ChevronDown,
   Coins,
@@ -28,7 +30,8 @@ import {
   type LucideIcon,
   Trash2,
 } from 'lucide-react'
-import { AccountCarousel } from '@/components/account-carousel'
+import { AccountCarousel, Balance } from '@/components/account-carousel'
+import { accountOptions, Select } from '@/components/select'
 import { AddAccountSheet } from '@/components/add-account-sheet'
 import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
@@ -93,6 +96,7 @@ function dueText(days: number): string {
 export function FinanceScreen() {
   const { state } = useOrby()
   const [selectedId, setSelectedId] = useState(() => state.accounts[0]?.id ?? '')
+  const [hidden, setHidden] = useState(true) // card balances start hidden each time Finance opens
   // Net worth and the three entries, the bank cards, anything billing soon, then one tile per section.
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -102,7 +106,7 @@ export function FinanceScreen() {
           <NetWorthHeader />
           <QuickActions />
         </div>
-        <MyCards selectedId={selectedId} onSelect={setSelectedId} />
+        <MyCards selectedId={selectedId} onSelect={setSelectedId} hidden={hidden} setHidden={setHidden} />
       </div>
       <SubscriptionReminders />
       <FinanceHub />
@@ -265,7 +269,18 @@ function QuickActions() {
   )
 }
 
-export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
+// hidden: balances show as dots. The page holds it (starting true each time it opens), so its own lists can hide too.
+export function MyCards({
+  selectedId,
+  onSelect,
+  hidden,
+  setHidden,
+}: {
+  selectedId: string
+  onSelect: (id: string) => void
+  hidden: boolean
+  setHidden: (update: (hidden: boolean) => boolean) => void
+}) {
   const { state } = useOrby()
   const accounts = state.accounts.map(a => ({ ...a, balance: accountBalance(a, state.txns) }))
   const total = accounts.reduce((sum, a) => sum + a.balance, 0)
@@ -280,8 +295,19 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
           <h2 id="accounts-heading" className="text-lg font-semibold text-text">
             My cards
           </h2>
-          <p className="truncate text-sm text-muted">
-            Total <Amount paise={total} className="font-semibold text-text" />
+          <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+            <span className="truncate">
+              Total <Balance paise={total} hidden={hidden} className="font-semibold text-text" />
+            </span>
+            <button
+              type="button"
+              aria-pressed={!hidden}
+              aria-label={hidden ? 'Show balances' : 'Hide balances'}
+              onClick={() => setHidden(h => !h)}
+              className={`grid size-8 shrink-0 place-items-center rounded-full text-text transition-colors hover:bg-surface-2 active:scale-95 ${cardFocus}`}
+            >
+              {hidden ? <Eye aria-hidden="true" className="size-4" /> : <EyeOff aria-hidden="true" className="size-4" />}
+            </button>
           </p>
         </div>
         <button
@@ -295,13 +321,13 @@ export function MyCards({ selectedId, onSelect }: { selectedId: string; onSelect
       </div>
       {selected ? (
         <>
-          <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} onOpen={setOpened} />
+          <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} onOpen={setOpened} hidden={hidden} />
           <p className="mt-1 text-center text-xs text-muted">Tap a card to add money spent or received</p>
         </>
       ) : (
         <p className="rounded-card bg-surface p-5 text-sm text-muted">No accounts yet.</p>
       )}
-      <CardActionSheet account={accounts.find(a => a.id === opened) ?? null} onClose={() => setOpened(null)} />
+      <CardActionSheet account={accounts.find(a => a.id === opened) ?? null} hidden={hidden} onClose={() => setOpened(null)} />
       <AddAccountSheet open={adding} onClose={() => setAdding(false)} />
     </section>
   )
@@ -317,9 +343,11 @@ const cardFocus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 // Opened by tapping a card: what happened on this card? Each choice opens the add sheet with the card already picked.
 function CardActionSheet({
   account,
+  hidden,
   onClose,
 }: {
   account: { id: string; nickname: string; last4?: string; balance: number } | null
+  hidden: boolean
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -363,7 +391,7 @@ function CardActionSheet({
                 {shown.last4 ? <span className="ml-2 text-sm font-medium tracking-widest text-muted">•••• {shown.last4}</span> : null}
               </h2>
               <p className="mt-0.5 text-sm text-muted">
-                Balance <Amount paise={shown.balance} className="font-semibold text-text" />
+                Balance <Balance paise={shown.balance} hidden={hidden} className="font-semibold text-text" />
               </p>
             </div>
             <button
@@ -485,18 +513,13 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
           {changing && (
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
               Pay {c.name} from this month
-              <select
+              <Select
                 value={payFrom}
-                onChange={e => setPicked(e.target.value)}
-                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm text-text"
-              >
-                {state.accounts.map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.nickname}
-                    {a.last4 ? ` (•••• ${a.last4})` : ''}
-                  </option>
-                ))}
-              </select>
+                options={accountOptions(state.accounts)}
+                onChange={setPicked}
+                placeholder="Choose an account"
+                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm font-normal text-text"
+              />
             </label>
           )}
           {short && <p className="text-xs text-warning">{chosen?.nickname} may not cover this payment.</p>}
@@ -775,19 +798,13 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
           {showPicker && (
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
               Pay {d.name} from this month
-              <select
+              <Select
                 value={payFrom}
-                onChange={e => setPicked(e.target.value)}
-                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm text-text"
-              >
-                {defaultAccount === undefined && <option value="">Choose an account</option>}
-                {state.accounts.map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.nickname}
-                    {a.last4 ? ` (•••• ${a.last4})` : ''}
-                  </option>
-                ))}
-              </select>
+                options={accountOptions(state.accounts)}
+                onChange={setPicked}
+                placeholder="Choose an account"
+                className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm font-normal text-text"
+              />
             </label>
           )}
           {chosen !== undefined && wouldOverdraw(chosen, state.txns, share) && (
