@@ -18,7 +18,7 @@ import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { MarketClock } from '@/components/market-clock'
 import { Amount } from '@/components/money'
-import { monthlyFlow } from '@/lib/cashflow'
+import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStart, safeToSpend } from '@/lib/money'
 import { isoOf } from '@/lib/planner'
@@ -38,6 +38,7 @@ const CHECKLIST_SHOWN = 4
 const GOALS_SHOWN = 6
 const FLOW_MONTHS = 6
 const FLOW_BAR_PX = 176
+const DAY_MS = 86_400_000
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const card = 'min-w-0 rounded-card bg-surface p-5'
@@ -88,8 +89,16 @@ export function HomeDashboard() {
       spentNow.set(t.category, (spentNow.get(t.category) ?? 0) + t.amount)
   const spent = [...spentNow.values()].reduce((a, b) => a + b, 0)
   const topCategory = [...spentNow.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
-  const month = monthlyFlow(state.txns, today, 1)[0]
+  const months = monthlyFlow(state.txns, today, FLOW_MONTHS)
+  const month = months[months.length - 1]
   const kept = month.income - month.spent
+
+  // The graphs: net worth over 30 days, this pay period day by day, spending per day, and six months of in and out.
+  const trend = netWorthTrend(nw.total, state.txns, on('debts') ? state.debts : [], today, 30)
+  const daily = dailySpending(state.txns, from, isoOf(today))
+  const periodDays = Math.round((nextPayday(today, state.payday).getTime() - periodStart(today, state.payday)) / DAY_MS)
+  const daysLeft = periodDays - daily.length + 1 // today still counts
+  const perDay = safe > 0 ? Math.floor(safe / daysLeft / 100) * 100 : 0
 
   return (
     <div className="dash-in flex min-w-0 flex-col gap-5">
@@ -133,10 +142,24 @@ export function HomeDashboard() {
       </div>
 
       <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
-        <Tile href="/finance" label="Net worth" tone="bg-pastel-3" Icon={Landmark} sub="All you own, less debts">
+        <Tile
+          href="/finance"
+          label="Net worth"
+          tone="bg-pastel-3"
+          Icon={Landmark}
+          sub="All you own, less debts"
+          graph={<Trend values={trend} />}
+        >
           <Amount paise={nw.total} />
         </Tile>
-        <Tile href="/finance/budgets" label="Safe to spend" tone="bg-pastel-2" Icon={ShieldCheck} sub={`Until payday, ${payday}`}>
+        <Tile
+          href="/finance/budgets"
+          label="Safe to spend"
+          tone="bg-pastel-2"
+          Icon={ShieldCheck}
+          sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
+          graph={<PeriodDays total={periodDays} gone={daily.length - 1} />}
+        >
           <Amount paise={safe} />
         </Tile>
         <Tile
@@ -145,6 +168,7 @@ export function HomeDashboard() {
           tone="bg-pastel-1"
           Icon={ArrowUpRight}
           sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
+          graph={<DayBars values={daily} />}
         >
           <Amount paise={spent} />
         </Tile>
@@ -154,6 +178,7 @@ export function HomeDashboard() {
           tone="bg-pastel-4"
           Icon={PiggyBank}
           sub={`${formatINR(month.income)} came in`}
+          graph={<InAndOut months={months} />}
         >
           <span className={kept < 0 ? 'text-danger' : undefined}>
             {kept < 0 ? '−' : ''}
@@ -214,6 +239,7 @@ function Tile({
   tone,
   Icon,
   sub,
+  graph,
   children,
 }: {
   href: string
@@ -221,6 +247,7 @@ function Tile({
   tone: string
   Icon: LucideIcon
   sub: string
+  graph: ReactNode
   children: ReactNode
 }) {
   return (
@@ -236,9 +263,82 @@ function Tile({
           </span>
         </span>
         <span className="truncate text-2xl font-bold tracking-tight tabular-nums md:text-3xl">{children}</span>
+        <span aria-hidden="true" className="block h-9 md:h-10">
+          {graph}
+        </span>
         <span className="truncate text-xs opacity-70">{sub}</span>
       </Link>
     </li>
+  )
+}
+
+// The tile graphs: small, drawn in the tile's own ink, stretched to the tile's width. The figures beside them carry the
+// meaning for screen readers, so the graphs are hidden from them.
+
+// A line with a soft fill under it; a flat line when nothing changed.
+function Trend({ values }: { values: number[] }) {
+  const lo = Math.min(...values)
+  const span = Math.max(...values) - lo
+  const y = (v: number) => (span === 0 ? 20 : 36 - ((v - lo) / span) * 32)
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(2)},${y(v).toFixed(2)}`).join(' ')
+  return (
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="size-full overflow-visible">
+      <polygon points={`0,40 ${pts} 100,40`} className="fill-current opacity-10" />
+      <polyline
+        points={pts}
+        className="fill-none stroke-current"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  )
+}
+
+// One block per day of the pay period: the days gone are solid, today is marked, the days left are faint.
+function PeriodDays({ total, gone }: { total: number; gone: number }) {
+  return (
+    <span className="flex size-full items-end gap-[2px]">
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          key={i}
+          className={`min-w-0 flex-1 rounded-[2px] bg-current ${i < gone ? 'h-1/2 opacity-60' : i === gone ? 'h-full' : 'h-1/2 opacity-15'}`}
+        />
+      ))}
+    </span>
+  )
+}
+
+// Spending per day since payday, today's bar in full ink.
+function DayBars({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1)
+  return (
+    <span className="flex size-full items-end gap-[2px]">
+      {values.map((v, i) => (
+        <span
+          key={i}
+          style={{ height: `${Math.max(6, (v / max) * 100)}%` }}
+          className={`min-w-0 flex-1 rounded-[2px] bg-current ${i === values.length - 1 ? '' : v > 0 ? 'opacity-50' : 'opacity-15'}`}
+        />
+      ))}
+    </span>
+  )
+}
+
+// Six months side by side: what came in (solid) and what went out (faint), this month last.
+function InAndOut({ months }: { months: { key: string; income: number; spent: number }[] }) {
+  const max = Math.max(...months.flatMap(m => [m.income, m.spent]), 1)
+  const h = (v: number) => ({ height: `${Math.max(6, (v / max) * 100)}%` })
+  return (
+    <span className="flex size-full items-end gap-1.5">
+      {months.map(m => (
+        <span key={m.key} className="flex h-full min-w-0 flex-1 items-end gap-[2px]">
+          <span style={h(m.income)} className="min-w-0 flex-1 rounded-[2px] bg-current" />
+          <span style={h(m.spent)} className="min-w-0 flex-1 rounded-[2px] bg-current opacity-35" />
+        </span>
+      ))}
+    </span>
   )
 }
 
