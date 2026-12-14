@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { KeyRound, ScanFace } from 'lucide-react'
 import { Logo } from '@/components/nav'
@@ -155,8 +155,9 @@ export function AppLock({ children }: { children: ReactNode }) {
     void lock()
   }, [lock])
 
-  // Straight in after a password sign-in on a device already set up (or one that can't use passkeys), and the
-  // Face ID prompt shown at once on a device that has its passkey. Browsers that want a tap first show the button.
+  // Straight in after a password sign-in on a device already set up (or one that can't use passkeys). Otherwise, with
+  // a passkey set up, Face ID / Touch ID starts by itself, no tap needed. Some browsers (older iPhones, or a second try
+  // without reloading) insist on a tap first: the attempt then fails quietly and a tap anywhere starts it.
   useEffect(() => {
     if (view.phase !== 'locked' || supported === null || autoTried.current) return
     autoTried.current = true
@@ -164,8 +165,16 @@ export function AppLock({ children }: { children: ReactNode }) {
     const known = deviceUser() === status.user
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server's answer decides the first step
     if (status.fresh && (known || !supported)) void withPassword()
-    else if (!status.fresh && supported && status.hasPasskey && known) void withPasskey('unlock', status.user, true)
+    else if (!status.fresh && supported && status.hasPasskey) void withPasskey('unlock', status.user, true)
   }, [view, supported, withPassword, withPasskey])
+
+  // With a passkey to check, a tap anywhere on the lock screen starts Face ID (the buttons keep their own jobs).
+  const tapToUnlock =
+    view.phase === 'locked' && supported && view.status.hasPasskey && !view.status.fresh && !busy
+      ? (e: MouseEvent) => {
+          if (!(e.target as HTMLElement).closest('button')) void withPasskey('unlock', view.status.user)
+        }
+      : undefined
 
   // Away: covered at once; back within a minute, uncovered; later than that, locked.
   useEffect(() => {
@@ -238,6 +247,7 @@ export function AppLock({ children }: { children: ReactNode }) {
           aria-modal={view.phase === 'open' ? undefined : true}
           aria-label="Orby is locked"
           aria-busy={view.phase === 'checking' || undefined}
+          onClick={tapToUnlock}
           className="fixed inset-0 z-[200] grid place-items-center overflow-y-auto bg-bg px-6 py-10 text-text"
         >
           <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
@@ -297,7 +307,7 @@ function LockedActions({
   const [title, text] = !supported
     ? ['Sign in to open Orby', 'This device can’t use Face ID, Touch ID or a passcode here, so Orby asks for your password each time.']
     : unlock
-      ? ['Orby is locked', `Unlock with ${ways}.`]
+      ? ['Orby is locked', `Unlock with ${ways}. If it doesn’t start by itself, tap anywhere.`]
       : ['Protect your money', `Orby will ask for ${ways} each time it opens on this device.`]
   return (
     <>

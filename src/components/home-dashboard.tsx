@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   ArrowDownLeft,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
+import { smoothPath } from '@/components/line-chart'
 import { MarketClock } from '@/components/market-clock'
 import { Amount } from '@/components/money'
 import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
@@ -95,6 +96,7 @@ export function HomeDashboard() {
 
   // The graphs: net worth over 30 days, this pay period day by day, spending per day, and six months of in and out.
   const trend = netWorthTrend(nw.total, state.txns, on('debts') ? state.debts : [], today, 30)
+  const moved = trend[trend.length - 1] - trend[0]
   const daily = dailySpending(state.txns, from, isoOf(today))
   const periodDays = Math.round((nextPayday(today, state.payday).getTime() - periodStart(today, state.payday)) / DAY_MS)
   const daysLeft = periodDays - daily.length + 1 // today still counts
@@ -147,7 +149,11 @@ export function HomeDashboard() {
           label="Net worth"
           tone="bg-pastel-3"
           Icon={Landmark}
-          sub="All you own, less debts"
+          sub={
+            moved === 0
+              ? 'All you own, less debts'
+              : `${moved > 0 ? 'Up' : 'Down'} ${formatINR(Math.round(Math.abs(moved) / 100) * 100)} in 30 days`
+          }
           graph={<Trend values={trend} />}
         >
           <Amount paise={nw.total} />
@@ -158,7 +164,7 @@ export function HomeDashboard() {
           tone="bg-pastel-2"
           Icon={ShieldCheck}
           sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
-          graph={<PeriodDays total={periodDays} gone={daily.length - 1} />}
+          graph={<PeriodTrack total={periodDays} day={daily.length} />}
         >
           <Amount paise={safe} />
         </Tile>
@@ -263,7 +269,7 @@ function Tile({
           </span>
         </span>
         <span className="truncate text-2xl font-bold tracking-tight tabular-nums md:text-3xl">{children}</span>
-        <span aria-hidden="true" className="block h-9 md:h-10">
+        <span aria-hidden="true" className="block h-12 md:h-14">
           {graph}
         </span>
         <span className="truncate text-xs opacity-70">{sub}</span>
@@ -272,70 +278,106 @@ function Tile({
   )
 }
 
-// The tile graphs: small, drawn in the tile's own ink, stretched to the tile's width. The figures beside them carry the
-// meaning for screen readers, so the graphs are hidden from them.
+// The tile graphs: drawn in the tile's own ink, so they suit every pastel in light and dark. They grow in once
+// (globals.css, .tile-*), and the figures beside them carry the meaning for screen readers, so they are hidden from them.
 
-// A line with a soft fill under it; a flat line when nothing changed.
+// A smooth line over a fill that fades out downwards, ending in a dot for today.
 function Trend({ values }: { values: number[] }) {
+  const fade = useId()
   const lo = Math.min(...values)
   const span = Math.max(...values) - lo
-  const y = (v: number) => (span === 0 ? 20 : 36 - ((v - lo) / span) * 32)
-  const pts = values.map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(2)},${y(v).toFixed(2)}`).join(' ')
+  const y = (v: number) => (span === 0 ? 22 : 37 - ((v - lo) / span) * 32)
+  const pts = values.map((v, i): [number, number] => [(i / (values.length - 1)) * 100, y(v)])
+  const line = smoothPath(pts)
   return (
-    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="size-full overflow-visible">
-      <polygon points={`0,40 ${pts} 100,40`} className="fill-current opacity-10" />
-      <polyline
-        points={pts}
-        className="fill-none stroke-current"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  )
-}
-
-// One block per day of the pay period: the days gone are solid, today is marked, the days left are faint.
-function PeriodDays({ total, gone }: { total: number; gone: number }) {
-  return (
-    <span className="flex size-full items-end gap-[2px]">
-      {Array.from({ length: total }, (_, i) => (
-        <span
-          key={i}
-          className={`min-w-0 flex-1 rounded-[2px] bg-current ${i < gone ? 'h-1/2 opacity-60' : i === gone ? 'h-full' : 'h-1/2 opacity-15'}`}
+    <span className="relative block size-full">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="tile-reveal size-full overflow-visible">
+        <defs>
+          <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="currentColor" stopOpacity="0.24" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={`${line} L100 40 L0 40 Z`} fill={`url(#${fade})`} />
+        <path
+          d={line}
+          className="fill-none stroke-current"
+          strokeWidth="2.25"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
         />
-      ))}
+      </svg>
+      <span
+        className="tile-pop absolute right-0 size-2.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-4 ring-current/15"
+        style={{ top: `${(pts[pts.length - 1][1] / 40) * 100}%` }}
+      />
     </span>
   )
 }
 
-// Spending per day since payday, today's bar in full ink.
+// The pay period as a track: the days gone filled in, a knob on today, a notch at each week, the days left to go.
+function PeriodTrack({ total, day }: { total: number; day: number }) {
+  const at = total <= 1 ? 100 : ((day - 1) / (total - 1)) * 100
+  return (
+    <span className="flex size-full flex-col justify-end gap-2">
+      <span className="flex justify-between text-[11px] font-semibold tabular-nums">
+        <span className="opacity-70">
+          Day {day} of {total}
+        </span>
+        <span>{total - day === 0 ? 'Payday tomorrow' : `${total - day + 1} days left`}</span>
+      </span>
+      <span className="relative block h-2.5 rounded-full bg-current/12">
+        <span className="tile-grow-x absolute inset-y-0 left-0 rounded-full bg-current/45" style={{ width: `${at}%` }} />
+        {Array.from({ length: Math.floor((total - 1) / 7) }, (_, w) => (
+          <span
+            key={w}
+            className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current/40"
+            style={{ left: `${(((w + 1) * 7) / (total - 1)) * 100}%` }}
+          />
+        ))}
+        <span
+          className="tile-pop absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-current bg-pastel-2"
+          style={{ left: `${at}%` }}
+        />
+      </span>
+    </span>
+  )
+}
+
+// Spending per day since payday: soft capsules on faint full-height lanes, today's in full ink.
 function DayBars({ values }: { values: number[] }) {
   const max = Math.max(...values, 1)
+  const gap = values.length > 20 ? 'gap-[2px]' : 'gap-1'
   return (
-    <span className="flex size-full items-end gap-[2px]">
+    <span className={`flex size-full items-end ${gap}`}>
       {values.map((v, i) => (
-        <span
-          key={i}
-          style={{ height: `${Math.max(6, (v / max) * 100)}%` }}
-          className={`min-w-0 flex-1 rounded-[2px] bg-current ${i === values.length - 1 ? '' : v > 0 ? 'opacity-50' : 'opacity-15'}`}
-        />
+        <span key={i} className="relative flex h-full min-w-0 flex-1 items-end rounded-full bg-current/8">
+          <span
+            className={`tile-bar w-full rounded-full bg-current ${i === values.length - 1 ? '' : 'opacity-50'}`}
+            style={{ height: `${v > 0 ? Math.max(12, (v / max) * 100) : 0}%`, ['--i' as string]: i }}
+          />
+        </span>
       ))}
     </span>
   )
 }
 
-// Six months side by side: what came in (solid) and what went out (faint), this month last.
+// Six months side by side, this month last and in bold: what came in (solid) beside what went out (faint).
 function InAndOut({ months }: { months: { key: string; income: number; spent: number }[] }) {
   const max = Math.max(...months.flatMap(m => [m.income, m.spent]), 1)
-  const h = (v: number) => ({ height: `${Math.max(6, (v / max) * 100)}%` })
+  const h = (v: number, i: number) => ({ height: `${v > 0 ? Math.max(8, (v / max) * 100) : 0}%`, ['--i' as string]: i })
   return (
-    <span className="flex size-full items-end gap-1.5">
-      {months.map(m => (
-        <span key={m.key} className="flex h-full min-w-0 flex-1 items-end gap-[2px]">
-          <span style={h(m.income)} className="min-w-0 flex-1 rounded-[2px] bg-current" />
-          <span style={h(m.spent)} className="min-w-0 flex-1 rounded-[2px] bg-current opacity-35" />
+    <span className="flex size-full items-end gap-2">
+      {months.map((m, i) => (
+        <span key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1">
+          <span className="flex min-h-0 w-full flex-1 items-end justify-center gap-[3px]">
+            <span style={h(m.income, i * 2)} className="tile-bar w-full max-w-2 rounded-full bg-current" />
+            <span style={h(m.spent, i * 2 + 1)} className="tile-bar w-full max-w-2 rounded-full bg-current opacity-35" />
+          </span>
+          <span className={`text-[10px] leading-none ${i === months.length - 1 ? 'font-bold' : 'opacity-60'}`}>
+            {shortMonth.format(new Date(`${m.key}-01T00:00:00Z`)).slice(0, 1)}
+          </span>
         </span>
       ))}
     </span>
