@@ -498,3 +498,52 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
     transform: translateY(10px);
   }
 }
+
+/* The owner's admin page (components/admin-screen.tsx): its own soft-grey, frosted look with thin-line icons and a
+   black pill for what is picked, in both light and dark. */
+.admin {
+  --a-from: #f8f8fa;
+  --a-to: #e4e4e9;
+  --a-ink: #141414;
+  --a-muted: #6c6c74;
+  --a-line: rgb(20 20 20 / 0.07);
+  --a-soft: #fdfdfe;
+  --a-strong: #141414;
+  --a-on-strong: #ffffff;
+  --a-dot: #ee8fd4;
+  --a-edge: rgb(255 255 255 / 0.8);
+  --a-shadow: 0 30px 60px -36px rgb(20 20 30 / 0.35);
+  color: var(--a-ink);
+}
+:root.theme-dark .admin {
+  --a-from: #222226;
+  --a-to: #161618;
+  --a-ink: #f2f2f4;
+  --a-muted: #9c9ca6;
+  --a-line: rgb(255 255 255 / 0.08);
+  --a-soft: rgb(255 255 255 / 0.07);
+  --a-strong: #f2f2f4;
+  --a-on-strong: #141414;
+  --a-edge: rgb(255 255 255 / 0.06);
+  --a-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.8);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) .admin {
+    --a-from: #222226;
+    --a-to: #161618;
+    --a-ink: #f2f2f4;
+    --a-muted: #9c9ca6;
+    --a-line: rgb(255 255 255 / 0.08);
+    --a-soft: rgb(255 255 255 / 0.07);
+    --a-strong: #f2f2f4;
+    --a-on-strong: #141414;
+    --a-edge: rgb(255 255 255 / 0.06);
+    --a-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.8);
+  }
+}
+.admin-panel {
+  background: linear-gradient(180deg, var(--a-from), var(--a-to));
+  border: 1px solid var(--a-edge);
+  box-shadow: var(--a-shadow);
+  border-radius: 2.5rem;
+}

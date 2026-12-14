@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   Bell,
@@ -22,6 +22,7 @@ import {
   Pencil,
   Puzzle,
   ShieldCheck,
+  Sparkle,
   Target,
   UserRound,
   type LucideIcon,
@@ -161,6 +162,7 @@ export function MenuScreen() {
             </div>
           </Group>
           <Group id="account" title="Account">
+            <AdminRow />
             <AccountRow />
             <StartFreshRow />
           </Group>
@@ -168,6 +170,22 @@ export function MenuScreen() {
       </div>
     </div>
   )
+}
+
+// Only the app's owner gets this row (api/admin answers 404 to everyone else); the page itself asks for Face ID.
+function AdminRow() {
+  const [owner, setOwner] = useState(false)
+  useEffect(() => {
+    let live = true
+    fetch('/api/admin', { cache: 'no-store' })
+      .then(r => live && setOwner(r.ok))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!owner) return null
+  return <LinkRow href="/menu/admin" Icon={Sparkle} tone="bg-pastel-1" label="Admin" detail="Everyone using Orby · Face ID or Touch ID" />
 }
 
 function AccountRow() {

@@ -17,3 +17,7 @@ create table "orby_state" ("userId" text not null primary key references "user" 
 -- Trail, the daily puzzle (src/app/api/trail/route.ts, which also creates this table if it is missing): when each
 -- person started each day's puzzle and how long they took to solve it (null until solved).
 create table "orby_trail" ("userId" text not null references "user" ("id") on delete cascade, "day" date not null, "startedAt" timestamptz not null default now(), "ms" integer, primary key ("userId", "day"));
+
+-- The owner's admin page (src/app/api/admin/route.ts, which also creates this table if it is missing): the public
+-- half of the owner's Face ID / Touch ID passkey for each site, used to check the biometric before showing people.
+create table "orby_admin_passkey" ("id" text not null primary key, "userId" text not null references "user" ("id") on delete cascade, "rpId" text not null, "publicKey" bytea not null, "counter" bigint not null default 0, "transports" text[], "createdAt" timestamptz not null default now());
