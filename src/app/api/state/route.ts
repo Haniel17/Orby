@@ -1,5 +1,5 @@
 import { db } from '@/lib/auth'
-import { unlockedSession } from '@/lib/passkey'
+import { signedInSession } from '@/lib/passkey'
 import { readState } from '@/lib/saved-state'
 
 // A whole Orby state, photo included (2 MB picture ≈ 2.7 MB as text), stays well under this.
@@ -9,7 +9,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 // The signed-in person's saved state and its revision, or state null and revision 0 for a new account, which also
 // gets the name it signed up with to start from.
 export async function GET(request: Request) {
-  const { session, error } = await unlockedSession(request)
+  const { session, error } = await signedInSession(request)
   if (!session) return error
   const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id])
   const state = rows[0]?.state ?? null
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 // old copy can never overwrite newer changes from another one. The body gets the same checks as data read from the
 // device; anything else is refused. 409 sends back the newer copy for the device to show.
 export async function PUT(request: Request) {
-  const { session, error } = await unlockedSession(request)
+  const { session, error } = await signedInSession(request)
   if (!session) return error
   const id = session.user.id
   const base = Number(request.headers.get('X-Orby-Revision'))

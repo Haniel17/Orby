@@ -7,12 +7,10 @@ import {
 import { auth, db } from '@/lib/auth'
 import { sign, verify } from '@/lib/admin'
 
-// Server only. Face ID / Touch ID / the device passcode (a passkey on the device, user verification required), shared
-// by the app lock (api/lock) and the admin page (api/admin). Every check ends in a short signed httpOnly cookie.
+// Server only. Face ID / Touch ID / the device passcode (a passkey on the device, user verification required), for the
+// admin page (api/admin). Every check ends in a short signed httpOnly cookie.
 
 export const NO_STORE = { 'Cache-Control': 'no-store' }
-export const APP_UNLOCK = 'orby_unlock'
-export const APP_UNLOCK_MS = 15 * 60_000 // renewed every few minutes while Orby is open and in view (components/app-lock.tsx)
 const CHALLENGE_MS = 5 * 60_000
 
 export function readCookie(request: Request, name: string) {
@@ -165,21 +163,9 @@ export async function passkeyStep(
   }
 }
 
-// For every API that hands out or changes someone's data: a session, plus the app unlock that only a passkey check
-// (or a password sign-in moments ago) earns. 423 tells the app to show its lock screen.
-export async function unlockedSession(request: Request) {
+// For every API that hands out or changes someone's data: a signed-in session.
+export async function signedInSession(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return { error: Response.json({ error: 'Sign in first.' }, { status: 401, headers: NO_STORE }) }
-  const secret = process.env.BETTER_AUTH_SECRET
-  if (!secret || !verify(readCookie(request, APP_UNLOCK), 'app', session.user.id, secret))
-    return { error: Response.json({ error: 'Locked.' }, { status: 423, headers: NO_STORE }) }
   return { session }
-}
-
-// Signed in with the password moments ago (a session is new at each sign-in). Counts as an unlock for that long, and
-// is the proof needed to add another device's passkey.
-export const FRESH_MS = 5 * 60_000
-export function isFresh(createdAt: Date | string, now = Date.now()) {
-  const t = new Date(createdAt).getTime()
-  return t <= now && now - t < FRESH_MS
 }

@@ -19,6 +19,6 @@ create table "orby_state" ("userId" text not null primary key references "user" 
 create table "orby_trail" ("userId" text not null references "user" ("id") on delete cascade, "day" date not null, "startedAt" timestamptz not null default now(), "ms" integer, primary key ("userId", "day"));
 
 -- Every person's device passkeys (Face ID, Touch ID or the device passcode), one row per device and site: the public
--- half only. Used by the app lock and the admin page (src/lib/passkey.ts, which also creates this table if missing).
+-- half only. Used by the admin page (src/lib/passkey.ts, which also creates this table if missing).
 -- The name is from when only the admin page used it; it holds live data, so it was kept.
 create table "orby_admin_passkey" ("id" text not null primary key, "userId" text not null references "user" ("id") on delete cascade, "rpId" text not null, "publicKey" bytea not null, "counter" bigint not null default 0, "transports" text[], "createdAt" timestamptz not null default now());

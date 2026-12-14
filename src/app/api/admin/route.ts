@@ -3,7 +3,7 @@ import { isOwner, sign, toAdminUser, verify } from '@/lib/admin'
 import { NO_STORE, cookieHeader, ensurePasskeyTable, passkeyStep, passkeys, readCookie, site } from '@/lib/passkey'
 
 // The owner's admin page (components/admin-screen.tsx). Anyone else gets 404, as if it did not exist. Even the owner
-// sees people only after Face ID / Touch ID: a passkey on their device (the same one the app lock uses), checked
+// sees people only after Face ID / Touch ID: a passkey on their device, checked
 // here, earns a 10-minute unlock of its own.
 
 const UNLOCK_MS = 10 * 60_000
@@ -78,8 +78,7 @@ export async function GET(request: Request) {
   return Response.json({ unlocked: true, me: me.user.id, users: rows.map(r => toAdminUser(r, now)) }, { headers: NO_STORE })
 }
 
-// The passkey steps (lib/passkey.ts): setting one up only while none exists for this site (the app lock normally has
-// made one already), or unlocking; and `lock` to end the unlock early.
+// The passkey steps (lib/passkey.ts): setting one up only while none exists for this site, or unlocking; and `lock` to end the unlock early.
 export async function POST(request: Request) {
   const me = await owner(request)
   if (!me) return notFound()

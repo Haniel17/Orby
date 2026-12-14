@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { Play, RotateCcw, Trophy, Undo2 } from 'lucide-react'
 import { initials } from '@/components/avatar'
 import { canStep, clock, lastClue, neighbours, solves, type Puzzle } from '@/lib/trail'
-import { relock } from '@/lib/lock-events'
 
 // Trail, the daily puzzle (lib/trail.ts): draw one line from 1 through every square, passing the numbers in order.
 // Drag on a phone or with a mouse; tap a square on the line to go back to it; arrow keys work too. The server keeps the
@@ -46,7 +45,6 @@ function savedLine(day: string): number[] {
 
 async function call(init?: RequestInit): Promise<Payload> {
   const res = await fetch('/api/trail', { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json' } })
-  if (res.status === 423) return relock().then(() => call(init)) // the lock ended: ask again once unlocked
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body.error ?? 'Something went wrong. Try again.')
   return body as Payload
