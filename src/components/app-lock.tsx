@@ -119,6 +119,10 @@ export function AppLock({ children }: { children: ReactNode }) {
           rememberDevice(user)
           setView(v => (v.phase === 'locked' ? { phase: 'locked', status: { ...v.status, hasPasskey: true, fresh: false } } : v))
           setProblem('This device already has your passkey. Tap Unlock.')
+        } else if (kind === 'unlock' && !auto && (name === 'NotAllowedError' || name === 'AbortError')) {
+          // Signed in with a password moments ago on a device that may not hold the passkey yet: offer to set it up here.
+          setView(v => (v.phase === 'locked' && v.status.fresh ? { phase: 'locked', status: { ...v.status, hasPasskey: false } } : v))
+          setProblem('Cancelled, or this device doesn’t have your passkey yet.')
         } else if (!auto)
           setProblem(
             name === 'NotAllowedError' || name === 'AbortError'
@@ -155,9 +159,11 @@ export function AppLock({ children }: { children: ReactNode }) {
     void lock()
   }, [lock])
 
-  // Straight in after a password sign-in on a device already set up (or one that can't use passkeys). Otherwise, with
-  // a passkey set up, Face ID / Touch ID starts by itself, no tap needed. Some browsers (older iPhones, or a second try
-  // without reloading) insist on a tap first: the attempt then fails quietly and a tap anywhere starts it.
+  // No screen to get past when it can be helped: straight in after a password sign-in on a device already set up (or
+  // one that can't use passkeys); Face ID / Touch ID starts by itself whenever the account has a passkey, even right
+  // after a password sign-in; and a new account's set-up starts by itself, so it is done once. Some browsers (older
+  // iPhones, or a second try without reloading) insist on a tap first: the attempt then fails quietly and a tap
+  // anywhere starts it.
   useEffect(() => {
     if (view.phase !== 'locked' || supported === null || autoTried.current) return
     autoTried.current = true
@@ -165,14 +171,16 @@ export function AppLock({ children }: { children: ReactNode }) {
     const known = deviceUser() === status.user
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server's answer decides the first step
     if (status.fresh && (known || !supported)) void withPassword()
-    else if (!status.fresh && supported && status.hasPasskey) void withPasskey('unlock', status.user, true)
+    else if (supported && status.hasPasskey) void withPasskey('unlock', status.user, true)
+    else if (supported && status.fresh) void withPasskey('register', status.user, true)
   }, [view, supported, withPassword, withPasskey])
 
-  // With a passkey to check, a tap anywhere on the lock screen starts Face ID (the buttons keep their own jobs).
+  // A tap anywhere on the lock screen starts Face ID, or its set-up (the buttons keep their own jobs).
   const tapToUnlock =
-    view.phase === 'locked' && supported && view.status.hasPasskey && !view.status.fresh && !busy
+    view.phase === 'locked' && supported && (view.status.hasPasskey || view.status.fresh) && !busy
       ? (e: MouseEvent) => {
-          if (!(e.target as HTMLElement).closest('button')) void withPasskey('unlock', view.status.user)
+          if (!(e.target as HTMLElement).closest('button'))
+            void withPasskey(view.status.hasPasskey ? 'unlock' : 'register', view.status.user)
         }
       : undefined
 
@@ -303,7 +311,7 @@ function LockedActions({
 }) {
   if (supported === null) return null
   const ways = 'Face ID, Touch ID, fingerprint or your device passcode'
-  const unlock = supported && status.hasPasskey && !status.fresh
+  const unlock = supported && status.hasPasskey
   const [title, text] = !supported
     ? ['Sign in to open Orby', 'This device can’t use Face ID, Touch ID or a passcode here, so Orby asks for your password each time.']
     : unlock
