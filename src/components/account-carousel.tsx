@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Plus } from 'lucide-react'
 import { Amount } from '@/components/money'
 import { BankBadge, shortBankName } from '@/components/bank-badge'
 import { bankByCode } from '@/lib/banks'
@@ -39,9 +39,11 @@ export function AccountCarousel({
   onSelect,
   onOpen,
   hidden = false,
+  onToggleHidden,
 }: {
   accounts: CarouselAccount[]
   hidden?: boolean // balances show as dots
+  onToggleHidden?: () => void // the eye beside each card's balance
   selectedId: string
   onSelect: (id: string) => void
   // Tapping the centred card calls this; tapping a side card centres it first.
@@ -138,7 +140,22 @@ export function AccountCarousel({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium opacity-75">Balance</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-xs font-medium opacity-75">Balance</p>
+                  {onToggleHidden && (
+                    // Above the card's own tap target, so it shows or hides every balance without opening the card.
+                    <button
+                      type="button"
+                      aria-pressed={!hidden}
+                      aria-label={hidden ? 'Show balances' : 'Hide balances'}
+                      tabIndex={active ? 0 : -1}
+                      onClick={onToggleHidden}
+                      className="relative z-10 -my-1.5 grid size-8 place-items-center rounded-full transition-[background-color,scale] hover:bg-on-pastel/10 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      {hidden ? <Eye aria-hidden="true" className="size-4" /> : <EyeOff aria-hidden="true" className="size-4" />}
+                    </button>
+                  )}
+                </div>
                 <Balance
                   paise={a.balance}
                   hidden={hidden}

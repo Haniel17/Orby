@@ -9,8 +9,6 @@ import {
   ArrowUpRight,
   Banknote,
   Check,
-  Eye,
-  EyeOff,
   Plus,
   ChevronDown,
   Coins,
@@ -295,19 +293,8 @@ export function MyCards({
           <h2 id="accounts-heading" className="text-lg font-semibold text-text">
             My cards
           </h2>
-          <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
-            <span className="truncate">
-              Total <Balance paise={total} hidden={hidden} className="font-semibold text-text" />
-            </span>
-            <button
-              type="button"
-              aria-pressed={!hidden}
-              aria-label={hidden ? 'Show balances' : 'Hide balances'}
-              onClick={() => setHidden(h => !h)}
-              className={`grid size-8 shrink-0 place-items-center rounded-full text-text transition-colors hover:bg-surface-2 active:scale-95 ${cardFocus}`}
-            >
-              {hidden ? <Eye aria-hidden="true" className="size-4" /> : <EyeOff aria-hidden="true" className="size-4" />}
-            </button>
+          <p className="truncate text-sm text-muted">
+            Total <Balance paise={total} hidden={hidden} className="font-semibold text-text" />
           </p>
         </div>
         <button
@@ -321,7 +308,14 @@ export function MyCards({
       </div>
       {selected ? (
         <>
-          <AccountCarousel accounts={accounts} selectedId={selected.id} onSelect={onSelect} onOpen={setOpened} hidden={hidden} />
+          <AccountCarousel
+            accounts={accounts}
+            selectedId={selected.id}
+            onSelect={onSelect}
+            onOpen={setOpened}
+            hidden={hidden}
+            onToggleHidden={() => setHidden(h => !h)}
+          />
           <p className="mt-1 text-center text-xs text-muted">Tap a card to add money spent or received</p>
         </>
       ) : (
