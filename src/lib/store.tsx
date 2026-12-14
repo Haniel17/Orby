@@ -68,6 +68,7 @@ export type OrbyAction =
       past?: boolean
     }
   | { type: 'setReversed'; id: string; reversed: boolean }
+  | { type: 'removeTxn'; id: string }
   | { type: 'confirmPaid'; id: string; today: string; commitmentId: string; accountId: string; month: string }
   | { type: 'payDebt'; id: string; today: string; debtId: string; accountId: string; month: string }
   | { type: 'setPhoto'; dataUrl?: string }
@@ -311,6 +312,9 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
           return next
         }),
       }
+    // Gone for good, for an entry made by mistake; Reverse is the way to keep it on record.
+    case 'removeTxn':
+      return { ...state, txns: state.txns.filter(t => t.id !== action.id) }
     case 'removeCommitment':
       return { ...state, commitments: state.commitments.filter(c => c.id !== action.id) }
     case 'setName': {
@@ -356,6 +360,7 @@ export interface OrbyApi {
   // Every transaction, reversed ones included; state.txns leaves reversed ones out so nothing counts them.
   allTxns: Transaction[]
   setReversed(id: string, reversed: boolean): void
+  removeTxn(id: string): void
   confirmPaid(commitmentId: string, accountId: string, month: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: ModuleKey, on: boolean): void
@@ -719,6 +724,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             state: withGroww({ ...state, txns: state.txns.filter(t => !t.reversed) }, groww),
             allTxns: state.txns,
             setReversed: (id, reversed) => dispatch({ type: 'setReversed', id, reversed }),
+            removeTxn: id => dispatch({ type: 'removeTxn', id }),
             groww,
             refreshGroww: () => loadGroww(true),
             ready: true,

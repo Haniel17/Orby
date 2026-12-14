@@ -26,6 +26,7 @@ import {
   Wine,
   X,
   type LucideIcon,
+  Trash2,
 } from 'lucide-react'
 import { AccountCarousel } from '@/components/account-carousel'
 import { AddAccountSheet } from '@/components/add-account-sheet'
@@ -842,7 +843,7 @@ function newestFirst(txns: Transaction[]): Transaction[] {
 // Transactions grouped under day headings. `viewpoint` is the account the list is seen from: a transfer into it
 // reads as money in. With no viewpoint (every account at once) a transfer is shown without a sign.
 function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[]; viewpoint?: string; reversible?: boolean }) {
-  const { state, setReversed } = useOrby()
+  const { state, setReversed, removeTxn } = useOrby()
   const today = localToday()
   const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
   const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
@@ -881,8 +882,8 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
                   ? 'Received '
                   : 'Paid '
               return (
-                <li key={t.id} className="flex min-w-0 items-center gap-3 py-2.5">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+                <li key={t.id} className="flex min-w-0 items-center gap-2 py-2.5 sm:gap-3">
+                  <span className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-full bg-surface-2 text-text">
                     <Icon aria-hidden="true" className="size-[1.125rem]" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -907,10 +908,28 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
                         if (t.reversed || window.confirm(`Reverse ${label}? It stays in the list but stops counting anywhere.`))
                           setReversed(t.id, !t.reversed)
                       }}
-                      className={`${pillButton} h-8 shrink-0 bg-surface-2 px-3 text-xs text-text hover:bg-bg`}
+                      className={`${pillButton} h-8 shrink-0 bg-surface-2 px-2.5 text-xs sm:px-3 text-text hover:bg-bg`}
                     >
                       {t.reversed ? 'Undo' : 'Reverse'}
                       <span className="sr-only"> {label}</span>
+                    </button>
+                  )}
+                  {reversible && (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${label}`}
+                      title="Delete"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete ${label} (${sign}₹${(t.amount / 100).toLocaleString('en-IN')})? It is removed for good and can't be undone.`,
+                          )
+                        )
+                          removeTxn(t.id)
+                      }}
+                      className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-muted transition-colors hover:bg-bg hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
                     </button>
                   )}
                 </li>

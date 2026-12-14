@@ -730,4 +730,12 @@ describe('past and reversed transactions', () => {
     expect(undone.txns.find(t => t.id === 'old')).not.toHaveProperty('reversed')
     expect(balance(undone)).toBe(balance(s))
   })
+
+  it('deletes an entry made by mistake, giving its money back to the balance', () => {
+    const s = orbyReducer(sampleState(FIXED), { ...exp, date: today })!
+    const gone = orbyReducer(s, { type: 'removeTxn', id: 'old' })!
+    expect(gone.txns.some(t => t.id === 'old')).toBe(false)
+    expect(gone.txns).toHaveLength(s.txns.length - 1)
+    expect(balance(gone)).toBe(balance(s) + 5000)
+  })
 })
