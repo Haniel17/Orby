@@ -87,6 +87,7 @@ export type OrbyAction =
   | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
   | { type: 'addAccount'; id: string; entry: AccountInput }
+  | { type: 'removeAccount'; id: string }
   | { type: 'setBudget'; category: Category; amount: number }
   | { type: 'addGoal'; id: string; today: string; entry: GoalInput }
   | { type: 'moveGoalMoney'; id: string; amount: number }
@@ -183,7 +184,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       const today = new Date(`${action.today}T00:00:00Z`)
       const c = state.commitments.find(x => x.id === action.commitmentId)
       const occurrence = c && periodOccurrences(c.dueDay, today, state.payday).find(o => o.month === action.month)
-      if (!c || !occurrence || c.paid[occurrence.month] !== undefined) return state
+      if (!c || !occurrence || c.paid[occurrence.month] !== undefined || !state.accounts.some(a => a.id === action.accountId)) return state
       return {
         ...state,
         commitments: state.commitments.map(x => (x.id === c.id ? { ...x, paid: { ...x.paid, [occurrence.month]: action.accountId } } : x)),
@@ -276,6 +277,9 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'addAccount':
       if (checkAccountInput(action.entry)) return state
       return { ...state, accounts: [...state.accounts, toAccount(action.id, action.entry)] }
+    case 'removeAccount':
+      // Its past entries stay, so spending history and the other side of each transfer are unchanged.
+      return { ...state, accounts: state.accounts.filter(a => a.id !== action.id) }
     case 'setBudget': {
       // 0 clears the limit.
       if (!BUDGET_CATEGORIES.includes(action.category) || !Number.isSafeInteger(action.amount) || action.amount < 0) return state
@@ -381,6 +385,7 @@ export interface OrbyApi {
   setGrowwPrice(holdingId: string, price: number | null): void
   addFd(i: FdInput): void
   addAccount(i: AccountInput): void
+  removeAccount(id: string): void
   setBudget(category: Category, amount: number): void
   addGoal(i: GoalInput): void
   moveGoalMoney(id: string, amount: number): void
@@ -779,6 +784,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
             addAccount: i => dispatch({ type: 'addAccount', id: newId(), entry: i }),
+            removeAccount: id => dispatch({ type: 'removeAccount', id }),
             setBudget: (category, amount) => dispatch({ type: 'setBudget', category, amount }),
             addGoal: i => dispatch({ type: 'addGoal', id: newId(), today: todayISO(), entry: i }),
             moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),

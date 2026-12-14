@@ -347,6 +347,8 @@ function CardActionSheet({
   const ref = useRef<HTMLDialogElement>(null)
   const pathname = usePathname()
   const shown = useLinger(account)
+  const { removeAccount } = useOrby()
+  const [confirming, setConfirming] = useState(false)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
@@ -362,7 +364,10 @@ function CardActionSheet({
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    const done = () => onCloseRef.current()
+    const done = () => {
+      setConfirming(false)
+      onCloseRef.current()
+    }
     d.addEventListener('close', done)
     return () => d.removeEventListener('close', done)
   }, [])
@@ -422,6 +427,43 @@ function CardActionSheet({
               </li>
             ))}
           </ul>
+          {confirming ? (
+            <div role="group" aria-labelledby="remove-card-title" className="sheet-confirm rounded-2xl bg-danger/10 p-4">
+              <p id="remove-card-title" className="font-semibold">
+                Remove {shown.nickname}?
+              </p>
+              <p className="mt-1 text-sm text-muted">It leaves your cards and net worth. Entries you already added stay in your history.</p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirming(false)}
+                  className={`min-h-11 flex-1 rounded-pill bg-surface text-sm font-semibold ${cardFocus}`}
+                >
+                  Keep card
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeAccount(shown.id)
+                    onClose()
+                  }}
+                  className={`min-h-11 flex-1 rounded-pill bg-danger text-sm font-semibold text-bg active:scale-[0.98] ${cardFocus}`}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className={`mx-auto flex min-h-11 items-center gap-2 rounded-pill px-4 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 ${cardFocus}`}
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              Remove card
+            </button>
+          )}
         </div>
       )}
     </dialog>
@@ -858,7 +900,7 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
   const today = localToday()
   const todayISO = iso(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
   const yesterdayISO = iso(Date.parse(todayISO) - DAY_MS)
-  const nickname = (id?: string) => state.accounts.find(a => a.id === id)?.nickname ?? 'Account'
+  const nickname = (id?: string) => state.accounts.find(a => a.id === id)?.nickname ?? 'Removed card'
   const dayLabel = (d: string) => (d === todayISO ? 'Today' : d === yesterdayISO ? 'Yesterday' : fmtDay(d))
   const groups: { date: string; items: Transaction[] }[] = []
   for (const t of txns) {

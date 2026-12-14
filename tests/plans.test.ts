@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkAccountInput, toAccount } from '@/lib/accounts'
 import { BANKS, bankByCode } from '@/lib/banks'
 import { budgetLines, checkGoalInput, monthlyToReach, spentThisMonth } from '@/lib/goals'
+import { periodOccurrences } from '@/lib/money'
 import { orbyReducer, readState, sampleState } from '@/lib/store'
 import { transactionsCsv, txnMatches } from '@/lib/transactions'
 import type { Account, Transaction } from '@/lib/types'
@@ -52,6 +53,18 @@ describe('adding a card', () => {
     const added = orbyReducer(s, { type: 'addAccount', id: 'new', entry: ok })
     expect(added.accounts.at(-1)?.bank).toBe('sbin')
     expect(orbyReducer(s, { type: 'addAccount', id: 'x', entry: { ...ok, last4: '12' } })).toBe(s)
+  })
+
+  it('removing a card keeps its past entries, and nothing can be paid from it after', () => {
+    const s = sampleState(FIXED)
+    const removed = orbyReducer(s, { type: 'removeAccount', id: 'acc-hdfc' })
+    expect(removed.accounts.some(a => a.id === 'acc-hdfc')).toBe(false)
+    expect(removed.txns).toBe(s.txns)
+    const today = FIXED.toISOString().slice(0, 10)
+    const month = periodOccurrences(1, new Date(`${today}T00:00:00Z`), s.payday)[0].month // rent is due on the 1st
+    const pay = { type: 'confirmPaid', id: 'p', today, commitmentId: 'com-rent', accountId: 'acc-hdfc', month } as const
+    expect(orbyReducer(s, pay)).not.toBe(s)
+    expect(orbyReducer(removed, pay)).toBe(removed)
   })
 })
 
