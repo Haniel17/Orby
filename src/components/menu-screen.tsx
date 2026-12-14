@@ -237,7 +237,7 @@ const LOOKS: { value: Theme; label: string; Icon: LucideIcon }[] = [
 // Light, dark, or the phone's own setting; saved with the account (ThemeSync applies it).
 function AppearanceRow() {
   const { state, setTheme } = useOrby()
-  const current = state.theme ?? 'system'
+  const current = state.theme ?? 'light'
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center gap-3">

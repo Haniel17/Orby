@@ -135,7 +135,7 @@ export function toAdminUser(r: Record<string, unknown>, now = Date.now()): Admin
     saves: n(r.revision),
     savedAt: iso(r.savedAt),
     sizeKb: Math.round(n(r.bytes) / 1024),
-    theme: r.theme === 'light' || r.theme === 'dark' ? `${r.theme[0].toUpperCase()}${r.theme.slice(1)}` : 'Follows device',
+    theme: r.theme === 'system' ? 'Follows device' : r.theme === 'dark' ? 'Dark' : 'Light',
     // Same rule as moduleOn in sample-data.ts: on unless turned off.
     modules:
       r.revision == null

@@ -11,7 +11,7 @@ const BAR = { light: '#f6f1e5', dark: '#12110e' }
 // <html> (themes.css). The choice is also kept on this device so the script in app/layout.tsx can apply it before
 // the first paint, with no flash of the other look.
 export function ThemeSync() {
-  const theme = useOrby().state.theme ?? 'system'
+  const theme = useOrby().state.theme ?? 'light' // light until someone picks otherwise
   const applied = useRef<string | null>(null)
   useEffect(() => {
     const root = document.documentElement

@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         {/* The look chosen in Menu, kept on this device by ThemeSync (theme-sync.tsx), applied before anything shows. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('orby:theme');if(t==='light'||t==='dark')document.documentElement.classList.add('theme-'+t)}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('orby:theme');if(t!=='system')document.documentElement.classList.add(t==='dark'?'theme-dark':'theme-light')}catch(e){}`,
           }}
         />
       </head>
