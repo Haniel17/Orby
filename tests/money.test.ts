@@ -418,6 +418,8 @@ describe('parseRupees', () => {
     }
     expect(err('')).toBe('Enter an amount.')
     expect(err('0')).toBe('Enter an amount above zero.')
+    expect(parseRupees('0', true)).toEqual(ok(0)) // an account may start at ₹0
+    expect(parseRupees('₹0.00', true)).toEqual(ok(0))
     expect(err('0.00')).toBe('Enter an amount above zero.')
     expect(err('-5')).toBe('Enter a positive amount.')
     expect(err('4.555')).toBe('Use at most two decimal places, like 45.50.')

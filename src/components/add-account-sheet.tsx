@@ -74,7 +74,7 @@ function AccountForm({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     let openingBalance = 0
     if (balance.trim() !== '') {
-      const p = parseRupees(balance)
+      const p = parseRupees(balance, true)
       if (!p.ok) return setError({ field: 'openingBalance', message: p.error })
       openingBalance = p.paise
     }

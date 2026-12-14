@@ -224,8 +224,9 @@ export function percentShares(values: number[]): number[] {
 
 export type ParsedRupees = { ok: true; paise: number } | { ok: false; error: string }
 
-// Typed rupee text to whole paise by string maths, so 45.50 never goes through a float.
-export function parseRupees(input: string): ParsedRupees {
+// Typed rupee text to whole paise by string maths, so 45.50 never goes through a float. Zero is refused unless
+// allowZero (an account may start empty; an expense of nothing is a mistake).
+export function parseRupees(input: string, allowZero = false): ParsedRupees {
   const fail = (error: string): ParsedRupees => ({ ok: false, error })
   const text = input.trim().replace(/^₹\s*/, '')
   if (text === '') return fail('Enter an amount.')
@@ -242,6 +243,6 @@ export function parseRupees(input: string): ParsedRupees {
 
   const paise = Number(m[1] || '0') * 100 + Number(frac.padEnd(2, '0'))
   if (!Number.isSafeInteger(paise)) return fail('That amount is too large.')
-  if (paise === 0) return fail('Enter an amount above zero.')
+  if (paise === 0 && !allowZero) return fail('Enter an amount above zero.')
   return { ok: true, paise }
 }
