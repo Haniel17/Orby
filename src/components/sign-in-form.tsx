@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 
@@ -19,6 +19,13 @@ export function SignInForm() {
   const [busy, setBusy] = useState(false)
   const signUp = mode === 'sign-up'
 
+  // Going back to this page from the app restores it from the browser's cache with the button still busy; reset it.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => e.persisted && setBusy(false)
+    window.addEventListener('pageshow', reset)
+    return () => window.removeEventListener('pageshow', reset)
+  }, [])
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
@@ -30,7 +37,16 @@ export function SignInForm() {
     if (password.length < 8) return setError('Use a password of at least 8 characters.')
     setBusy(true)
     setError(null)
-    const { error } = signUp ? await authClient.signUp.email({ email, password, name }) : await authClient.signIn.email({ email, password })
+    // A dropped connection on a phone must not leave the button on "One moment…" forever.
+    const fetchOptions = { signal: AbortSignal.timeout(20_000) }
+    let error: { status: number; message?: string } | null
+    try {
+      ;({ error } = signUp
+        ? await authClient.signUp.email({ email, password, name, fetchOptions })
+        : await authClient.signIn.email({ email, password, fetchOptions }))
+    } catch {
+      error = { status: 0, message: 'Could not reach Orby. Check your connection and try again.' }
+    }
     if (error) {
       setBusy(false)
       return setError(
