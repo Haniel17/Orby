@@ -96,16 +96,12 @@ export function MarketClock() {
           e.currentTarget.setPointerCapture(e.pointerId)
           pointAt(e)
         }}
+        // Only a drag moves the line; hovering leaves it at the real time.
         onPointerMove={e => {
-          if (e.pointerType === 'mouse' || e.buttons) pointAt(e)
+          if (e.buttons) pointAt(e)
         }}
-        onPointerUp={e => {
-          if (e.pointerType !== 'mouse') setScrub(null)
-        }}
+        onPointerUp={() => setScrub(null)}
         onPointerCancel={() => setScrub(null)}
-        onPointerLeave={e => {
-          if (e.pointerType === 'mouse') setScrub(null)
-        }}
         onKeyDown={onKey}
         onBlur={() => setScrub(null)}
         className="relative mt-5 cursor-ew-resize touch-pan-y rounded-xl select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
