@@ -681,6 +681,17 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
                     Sell<span className="sr-only"> {h.name}</span>
                   </button>
                 )}
+                {/* Groww's holdings are bought in Groww; the rest open the add sheet for this symbol. */}
+                {!fromGroww && (
+                  <Link
+                    href={`/investments?add=${h.kind}&symbol=${encodeURIComponent(h.symbol)}`}
+                    scroll={false}
+                    className={`${rowAction} bg-surface-2 text-text hover:brightness-110`}
+                  >
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    Buy more<span className="sr-only"> {h.name}</span>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => {
