@@ -101,6 +101,7 @@ export type OrbyAction =
   | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput; fromSales?: number }
   | { type: 'sellHolding'; id: string; today: string; entry: SaleInput }
   | { type: 'undoSale'; id: string }
+  | { type: 'toggleHoliday'; date: string }
   | { type: 'withdrawSaleCash'; kind: Holding['kind'] }
   | { type: 'setPrice'; id: string; today: string; price: number }
   | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
@@ -302,6 +303,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       if (!sale || sale.uses.length > 0) return state
       return { ...state, holdings: undoSale(state.holdings, sale), sales: state.sales!.filter(s => s.id !== action.id) }
     }
+    case 'toggleHoliday': {
+      if (!isDate(action.date)) return state
+      const days = state.holidays ?? []
+      return {
+        ...state,
+        holidays: days.includes(action.date) ? days.filter(d => d !== action.date) : [...days, action.date].sort(),
+      }
+    }
     case 'withdrawSaleCash': {
       const sales = state.sales ?? []
       const of = (k: Holding['kind']) => k === action.kind
@@ -435,6 +444,7 @@ export interface OrbyApi {
   addPurchase(i: PurchaseInput, fromSales?: number): void
   sellHolding(i: SaleInput): void
   undoSale(id: string): void
+  toggleHoliday(date: string): void
   withdrawSaleCash(kind: Holding['kind']): void
   setPrice(holdingId: string, price: number): void
   setGrowwPrice(holdingId: string, price: number | null): void
@@ -838,6 +848,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             addPurchase: (i, fromSales) => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i, fromSales }),
             sellHolding: i => dispatch({ type: 'sellHolding', id: newId(), today: todayISO(), entry: i }),
             undoSale: id => dispatch({ type: 'undoSale', id }),
+            toggleHoliday: date => dispatch({ type: 'toggleHoliday', date }),
             withdrawSaleCash: kind => dispatch({ type: 'withdrawSaleCash', kind }),
             setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
             setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),

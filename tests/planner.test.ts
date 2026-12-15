@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { checkPlannerInput, itemsOn, layoutDay, monthWeeks, addDays, splitClusters, type PlanItem } from '@/lib/planner'
-import { sampleState } from '@/lib/store'
+import { orbyReducer, sampleState } from '@/lib/store'
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 const base = { date: '2026-12-14', title: 'Dentist', kind: 'event' as const }
@@ -160,5 +160,16 @@ describe('itemsOn', () => {
       schedule: { kind: 'weekly' as const, days: [1], start: '09:00', end: '17:00' },
     }
     expect(itemsOn(state, utc('2026-12-14')).some(i => i.kind === 'shift')).toBe(false)
+  })
+
+  it('a holiday has no shift of its own, while last night’s shift still runs into it; tapping again undoes it', () => {
+    const s = { ...sampleState(FIXED), schedule: { kind: 'weekly' as const, days: [1, 2], start: '22:00', end: '06:00' } }
+    const off = orbyReducer(s, { type: 'toggleHoliday', date: '2026-12-15' })
+    expect(off.holidays).toEqual(['2026-12-15'])
+    const tuesday = itemsOn(off, utc('2026-12-15')).filter(i => i.kind === 'shift')
+    expect(tuesday.map(i => i.title)).toEqual(['Holiday, no work shift', 'Work shift, continued'])
+    expect(itemsOn(off, utc('2026-12-14')).some(i => i.title === 'Work shift')).toBe(true)
+    expect(orbyReducer(off, { type: 'toggleHoliday', date: '2026-12-15' }).holidays).toEqual([])
+    expect(orbyReducer(s, { type: 'toggleHoliday', date: '2026-02-30' })).toBe(s)
   })
 })

@@ -42,6 +42,8 @@ export interface OrbyState {
   growwPrices?: Record<string, { price: number; date: string }>
   // Holdings sold, newest last; absent before selling existed.
   sales?: Sale[]
+  // Days off from the work schedule (YYYY-MM-DD): no shift starts on them.
+  holidays?: string[]
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets

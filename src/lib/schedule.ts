@@ -21,8 +21,13 @@ export function isIsoDate(x: unknown): x is string {
 
 const utcDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 
-// Every shift that starts between `from` and `to` (both UTC midnight, both inclusive).
-export function shiftsBetween(p: SchedulePattern, from: Date, to: Date): Shift[] {
+// Every shift that starts between `from` and `to` (both UTC midnight, both inclusive), except on holidays (YYYY-MM-DD).
+export function shiftsBetween(p: SchedulePattern, from: Date, to: Date, holidays: string[] = []): Shift[] {
+  const off = new Set(holidays)
+  return patternShifts(p, from, to).filter(s => !off.has(s.date))
+}
+
+function patternShifts(p: SchedulePattern, from: Date, to: Date): Shift[] {
   const out: Shift[] = []
   const last = utcDay(to)
   if (p.kind === 'weekly') {

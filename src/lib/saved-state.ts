@@ -150,6 +150,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.budgets === undefined || isBudgets(x.budgets)) &&
     (x.goals === undefined || all(x.goals, isGoal)) &&
     (x.sales === undefined || all(x.sales, isSale)) &&
+    (x.holidays === undefined || all(x.holidays, isDate)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

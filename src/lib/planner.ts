@@ -119,7 +119,10 @@ export function itemsOn(state: OrbyState, date: Date): PlanItem[] {
     .map(e => ({ key: e.id, kind: e.kind, title: e.title, start: e.start, end: e.end, entryId: e.id }))
 
   // Someone who doesn't work switches shifts off; the pattern is kept for later.
-  for (const s of moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, addDays(date, -1), date) : []) {
+  // A holiday has no shift of its own; a night shift from the day before still runs into it.
+  if (moduleOn(state.modules, 'work') && state.holidays?.includes(iso))
+    items.push({ key: `holiday-${iso}`, kind: 'shift', title: 'Holiday, no work shift' })
+  for (const s of moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, addDays(date, -1), date, state.holidays) : []) {
     if (s.date === iso) items.push({ key: `shift-${iso}`, kind: 'shift', title: 'Work shift', start: s.start, end: s.end })
     else if (s.end < s.start)
       items.push({ key: `shift-${s.date}-tail`, kind: 'shift', title: 'Work shift, continued', start: '00:00', end: s.end })

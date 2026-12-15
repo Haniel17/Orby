@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  TreePalm,
   type LucideIcon,
 } from 'lucide-react'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
@@ -58,7 +59,7 @@ const focusOverlap = (id: string) => {
 }
 
 export function PlannerScreen() {
-  const { state } = useOrby()
+  const { state, toggleHoliday } = useOrby()
   const [view, setView] = useState<View>('day')
   // Ticks once a minute so the now line moves and the day rolls over at midnight.
   const [now, setNow] = useState(() => new Date())
@@ -72,6 +73,7 @@ export function PlannerScreen() {
   const todayIso = isoOf(today)
   const selected = pick ?? today
   const selectedIso = isoOf(selected)
+  const holiday = state.holidays?.includes(selectedIso) ?? false
   const choose = (d: Date) => setPick(isoOf(d) === todayIso ? null : d)
   const [sheet, setSheet] = useState<SheetTarget | null>(null)
   const nowMin = now.getHours() * 60 + now.getMinutes()
@@ -101,6 +103,20 @@ export function PlannerScreen() {
             <Plus aria-hidden="true" className="size-4" />
             Add event
           </button>
+          {/* One tap takes the selected day off the work schedule; tapping again puts it back. */}
+          {moduleOn(state.modules, 'work') && (
+            <button
+              type="button"
+              aria-pressed={holiday}
+              onClick={() => toggleHoliday(selectedIso)}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-pill px-4 text-sm font-semibold transition-colors ${focusRing} ${
+                holiday ? 'bg-pastel-4 text-on-pastel' : 'bg-surface text-text hover:bg-surface-2'
+              }`}
+            >
+              <TreePalm aria-hidden="true" className="size-4" />
+              {holiday ? 'Holiday' : 'Mark holiday'}
+            </button>
+          )}
           {moduleOn(state.modules, 'work') && (
             <Link
               href="/menu#work-schedule"

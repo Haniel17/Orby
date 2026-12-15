@@ -625,7 +625,7 @@ function TodayCard({ today }: { today: Date }) {
   const { state } = useOrby()
   const todayIso = isoOf(today)
   const rows = [
-    ...(moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, today, today) : []).map(s => ({
+    ...(moduleOn(state.modules, 'work') ? shiftsBetween(state.schedule, today, today, state.holidays) : []).map(s => ({
       key: `shift-${s.date}`,
       time: `${s.start}–${s.end}`,
       title: 'Work shift',
