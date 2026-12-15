@@ -8,6 +8,7 @@ import {
   ChartLine,
   ChartPie,
   ChevronDown,
+  HandCoins,
   Pencil,
   Plus,
   RefreshCw,
@@ -16,7 +17,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
-import { InvestmentQuickAdd } from '@/components/add-investment-sheet'
+import { InvestmentQuickAdd, parseQty } from '@/components/add-investment-sheet'
 import { LineChart, type LinePoint } from '@/components/line-chart'
 import { MarketClock } from '@/components/market-clock'
 import { Amount } from '@/components/money'
@@ -38,6 +39,7 @@ import {
   type PortfolioSummary,
   type Range,
 } from '@/lib/portfolio'
+import { checkSale, saleLeft, saleProceeds, type Sale } from '@/lib/investing'
 import { useOrby, type GrowwFeed } from '@/lib/store'
 import type { FixedDeposit, Holding } from '@/lib/types'
 
@@ -101,7 +103,7 @@ export function InvestmentsScreen() {
   const usdInr = state.usdInr.rate
   // With Groww connected, Indian stocks are Groww's (state.holdings, from withGroww); the rest is entered by hand.
   const live = groww.status === 'ok'
-  const summary = summarize({ holdings: state.holdings, fds: [], usdInr })
+  const summary = summarize({ holdings: state.holdings, fds: [], usdInr, sales: state.sales })
   const priceDate = state.holdings.reduce((latest, h) => (h.priceDate > latest ? h.priceDate : latest), '')
   const series = chartSeries({ holdings: state.holdings, fds: [], usdInr, asOf, tab })
 
@@ -130,6 +132,7 @@ export function InvestmentsScreen() {
           tab={tab}
           onTab={setTab}
           holdings={state.holdings}
+          sales={state.sales ?? []}
           usdInr={usdInr}
           summary={summary}
           live={live}
@@ -444,6 +447,7 @@ function HoldingsCard({
   tab,
   onTab,
   holdings,
+  sales,
   usdInr,
   summary,
   live,
@@ -452,6 +456,7 @@ function HoldingsCard({
   tab: AssetType
   onTab: (t: AssetType) => void
   holdings: Holding[]
+  sales: Sale[]
   usdInr: number
   summary: PortfolioSummary
   live: boolean // Groww is connected: its Indian stocks can't be added by hand
@@ -513,6 +518,7 @@ function HoldingsCard({
           ))}
         </ul>
       )}
+      <SoldList kind={tab as Holding['kind']} sales={sales.filter(s => s.kind === tab)} />
       <p className="border-t border-border pt-3 text-xs text-muted">{note}</p>
     </section>
   )
@@ -538,6 +544,7 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [selling, setSelling] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const panelId = useId()
@@ -572,6 +579,7 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
           setOpen(o => !o)
           setEditing(false)
           setConfirming(false)
+          setSelling(false)
         }}
         className={`-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-2xl px-2 py-3.5 text-left transition-colors hover:bg-surface-2/60 ${focusRing}`}
       >
@@ -617,7 +625,9 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
               <Detail label="Invested">{fmt(cost)}</Detail>
               {usd && <Detail label="In rupees">≈ {formatINR(inr)}</Detail>}
             </dl>
-            {editing ? (
+            {selling ? (
+              <SellForm h={h} onDone={() => setSelling(false)} />
+            ) : editing ? (
               priceFormFor({
                 id: `price-${h.id}`,
                 unit,
@@ -661,6 +671,16 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
+                {!fromGroww && (
+                  <button
+                    type="button"
+                    onClick={() => setSelling(true)}
+                    className={`${rowAction} bg-accent text-on-accent hover:brightness-110`}
+                  >
+                    <HandCoins aria-hidden="true" className="size-3.5" />
+                    Sell<span className="sr-only"> {h.name}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -671,7 +691,7 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
                   className={`${rowAction} bg-surface-2 text-text hover:brightness-110`}
                 >
                   <Pencil aria-hidden="true" className="size-3.5" />
-                  Update price<span className="sr-only"> of {h.name}</span>
+                  Price<span className="sr-only"> of {h.name}, update</span>
                 </button>
                 {ownPrice && (
                   <button type="button" onClick={() => setGrowwPrice(h.id, null)} className={`${rowAction} text-muted hover:text-text`}>
@@ -749,6 +769,235 @@ function priceFormFor({
 }
 
 const rowAction = `inline-flex h-9 items-center gap-1.5 rounded-pill px-3.5 text-xs font-semibold transition-[background-color,filter,color] ${focusRing}`
+const sellField = `w-full rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`
+
+// All of it at the latest price is the default, so a sale is two taps; any part, price or day can be typed in.
+function SellForm({ h, onDone }: { h: Holding; onDone: () => void }) {
+  const { sellHolding } = useOrby()
+  const today = localToday().toISOString().slice(0, 10)
+  const id = useId()
+  const usd = h.kind === 'us-stock'
+  const fmt = usd ? formatUSD : formatINR
+  const unit = h.kind === 'mutual-fund' ? 'units' : 'shares'
+  const [qty, setQty] = useState(String(h.quantity))
+  const [price, setPrice] = useState(String(h.price / 100))
+  const [date, setDate] = useState(today)
+  const [error, setError] = useState('')
+  const quantity = parseQty(qty)
+  const parsed = parseRupees(price.replace(/^\$\s*/, ''))
+  const proceeds = parsed.ok && quantity > 0 ? Math.round(quantity * parsed.paise) : null
+  const all = quantity === h.quantity
+  const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value)
+    setError('')
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!parsed.ok) return setError(parsed.error)
+    const entry = { holdingId: h.id, quantity, price: parsed.paise, date }
+    const problem = checkSale([h], entry, today)
+    if (problem) return setError(problem)
+    sellHolding(entry)
+    // Selling all of it takes the row away, so focus goes to the list's heading.
+    if (all) document.getElementById('holdings-heading')?.focus()
+    else onDone()
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-label={`Sell ${h.name}`} className="sheet-confirm flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor={`${id}-qty`} className="text-xs font-medium text-muted">
+              How many {unit}
+            </label>
+            {!all && (
+              <button type="button" onClick={() => setQty(String(h.quantity))} className={`text-xs font-semibold text-accent ${focusRing}`}>
+                All
+              </button>
+            )}
+          </div>
+          <input
+            id={`${id}-qty`}
+            value={qty}
+            onChange={edit(setQty)}
+            inputMode={h.kind === 'mutual-fund' ? 'decimal' : 'numeric'}
+            autoComplete="off"
+            className={sellField}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-price`} className="text-xs font-medium text-muted">
+            Sold at, each ({usd ? '$' : '₹'})
+          </label>
+          <input id={`${id}-price`} value={price} onChange={edit(setPrice)} inputMode="decimal" autoComplete="off" className={sellField} />
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={`${id}-date`} className="text-xs font-medium text-muted">
+          Sold on
+        </label>
+        <input id={`${id}-date`} type="date" max={today} value={date} onChange={edit(setDate)} className={sellField} />
+      </div>
+      <div aria-live="polite" className="flex items-end justify-between gap-3 rounded-xl bg-surface p-3">
+        <span className="text-xs text-muted">
+          You get
+          <span className="block text-lg font-semibold text-text tabular-nums">{proceeds === null ? '—' : fmt(proceeds)}</span>
+        </span>
+        {proceeds !== null && (
+          <span className="text-right text-xs text-muted">
+            <GainLine gain={gainLoss(proceeds, Math.round(quantity * h.buyPrice))} format={fmt} />
+            {all
+              ? 'moves to Sold'
+              : `${qtyFmt.format(Math.max(0, h.quantity - quantity))} ${h.quantity - quantity === 1 ? unit.slice(0, -1) : unit} kept`}
+          </span>
+        )}
+      </div>
+      <p role="alert" className="text-xs text-danger empty:hidden">
+        {error}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onDone}
+          className={`h-10 flex-1 rounded-pill bg-surface-2 text-sm font-semibold text-text ${focusRing}`}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className={`h-10 flex-1 rounded-pill bg-accent text-sm font-semibold text-on-accent active:scale-[0.98] ${focusRing}`}
+        >
+          Sell
+        </button>
+      </div>
+    </form>
+  )
+}
+
+// One kind's sales, newest first: what each brought in, the gain booked, and where its money went since.
+function SoldList({ kind, sales }: { kind: Holding['kind']; sales: Sale[] }) {
+  const { undoSale, withdrawSaleCash } = useOrby()
+  const [withdrawing, setWithdrawing] = useState(false)
+  if (sales.length === 0) return null
+  const fmt = kind === 'us-stock' ? formatUSD : formatINR
+  const left = sales.reduce((t, s) => t + saleLeft(s), 0)
+  const booked = sales.reduce((t, s) => t + saleProceeds(s) - Math.round(s.quantity * s.buyPrice), 0)
+  const focusList = () => document.getElementById('holdings-heading')?.focus()
+
+  return (
+    <section aria-labelledby="sold-heading" className="flex flex-col gap-3 border-t border-border pt-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="sold-heading" className="text-sm font-semibold text-text">
+          Sold
+        </h3>
+        <span className={`text-xs font-semibold whitespace-nowrap tabular-nums ${toneOf(booked)}`}>
+          {signOf(booked)}
+          {fmt(Math.abs(booked))} booked
+        </span>
+      </div>
+      {left > 0 &&
+        (withdrawing ? (
+          <div role="group" aria-labelledby="withdraw-question" className="sheet-confirm rounded-2xl bg-surface-2 p-3.5">
+            <p id="withdraw-question" className="text-sm font-semibold text-text">
+              Take {fmt(left)} out of investing?
+            </p>
+            <p className="mt-0.5 text-xs text-muted">It leaves your investments. Add it to an account if it went to your bank.</p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setWithdrawing(false)}
+                className={`h-9 flex-1 rounded-pill bg-bg text-xs font-semibold text-text ${focusRing}`}
+              >
+                Keep
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  withdrawSaleCash(kind)
+                  setWithdrawing(false)
+                  focusList()
+                }}
+                className={`h-9 flex-1 rounded-pill bg-text text-xs font-semibold text-bg ${focusRing}`}
+              >
+                Take out
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-2xl bg-accent/10 p-3.5">
+            <p className="text-sm text-text">
+              <span className="font-semibold tabular-nums">{fmt(left)}</span> from sales, ready to put into other shares.
+            </p>
+            <div className="flex gap-2">
+              <Link
+                href={`/investments?add=${kind}&fund=1`}
+                scroll={false}
+                className={`${rowAction} bg-accent text-on-accent hover:brightness-110`}
+              >
+                <Plus aria-hidden="true" className="size-3.5" />
+                Buy shares with it
+              </Link>
+              <button
+                type="button"
+                onClick={() => setWithdrawing(true)}
+                className={`${rowAction} bg-surface-2 text-text hover:brightness-110`}
+              >
+                Take out
+              </button>
+            </div>
+          </div>
+        ))}
+      <ul className="flex flex-col divide-y divide-border">
+        {[...sales].reverse().map(s => {
+          const proceeds = saleProceeds(s)
+          // Where the money went, one line per place.
+          const went = new Map<string, number>()
+          for (const u of s.uses) went.set(u.symbol, (went.get(u.symbol) ?? 0) + u.amount)
+          return (
+            <li key={s.id} className="flex min-w-0 items-start gap-3 py-3">
+              <span className="opacity-55">
+                <Monogram text={s.symbol} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-text" title={s.name}>
+                  {s.name}
+                </p>
+                <p className="text-xs text-muted tabular-nums">
+                  {qtyFmt.format(s.quantity)} at {fmt(s.price)} · {shortDate(s.date)}
+                </p>
+                {went.size > 0 && (
+                  <p className="mt-1 text-xs text-muted">
+                    {[...went].map(([sym, amount]) => `${fmt(amount)} ${sym ? `into ${sym}` : 'taken out'}`).join(' · ')}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col items-end text-right">
+                <span className="text-sm font-semibold whitespace-nowrap text-text tabular-nums">{fmt(proceeds)}</span>
+                <GainLine gain={gainLoss(proceeds, Math.round(s.quantity * s.buyPrice))} format={fmt} />
+                {/* Once its money is used, undoing would leave what it bought unpaid for. */}
+                {s.uses.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      undoSale(s.id)
+                      focusList()
+                    }}
+                    className={`mt-1 text-xs font-semibold text-muted underline underline-offset-2 hover:text-text ${focusRing}`}
+                  >
+                    Undo<span className="sr-only"> sale of {s.name}</span>
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -3,7 +3,17 @@
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { X } from 'lucide-react'
-import { checkFd, checkPurchase, matchingHolding, normalSymbol, toFd, type FdInput, type PurchaseInput } from '@/lib/investing'
+import {
+  checkFd,
+  checkPurchase,
+  matchingHolding,
+  normalSymbol,
+  saleCash,
+  sameCurrency,
+  toFd,
+  type FdInput,
+  type PurchaseInput,
+} from '@/lib/investing'
 import { formatINR, formatUSD, localToday, maturityValue, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import { useLinger } from '@/lib/use-linger'
@@ -33,12 +43,19 @@ export function InvestmentQuickAdd() {
 function UrlDriven() {
   const router = useRouter()
   const pathname = usePathname()
-  const add = useSearchParams().get('add')
-  return <AddInvestmentSheet kind={isInvestKind(add) ? add : null} onClose={() => router.replace(pathname, { scroll: false })} />
+  const params = useSearchParams()
+  const add = params.get('add')
+  return (
+    <AddInvestmentSheet
+      kind={isInvestKind(add) ? add : null}
+      fund={params.get('fund') === '1'}
+      onClose={() => router.replace(pathname, { scroll: false })}
+    />
+  )
 }
 
 // Native modal dialog, as the expense sheet: bottom sheet on phones, centred from md.
-function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClose: () => void }) {
+function AddInvestmentSheet({ kind, fund, onClose }: { kind: InvestKind | null; fund: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const shown = useLinger(kind)
   const kindRef = useRef(kind)
@@ -72,12 +89,12 @@ function AddInvestmentSheet({ kind, onClose }: { kind: InvestKind | null; onClos
       aria-labelledby="invest-title"
       className="sheet m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-0 text-text inset-x-0 top-auto bottom-0 backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-lg md:rounded-card"
     >
-      {shown && <InvestForm key={shown} initial={shown} onDone={onClose} />}
+      {shown && <InvestForm key={shown} initial={shown} fund={fund} onDone={onClose} />}
     </dialog>
   )
 }
 
-function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => void }) {
+function InvestForm({ initial, fund, onDone }: { initial: InvestKind; fund: boolean; onDone: () => void }) {
   // With Groww connected, Indian stocks come from Groww only.
   const live = useOrby().groww.status === 'ok'
   // Fixed deposits are added from Finance › Fixed deposits only.
@@ -109,7 +126,7 @@ function InvestForm({ initial, onDone }: { initial: InvestKind; onDone: () => vo
           </button>
         ))}
       </div>
-      {kind === 'fd' ? <FdForm onDone={onDone} /> : <PurchaseForm key={kind} kind={kind} onDone={onDone} />}
+      {kind === 'fd' ? <FdForm onDone={onDone} /> : <PurchaseForm key={kind} kind={kind} fund={fund} onDone={onDone} />}
     </div>
   )
 }
@@ -149,9 +166,9 @@ function Actions({ onDone, error }: { onDone: () => void; error: string }) {
 }
 
 // A plain decimal like 12 or 12.3456; anything else is NaN, which the checks refuse.
-const parseQty = (text: string) => (/^\d*\.?\d+$/.test(text.trim().replace(/,/g, '')) ? Number(text.trim().replace(/,/g, '')) : NaN)
+export const parseQty = (text: string) => (/^\d*\.?\d+$/.test(text.trim().replace(/,/g, '')) ? Number(text.trim().replace(/,/g, '')) : NaN)
 
-function PurchaseForm({ kind, onDone }: { kind: PurchaseInput['kind']; onDone: () => void }) {
+function PurchaseForm({ kind, fund, onDone }: { kind: PurchaseInput['kind']; fund: boolean; onDone: () => void }) {
   const { state, addPurchase } = useOrby()
   const today = localToday().toISOString().slice(0, 10)
   const [symbol, setSymbol] = useState('')
@@ -170,6 +187,12 @@ function PurchaseForm({ kind, onDone }: { kind: PurchaseInput['kind']; onDone: (
   const total = parsedPrice.ok && quantity > 0 ? Math.round(quantity * parsedPrice.paise) : null
   const newAverage =
     existing && total !== null ? Math.round((existing.quantity * existing.buyPrice + total) / (existing.quantity + quantity)) : null
+  // Money left by sales in this currency can pay for part or all of it; the amount is the most it can cover unless typed.
+  const available = saleCash(state.sales ?? [], k => sameCurrency(k, kind))
+  const [useSales, setUseSales] = useState(fund && available > 0)
+  const [fromText, setFromText] = useState('')
+  const typedFrom = parseRupees(fromText.replace(/^\$\s*/, ''))
+  const fromSales = !useSales ? 0 : fromText.trim() === '' ? Math.min(total ?? 0, available) : typedFrom.ok ? typedFrom.paise : NaN
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -177,7 +200,9 @@ function PurchaseForm({ kind, onDone }: { kind: PurchaseInput['kind']; onDone: (
     const entry: PurchaseInput = { kind, symbol, name, quantity, price: parsedPrice.ok ? parsedPrice.paise : 0, date }
     const problem = checkPurchase(entry, today)
     if (problem) return setError(problem)
-    addPurchase(entry)
+    if (useSales && !(fromSales >= 0 && fromSales <= available && fromSales <= (total ?? 0)))
+      return setError(`Use up to ${fmt(Math.min(available, total ?? 0))} from sales.`)
+    addPurchase(entry, fromSales)
     onDone()
   }
 
@@ -264,6 +289,50 @@ function PurchaseForm({ kind, onDone }: { kind: PurchaseInput['kind']; onDone: (
           <p className="mt-2 text-muted">Shown in dollars; rupee totals use 1 USD = {formatINR(Math.round(state.usdInr.rate * 100))}.</p>
         )}
       </div>
+      {available > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 text-sm">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <span>
+              <span className="font-medium">Pay with money from sales</span>
+              <span className="block text-xs text-muted tabular-nums">{fmt(available)} ready to use</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={useSales}
+              onChange={e => {
+                setUseSales(e.target.checked)
+                setError('')
+              }}
+              className={`size-5 shrink-0 accent-[var(--color-accent)] ${focusRing}`}
+            />
+          </label>
+          {useSales && (
+            <div className="sheet-confirm flex flex-col gap-1.5">
+              <label htmlFor="inv-from-sales" className="text-xs font-medium text-muted">
+                Amount from sales ({usd ? '$' : '₹'})
+              </label>
+              <input
+                id="inv-from-sales"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={(Math.min(total ?? available, available) / 100).toFixed(2)}
+                value={fromText}
+                onChange={e => {
+                  setFromText(e.target.value)
+                  setError('')
+                }}
+                className={`${fieldClass} bg-bg tabular-nums`}
+              />
+              {total !== null && Number.isFinite(fromSales) && (
+                <p className="text-xs text-muted tabular-nums" aria-live="polite">
+                  {fmt(fromSales)} from sales · {fmt(Math.max(0, total - fromSales))} new money
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <Actions onDone={onDone} error={error} />
     </form>
   )

@@ -1,4 +1,5 @@
 import { holdingValue, localToday } from './money'
+import type { Sale } from './investing'
 import type {
   Account,
   Budgets,
@@ -39,6 +40,8 @@ export interface OrbyState {
   usdInr: { rate: number; date: string }
   // Prices typed in for Groww holdings, by holding id: Groww still owns the quantity and cost.
   growwPrices?: Record<string, { price: number; date: string }>
+  // Holdings sold, newest last; absent before selling existed.
+  sales?: Sale[]
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets

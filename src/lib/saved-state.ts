@@ -83,6 +83,19 @@ const isHolding = (h: unknown) =>
   isNum(h.price) &&
   isDate(h.priceDate) &&
   all(h.history, isNum)
+const isSale = (s: unknown) =>
+  isObj(s) &&
+  isStr(s.id) &&
+  isOneOf(s.kind, HOLDING_KINDS) &&
+  isStr(s.symbol) &&
+  isStr(s.name) &&
+  isNum(s.quantity) &&
+  (s.quantity as number) > 0 &&
+  validMoney(s.buyPrice as number) &&
+  validMoney(s.price as number) &&
+  isDate(s.date) &&
+  all(s.uses, u => isObj(u) && isStr(u.symbol) && validMoney(u.amount as number)) &&
+  (s.holding === undefined || isHolding(s.holding))
 const isFd = (f: unknown) =>
   isObj(f) && isStr(f.id) && isNum(f.principal) && isNum(f.ratePct) && isDate(f.startDate) && isDate(f.maturityDate)
 const isOptTime = (x: unknown) => x === undefined || isTime(x)
@@ -136,6 +149,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     // Saved before budgets and goals existed: none of either.
     (x.budgets === undefined || isBudgets(x.budgets)) &&
     (x.goals === undefined || all(x.goals, isGoal)) &&
+    (x.sales === undefined || all(x.sales, isSale)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

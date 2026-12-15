@@ -15,14 +15,30 @@ import {
 } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
-import { applyPurchase, checkFd, checkPurchase, toFd, updatePrice, type FdInput, type PurchaseInput } from './investing'
+import {
+  applyPurchase,
+  applySale,
+  checkFd,
+  checkPurchase,
+  checkSale,
+  normalSymbol,
+  saleCash,
+  sameCurrency,
+  spendSaleCash,
+  toFd,
+  undoSale,
+  updatePrice,
+  type FdInput,
+  type PurchaseInput,
+  type SaleInput,
+} from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
 import { emptyState, sampleState, THEMES, type ModuleKey, type OrbyState, type Theme } from './sample-data'
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validMoney } from './saved-state'
-import type { Category, SchedulePattern, Transaction } from './types'
+import type { Category, Holding, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
 
@@ -82,7 +98,10 @@ export type OrbyAction =
   | { type: 'updateTask'; id: string; entry: TaskInput }
   | { type: 'toggleTask'; id: string }
   | { type: 'removeTask'; id: string }
-  | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput }
+  | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput; fromSales?: number }
+  | { type: 'sellHolding'; id: string; today: string; entry: SaleInput }
+  | { type: 'undoSale'; id: string }
+  | { type: 'withdrawSaleCash'; kind: Holding['kind'] }
   | { type: 'setPrice'; id: string; today: string; price: number }
   | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
@@ -258,9 +277,37 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'removeTask':
       if (!state.tasks.some(x => x.id === action.id)) return state
       return { ...state, tasks: state.tasks.filter(x => x.id !== action.id) }
-    case 'addPurchase':
+    case 'addPurchase': {
       if (checkPurchase(action.entry, action.today)) return state
-      return { ...state, holdings: applyPurchase(state.holdings, action.entry, action.id) }
+      // Part or all of it can be paid from money left by sales in the same currency, oldest sales first.
+      const from = action.fromSales ?? 0
+      const sales = state.sales ?? []
+      const of = (k: Holding['kind']) => sameCurrency(k, action.entry.kind)
+      const cost = Math.round(action.entry.quantity * action.entry.price)
+      if (from !== 0 && (!Number.isSafeInteger(from) || from < 0 || from > cost || from > saleCash(sales, of))) return state
+      return {
+        ...state,
+        holdings: applyPurchase(state.holdings, action.entry, action.id),
+        sales: from > 0 ? spendSaleCash(sales, of, from, normalSymbol(action.entry.symbol)) : state.sales,
+      }
+    }
+    case 'sellHolding': {
+      if (checkSale(state.holdings, action.entry, action.today)) return state
+      const { holdings, sale } = applySale(state.holdings, action.entry, action.id)
+      return { ...state, holdings, sales: [...(state.sales ?? []), sale] }
+    }
+    case 'undoSale': {
+      // Only while none of its money has been used, so nothing bought with it is left unpaid for.
+      const sale = state.sales?.find(s => s.id === action.id)
+      if (!sale || sale.uses.length > 0) return state
+      return { ...state, holdings: undoSale(state.holdings, sale), sales: state.sales!.filter(s => s.id !== action.id) }
+    }
+    case 'withdrawSaleCash': {
+      const sales = state.sales ?? []
+      const of = (k: Holding['kind']) => k === action.kind
+      const left = saleCash(sales, of)
+      return left > 0 ? { ...state, sales: spendSaleCash(sales, of, left, '') } : state
+    }
     case 'setGrowwPrice': {
       // A Groww holding's price, typed in; null goes back to Groww's own.
       if (!action.id.startsWith('groww-') || (action.price !== null && !validMoney(action.price))) return state
@@ -385,7 +432,10 @@ export interface OrbyApi {
   toggleTask(id: string): void
   removeTask(id: string): void
   payDebt(debtId: string, accountId: string, month: string): void
-  addPurchase(i: PurchaseInput): void
+  addPurchase(i: PurchaseInput, fromSales?: number): void
+  sellHolding(i: SaleInput): void
+  undoSale(id: string): void
+  withdrawSaleCash(kind: Holding['kind']): void
   setPrice(holdingId: string, price: number): void
   setGrowwPrice(holdingId: string, price: number | null): void
   addFd(i: FdInput): void
@@ -785,7 +835,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
             toggleTask: id => dispatch({ type: 'toggleTask', id }),
             removeTask: id => dispatch({ type: 'removeTask', id }),
-            addPurchase: i => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i }),
+            addPurchase: (i, fromSales) => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i, fromSales }),
+            sellHolding: i => dispatch({ type: 'sellHolding', id: newId(), today: todayISO(), entry: i }),
+            undoSale: id => dispatch({ type: 'undoSale', id }),
+            withdrawSaleCash: kind => dispatch({ type: 'withdrawSaleCash', kind }),
             setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
             setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),

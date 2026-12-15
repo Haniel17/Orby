@@ -128,3 +128,93 @@ export function updatePrice(h: Holding, price: number, date: string): Holding {
   const history = gap === 0 ? [...before.slice(0, -1), value] : [...before, ...Array<number>(gap - 1).fill(last), value]
   return { ...h, price, priceDate: date, history }
 }
+
+// Money from a sale that was put into other shares (their symbol), or taken out of investing (symbol '').
+export interface SaleUse {
+  symbol: string
+  amount: number // the sale's own currency
+}
+
+// One sale as recorded. Prices are a share or unit, in the holding's own currency (paise, or cents for US stocks).
+export interface Sale {
+  id: string
+  kind: Holding['kind']
+  symbol: string
+  name: string
+  quantity: number
+  buyPrice: number // average cost when sold
+  price: number // sold at
+  date: string
+  uses: SaleUse[]
+  holding?: Holding // kept when the whole holding was sold, so undoing brings it back exactly
+}
+
+export interface SaleInput {
+  holdingId: string
+  quantity: number
+  price: number
+  date: string
+}
+
+export const saleProceeds = (s: Sale) => Math.round(s.quantity * s.price)
+export const saleLeft = (s: Sale) => saleProceeds(s) - s.uses.reduce((t, u) => t + u.amount, 0)
+// Dollars fund US stocks; rupees fund Indian stocks and funds alike.
+export const sameCurrency = (a: Holding['kind'], b: Holding['kind']) => (a === 'us-stock') === (b === 'us-stock')
+// Sale money not yet put back in or taken out, from sales of the kinds `of` accepts.
+export const saleCash = (sales: Sale[], of: (k: Holding['kind']) => boolean) =>
+  sales.reduce((t, s) => t + (of(s.kind) ? saleLeft(s) : 0), 0)
+
+// The first problem with a sale, or null when it can be recorded. Groww holdings are sold in Groww.
+export function checkSale(holdings: Holding[], i: SaleInput, today: string): string | null {
+  const h = holdings.find(x => x.id === i.holdingId)
+  if (!h || h.id.startsWith('groww-')) return 'This holding is sold in Groww.'
+  const q = roundQty(i.quantity)
+  if (!Number.isFinite(i.quantity) || q <= 0 || q > h.quantity) return 'Enter how many you sold, up to what you hold.'
+  if (h.kind !== 'mutual-fund' && !Number.isInteger(i.quantity)) return 'Shares come in whole numbers.'
+  if (!Number.isSafeInteger(i.price) || i.price <= 0) return 'Enter the price you sold each at.'
+  if (!isDate(i.date) || i.date > today) return 'Pick the day you sold, today or earlier.'
+  return null
+}
+
+// Records a checked sale. Selling everything removes the holding; selling part keeps the average cost, takes the sale
+// price as the newest price when it is, and drops the value history from the sale day on to the shares kept.
+export function applySale(holdings: Holding[], i: SaleInput, id: string): { holdings: Holding[]; sale: Sale } {
+  const h = holdings.find(x => x.id === i.holdingId)!
+  const quantity = roundQty(i.quantity)
+  const left = roundQty(h.quantity - quantity)
+  const sale: Sale = {
+    id,
+    kind: h.kind,
+    symbol: h.symbol,
+    name: h.name,
+    quantity,
+    buyPrice: h.buyPrice,
+    price: i.price,
+    date: i.date,
+    uses: [],
+  }
+  if (left <= 0) return { holdings: holdings.filter(x => x.id !== h.id), sale: { ...sale, holding: h } }
+  const priced = updatePrice(h, i.price, i.date)
+  const n = priced.history.length
+  const end = dayMs(priced.priceDate)
+  const history = priced.history.map((v, k) => (isoOf(end - (n - 1 - k) * DAY_MS) >= i.date ? Math.round((v * left) / h.quantity) : v))
+  return { holdings: holdings.map(x => (x.id === h.id ? { ...priced, quantity: left, history } : x)), sale }
+}
+
+// Puts the sold shares back: the whole holding as it was, or the shares added back at the cost they had.
+export function undoSale(holdings: Holding[], s: Sale): Holding[] {
+  if (s.holding && !matchingHolding(holdings, s.kind, s.symbol)) return [...holdings, s.holding]
+  const back = { kind: s.kind, symbol: s.symbol, name: s.name, quantity: s.quantity, price: s.buyPrice, date: s.date }
+  return applyPurchase(holdings, back, s.holding?.id ?? s.id)
+}
+
+// Spends `amount` of sale money on `symbol`, from the oldest sales first.
+export function spendSaleCash(sales: Sale[], of: (k: Holding['kind']) => boolean, amount: number, symbol: string): Sale[] {
+  let rest = amount
+  return sales.map(s => {
+    const take = of(s.kind) ? Math.min(rest, saleLeft(s)) : 0
+    if (take <= 0) return s
+    rest -= take
+    return { ...s, uses: [...s.uses, { symbol, amount: take }] }
+  })
+}

@@ -1,4 +1,5 @@
 import { dayOf, holdingValue, usdToPaise } from './money'
+import { saleLeft, type Sale } from './investing'
 import type { FixedDeposit, Holding } from './types'
 
 const DAY_MS = 86_400_000
@@ -53,15 +54,20 @@ export interface PortfolioSummary {
   gain: Gain // stocks and funds only; FDs sit at principal and have no gain
 }
 
-export function summarize(i: { holdings: Holding[]; fds: FixedDeposit[]; usdInr: number }): PortfolioSummary {
+export function summarize(i: { holdings: Holding[]; fds: FixedDeposit[]; usdInr: number; sales?: Sale[] }): PortfolioSummary {
   const byType = Object.fromEntries(ASSET_TYPES.map(t => [t, { value: 0, invested: 0, count: 0 }])) as Record<AssetType, TypeTotal>
-  const add = (t: AssetType, m: Money) => {
+  const add = (t: AssetType, m: Money, count = 1) => {
     byType[t].value += m.value
     byType[t].invested += m.invested
-    byType[t].count += 1
+    byType[t].count += count
   }
   for (const h of i.holdings) add(h.kind, holdingInr(h, i.usdInr))
   for (const f of i.fds) add('fd', { value: f.principal, invested: f.principal })
+  // Sale money not yet put back in still sits with that kind, as cash: no gain or loss of its own.
+  for (const s of i.sales ?? []) {
+    const left = s.kind === 'us-stock' ? usdToPaise(saleLeft(s), i.usdInr) : saleLeft(s)
+    add(s.kind, { value: left, invested: left }, 0)
+  }
 
   const market = (['in-stock', 'us-stock', 'mutual-fund'] as const).map(t => byType[t])
   const marketValue = market.reduce((s, t) => s + t.value, 0)
@@ -150,13 +156,7 @@ export function sumSeries(series: Point[][]): Point[] {
 }
 
 // The chart for one tab: that tab's holdings and, on All and Fixed deposits, the FDs. Its last point is the tab total.
-export function chartSeries(i: {
-  holdings: Holding[]
-  fds: FixedDeposit[]
-  usdInr: number
-  asOf: string
-  tab: TabId
-}): Point[] {
+export function chartSeries(i: { holdings: Holding[]; fds: FixedDeposit[]; usdInr: number; asOf: string; tab: TabId }): Point[] {
   const holdings = i.holdings.filter(h => i.tab === 'all' || h.kind === i.tab)
   const fds = i.tab === 'all' || i.tab === 'fd' ? i.fds : []
   return sumSeries([...holdings.map(h => historyPoints(h, i.usdInr, i.asOf)), ...fds.map(f => fdPoints(f, i.asOf))])

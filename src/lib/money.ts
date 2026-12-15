@@ -1,3 +1,4 @@
+import { saleLeft, type Sale } from './investing'
 import type { Account, Debt, FixedCommitment, FixedDeposit, Holding, Savings, Transaction } from './types'
 
 const DAY_MS = 86_400_000
@@ -82,11 +83,13 @@ export function netWorthInputs(s: {
   holdings: Holding[]
   fds: FixedDeposit[]
   debts: Debt[]
+  sales?: Sale[]
 }) {
   return {
     holdings: s.modules.investments ? s.holdings : [],
     fds: s.modules.investments ? s.fds : [],
     debts: s.modules.debts ? s.debts : [],
+    sales: s.modules.investments ? (s.sales ?? []) : [],
   }
 }
 
@@ -98,16 +101,23 @@ export function netWorth(i: {
   fds: FixedDeposit[]
   debts: Debt[]
   usdInr: number
+  sales?: Sale[]
 }): NetWorth {
-  const ofKind = (kind: Holding['kind']) => sum(i.holdings.filter(h => h.kind === kind).map(holdingValue))
+  // Each kind's sale money not yet put back in counts with it, as the portfolio counts it.
+  const sales = i.sales ?? []
+  const values = (kind: Holding['kind']) => [
+    ...i.holdings.filter(h => h.kind === kind).map(holdingValue),
+    ...sales.filter(s => s.kind === kind).map(saleLeft),
+  ]
+  const ofKind = (kind: Holding['kind']) => sum(values(kind))
   const usStocksUsd = ofKind('us-stock')
   const parts = {
     accounts: sum(i.accounts.map(a => accountBalance(a, i.txns))),
     fds: sum(i.fds.map(f => f.principal)),
     inStocks: ofKind('in-stock'),
     usStocksUsd,
-    // Converted holding by holding, as the portfolio does, so the two totals agree to the paisa.
-    usStocks: sum(i.holdings.filter(h => h.kind === 'us-stock').map(h => usdToPaise(holdingValue(h), i.usdInr))),
+    // Converted one by one, as the portfolio does, so the two totals agree to the paisa.
+    usStocks: sum(values('us-stock').map(v => usdToPaise(v, i.usdInr))),
     mutualFunds: ofKind('mutual-fund'),
     debts: sum(i.debts.map(d => d.owed)),
   }
