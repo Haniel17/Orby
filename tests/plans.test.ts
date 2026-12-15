@@ -55,6 +55,14 @@ describe('adding a card', () => {
     expect(orbyReducer(s, { type: 'addAccount', id: 'x', entry: { ...ok, last4: '12' } })).toBe(s)
   })
 
+  it('removes a holding added by hand, but never a Groww one', () => {
+    const s = sampleState(FIXED)
+    const removed = orbyReducer(s, { type: 'removeHolding', id: 'h-aapl' })
+    expect(removed.holdings.map(h => h.id)).toEqual(s.holdings.filter(h => h.id !== 'h-aapl').map(h => h.id))
+    const withGroww = { ...s, holdings: [...s.holdings, { ...s.holdings[0], id: 'groww-INFY' }] }
+    expect(orbyReducer(withGroww, { type: 'removeHolding', id: 'groww-INFY' })).toBe(withGroww)
+  })
+
   it('removing a card keeps its past entries, and nothing can be paid from it after', () => {
     const s = sampleState(FIXED)
     const removed = orbyReducer(s, { type: 'removeAccount', id: 'acc-hdfc' })

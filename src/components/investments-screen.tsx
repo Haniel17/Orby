@@ -1,14 +1,17 @@
 'use client'
 
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   CalendarClock,
   ChartColumnBig,
   ChartLine,
   ChartPie,
+  ChevronDown,
+  Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   TrendingDown,
   TrendingUp,
   type LucideIcon,
@@ -80,6 +83,7 @@ const shortDate = (iso: string) => shortFmt.format(new Date(`${iso}T00:00:00Z`))
 const rupeesPerUsd = (rate: number) => formatINR(Math.round(rate * 100))
 const signOf = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '')
 const toneOf = (n: number) => (n > 0 ? 'text-success' : n < 0 ? 'text-danger' : 'text-muted')
+const PILL_TONE = (n: number) => (n > 0 ? 'bg-success/15 text-success' : n < 0 ? 'bg-danger/15 text-danger' : 'bg-surface text-muted')
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 // A segment of the grey range picker: the chosen one lifts to a lighter grey, as in the reference.
@@ -116,27 +120,34 @@ export function InvestmentsScreen() {
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
       <InvestmentQuickAdd />
       <section aria-labelledby="investments-heading" className="flex min-w-0 flex-col gap-5">
-        <Headline summary={summary} view={view} onView={setView} live={live} />
-        <StatTiles summary={summary} />
+        <Headline summary={summary} view={view} onView={setView} />
         {view === 'growth' && <GrowthView tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />}
         {view === 'allocation' && <AllocationView summary={summary} asOf={asOf} />}
         {view === 'contributors' && <ContributorsView holdings={state.holdings} usdInr={usdInr} />}
-        <p className="text-xs text-muted">
-          {live
-            ? `Indian stocks from your Groww account. 1 USD = ${rupeesPerUsd(usdInr)}.`
-            : `${priceDate ? `Prices as of ${fmtDate(priceDate)}. ` : ''}1 USD = ${rupeesPerUsd(usdInr)} as of ${fmtDate(state.usdInr.date)}.`}
-        </p>
       </section>
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-        <MarketClock />
+        <HoldingsCard
+          tab={tab}
+          onTab={setTab}
+          holdings={state.holdings}
+          usdInr={usdInr}
+          summary={summary}
+          live={live}
+          note={[
+            live ? 'Indian stocks from Groww' : priceDate && `Prices as of ${fmtDate(priceDate)}`,
+            `1 USD = ${rupeesPerUsd(usdInr)}${live ? '' : ` on ${shortDate(state.usdInr.date)}`}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
         <GrowwStatus feed={groww} onRefresh={refreshGroww} />
-        <HoldingsCard tab={tab} onTab={setTab} holdings={state.holdings} usdInr={usdInr} summary={summary} live={live} />
+        <MarketClock />
       </div>
     </div>
   )
 }
 
-function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; view: View; onView: (v: View) => void; live: boolean }) {
+function Headline({ summary, view, onView }: { summary: PortfolioSummary; view: View; onView: (v: View) => void }) {
   const invested = SHOWN_TYPES.reduce((sum, t) => sum + summary.byType[t].invested, 0)
   const { amount, pct } = summary.gain
   const Trend = amount < 0 ? TrendingDown : TrendingUp
@@ -170,66 +181,26 @@ function Headline({ summary, view, onView, live }: { summary: PortfolioSummary; 
           ))}
         </div>
       </div>
-      <p className="mt-3 text-sm text-muted">Total value</p>
+      <p className="mt-4 text-sm text-muted">Total value</p>
       <p className="mt-1 text-[clamp(2.25rem,11vw,3.25rem)] leading-none font-bold tracking-tight whitespace-nowrap text-text tabular-nums">
         {whole}
         {fraction && <span className="text-[0.5em] font-semibold text-muted">{fraction}</span>}
       </p>
-      <p className={`mt-3 flex flex-wrap items-center gap-x-1.5 text-sm font-semibold tabular-nums ${toneOf(amount)}`}>
-        <Trend aria-hidden="true" className="size-4 shrink-0" />
-        <span>
+      {/* The return and what it is on, in one line: the sign and percentage are text, so colour is never the only cue. */}
+      <p className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm tabular-nums">
+        <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-1 font-semibold ${PILL_TONE(amount)}`}>
+          <Trend aria-hidden="true" className="size-3.5 shrink-0" />
           {signOf(amount)}
           {formatINR(Math.abs(amount))}
-          {pct !== null && ` (${signOf(amount)}${Math.abs(pct).toFixed(2)}%)`}
+          {pct !== null && ` (${Math.abs(pct).toFixed(2)}%)`}
         </span>
-        <span className="font-normal text-muted">on stocks and funds</span>
+        <span className="text-muted">on {formatINR(invested)} invested</span>
       </p>
-      <p className="mt-1 text-sm text-muted tabular-nums">{formatINR(invested)} invested</p>
-      <div className="mt-5 grid">
-        <Link
-          href={`/investments?add=${live ? 'us-stock' : 'in-stock'}`}
-          scroll={false}
-          className={`${addPill} bg-accent text-on-accent shadow-[0_8px_24px_-10px_color-mix(in_oklab,var(--accent)_70%,transparent)] hover:brightness-110`}
-        >
-          <Plus aria-hidden="true" className="size-4" />
-          Add investment
-        </Link>
-      </div>
     </div>
   )
 }
 
 const addPill = `inline-flex h-12 items-center justify-center gap-1.5 rounded-pill px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,filter,transform] active:scale-[0.97] ${focusRing}`
-
-function Tile({ label, children, tone = 'text-text' }: { label: string; children: ReactNode; tone?: string }) {
-  return (
-    <div className="min-w-0 rounded-2xl bg-surface p-3.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`mt-1 truncate text-[0.9375rem] font-semibold tabular-nums sm:text-lg ${tone}`}>{children}</dd>
-    </div>
-  )
-}
-
-// Stocks and funds only, so the return is not diluted by deposits held at principal.
-// Whole rupees so three tiles fit side by side on a phone.
-const rupees = (paise: number) => formatINR(Math.round(paise / 100) * 100)
-
-function StatTiles({ summary }: { summary: PortfolioSummary }) {
-  const market = (['in-stock', 'us-stock', 'mutual-fund'] as const).map(t => summary.byType[t])
-  const invested = market.reduce((s, t) => s + t.invested, 0)
-  const value = market.reduce((s, t) => s + t.value, 0)
-  const { amount, pct } = summary.gain
-  return (
-    <dl className="grid grid-cols-3 gap-2">
-      <Tile label="Invested">{rupees(invested)}</Tile>
-      <Tile label="Worth now">{rupees(value)}</Tile>
-      <Tile label="Return" tone={toneOf(amount)}>
-        {signOf(amount)}
-        {pct === null ? formatINR(Math.abs(amount)) : `${Math.abs(pct).toFixed(1)}%`}
-      </Tile>
-    </dl>
-  )
-}
 
 const STEP_GAP_MS = 2 * 86_400_000
 
@@ -258,8 +229,12 @@ function GrowthView({
   const what = TABS.find(t => t.value === tab)?.label ?? 'Value'
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {/* Which line this is: the chart follows the tab picked in Holdings. */}
+      <p className="text-sm text-muted">
+        <span className="font-semibold text-text">{what}</span> · {RANGE_NAME[range]}
+      </p>
       {points.length >= 2 ? (
-        <div className="pt-8">
+        <div className="pt-6">
           <LineChart
             series={[{ label: what, points, colorClass: 'text-accent' }]}
             ariaLabel={`${what}, ${RANGE_NAME[range]}`}
@@ -281,9 +256,6 @@ function GrowthView({
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted">
-        Showing {what.startsWith('US') ? what : what.toLowerCase()} only. Pick a tab in Holdings to see another.
-      </p>
     </div>
   )
 }
@@ -457,14 +429,14 @@ function MaturityNote({ fds, asOf }: { fds: FixedDeposit[]; asOf: string }) {
 }
 
 function GainLine({ gain, format }: { gain: Gain; format: (minor: number) => string }) {
-  // The sign and percentage are text, so colour is never the only cue.
+  // The sign and percentage are text, so colour is never the only cue. A span, as it sits inside the row's button.
   const pct = gain.pct === null ? '' : ` (${signOf(gain.amount)}${Math.abs(gain.pct).toFixed(1)}%)`
   return (
-    <p className={`mt-0.5 text-xs font-semibold tabular-nums ${toneOf(gain.amount)}`}>
+    <span className={`mt-0.5 block text-xs font-semibold whitespace-nowrap tabular-nums ${toneOf(gain.amount)}`}>
       {signOf(gain.amount)}
       {format(Math.abs(gain.amount))}
       {pct}
-    </p>
+    </span>
   )
 }
 
@@ -475,6 +447,7 @@ function HoldingsCard({
   usdInr,
   summary,
   live,
+  note,
 }: {
   tab: AssetType
   onTab: (t: AssetType) => void
@@ -482,6 +455,7 @@ function HoldingsCard({
   usdInr: number
   summary: PortfolioSummary
   live: boolean // Groww is connected: its Indian stocks can't be added by hand
+  note: string // where the prices and the dollar rate come from
 }) {
   const current = TABS.find(t => t.value === tab) ?? TABS[0]
   const shownHoldings = holdings.filter(h => h.kind === tab)
@@ -491,23 +465,24 @@ function HoldingsCard({
 
   return (
     <section aria-labelledby="holdings-heading" className="flex min-w-0 flex-col gap-4 rounded-card bg-surface p-5">
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <h2 id="holdings-heading" className="text-lg font-semibold text-text">
-          Holdings
-        </h2>
-        <div className="flex items-center gap-3">
-          <Amount paise={tabValue} className="whitespace-nowrap font-semibold text-text" />
-          {!groww && (
-            <Link
-              href={`/investments?add=${tab}`}
-              scroll={false}
-              className={`grid size-9 place-items-center rounded-full bg-accent text-on-accent ${focusRing}`}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              <span className="sr-only">Add to {current.label.toLowerCase()}</span>
-            </Link>
-          )}
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <div className="min-w-0">
+          {/* Focus lands here after a holding is removed, so it is never lost. */}
+          <h2 id="holdings-heading" tabIndex={-1} className="text-lg font-semibold text-text focus:outline-none">
+            Holdings
+          </h2>
+          <Amount paise={tabValue} className="block text-sm whitespace-nowrap text-muted" />
         </div>
+        {/* Groww's Indian stocks can't be added by hand, so from that tab Add opens a US stock. */}
+        <Link
+          href={`/investments?add=${groww ? 'us-stock' : tab}`}
+          scroll={false}
+          className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent transition-[filter,transform] hover:brightness-110 active:scale-[0.97] ${focusRing}`}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add
+          <span className="sr-only">{groww ? ' a US stock' : ` to ${current.label.toLowerCase()}`}</span>
+        </Link>
       </div>
       {/* Underlined tabs, as in the reference; one scrolling row on a phone. */}
       <div
@@ -529,18 +504,16 @@ function HoldingsCard({
           </button>
         ))}
       </div>
-      {tab === 'us-stock' && (
-        <p className="text-xs text-muted">US stocks are shown in dollars, with rupees beside them at 1 USD = {rupeesPerUsd(usdInr)}.</p>
-      )}
       {empty ? (
         <p className="py-6 text-center text-sm text-muted">{groww ? 'No Indian stocks in your Groww account.' : current.empty}</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="-mt-1 flex flex-col divide-y divide-border">
           {shownHoldings.map(h => (
             <HoldingRow key={h.id} h={h} usdInr={usdInr} />
           ))}
         </ul>
       )}
+      <p className="border-t border-border pt-3 text-xs text-muted">{note}</p>
     </section>
   )
 }
@@ -561,13 +534,17 @@ function Monogram({ text }: { text: string }) {
 }
 
 function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
-  const { state, setPrice, setGrowwPrice } = useOrby()
+  const { state, setPrice, setGrowwPrice, removeHolding } = useOrby()
+  const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const panelId = useId()
   const usd = h.kind === 'us-stock'
   const fmt = usd ? formatUSD : formatINR
   const native = holdingValue(h)
+  const cost = costOf(h)
   const inr = holdingInr(h, usdInr).value
   const unit = h.kind === 'mutual-fund' ? 'unit' : 'share'
   // Groww owns a Groww holding's quantity and cost; its price can still be typed in, and cleared back to Groww's.
@@ -585,86 +562,200 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-3 py-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <li className="min-w-0">
+      {/* The row itself opens the details and actions, so the list stays one clean line per holding. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          setOpen(o => !o)
+          setEditing(false)
+          setConfirming(false)
+        }}
+        className={`-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-2xl px-2 py-3.5 text-left transition-colors hover:bg-surface-2/60 ${focusRing}`}
+      >
         <Monogram text={h.symbol} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-text" title={h.name}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-text" title={h.name}>
             {h.name}
-          </p>
-          <p className="text-xs text-muted tabular-nums">
-            {qtyFmt.format(h.quantity)} {unit}s · bought at {fmt(h.buyPrice)}
-          </p>
-          <p className="text-xs text-muted tabular-nums">
-            Now {fmt(h.price)} a {unit} · {shortDate(h.priceDate)}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end text-right">
+          </span>
+          <span className="block truncate text-xs text-muted tabular-nums">
+            {qtyFmt.format(h.quantity)} {h.quantity === 1 ? unit : `${unit}s`} · {fmt(h.price)}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end text-right">
           {usd ? (
             <Amount cents={native} className="text-sm font-semibold whitespace-nowrap text-text" />
           ) : (
             <Amount paise={native} className="text-sm font-semibold whitespace-nowrap text-text" />
           )}
-          {usd && <span className="text-xs text-muted tabular-nums whitespace-nowrap">≈ {formatINR(inr)}</span>}
-          <GainLine gain={gainLoss(native, costOf(h))} format={fmt} />
+          <GainLine gain={gainLoss(native, cost)} format={fmt} />
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-4 shrink-0 text-muted transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {/* Opens by growing its row from 0fr to 1fr, so the height animates without measuring. */}
+      <div
+        id={panelId}
+        inert={!open}
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="mb-3.5 flex flex-col gap-3 rounded-2xl bg-bg p-3.5">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+              <Detail label="Bought at">
+                {fmt(h.buyPrice)} a {unit}
+              </Detail>
+              <Detail label={`Price on ${shortDate(h.priceDate)}`}>
+                {fmt(h.price)} a {unit}
+              </Detail>
+              <Detail label="Invested">{fmt(cost)}</Detail>
+              {usd && <Detail label="In rupees">≈ {formatINR(inr)}</Detail>}
+            </dl>
+            {editing ? (
+              priceFormFor({
+                id: `price-${h.id}`,
+                unit,
+                usd,
+                placeholder: fmt(h.price).replace(/[^0-9.,]/g, ''),
+                text,
+                error,
+                onText: v => {
+                  setText(v)
+                  setError('')
+                },
+                onSave: save,
+                onCancel: () => setEditing(false),
+              })
+            ) : confirming ? (
+              <div role="group" aria-labelledby={`remove-${h.id}`} className="sheet-confirm rounded-xl bg-danger/10 p-3">
+                <p id={`remove-${h.id}`} className="text-sm font-semibold text-text">
+                  Remove {h.name}?
+                </p>
+                <p className="mt-0.5 text-xs text-muted">It leaves your totals and charts. You can add it again any time.</p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setConfirming(false)}
+                    className={`h-9 flex-1 rounded-pill bg-surface-2 text-xs font-semibold text-text ${focusRing}`}
+                  >
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeHolding(h.id)
+                      document.getElementById('holdings-heading')?.focus()
+                    }}
+                    className={`h-9 flex-1 rounded-pill bg-danger text-xs font-semibold text-bg active:scale-[0.98] ${focusRing}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText('')
+                    setError('')
+                    setEditing(true)
+                  }}
+                  className={`${rowAction} bg-surface-2 text-text hover:brightness-110`}
+                >
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  Update price<span className="sr-only"> of {h.name}</span>
+                </button>
+                {ownPrice && (
+                  <button type="button" onClick={() => setGrowwPrice(h.id, null)} className={`${rowAction} text-muted hover:text-text`}>
+                    Use Groww’s price<span className="sr-only"> for {h.name}</span>
+                  </button>
+                )}
+                {!fromGroww && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(true)}
+                    className={`${rowAction} ml-auto text-danger hover:bg-danger/10`}
+                  >
+                    <Trash2 aria-hidden="true" className="size-3.5" />
+                    Remove<span className="sr-only"> {h.name}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-      {editing ? (
-        <form onSubmit={save} noValidate className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
-          <label htmlFor={`price-${h.id}`} className="text-xs font-medium text-muted">
-            Today&apos;s price a {unit} ({usd ? '$' : '₹'})
-          </label>
-          <div className="flex gap-2">
-            <input
-              id={`price-${h.id}`}
-              value={text}
-              onChange={e => {
-                setText(e.target.value)
-                setError('')
-              }}
-              inputMode="decimal"
-              autoFocus
-              placeholder={fmt(h.price).replace(/[^0-9.,]/g, '')}
-              className={`min-w-0 flex-1 rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`}
-            />
-            <button type="submit" className={`rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}>
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className={`rounded-pill bg-surface-2 px-3 text-sm font-medium text-text ${focusRing}`}
-            >
-              Cancel
-            </button>
-          </div>
-          <p role="alert" className="text-xs text-danger empty:hidden">
-            {error}
-          </p>
-        </form>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setText('')
-            setError('')
-            setEditing(true)
-          }}
-          className={`ml-14 self-start rounded-pill bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bg ${focusRing}`}
-        >
-          Update price<span className="sr-only"> of {h.name}</span>
-        </button>
-      )}
-      {ownPrice && !editing && (
-        <button
-          type="button"
-          onClick={() => setGrowwPrice(h.id, null)}
-          className={`-mt-1 ml-14 self-start text-xs font-medium text-muted underline underline-offset-2 hover:text-text ${focusRing}`}
-        >
-          Use Groww’s price again<span className="sr-only"> for {h.name}</span>
-        </button>
-      )}
     </li>
+  )
+}
+
+// A plain element, not a component made inside the row, so the input keeps focus while typing.
+function priceFormFor({
+  id,
+  unit,
+  usd,
+  placeholder,
+  text,
+  error,
+  onText,
+  onSave,
+  onCancel,
+}: {
+  id: string
+  unit: string
+  usd: boolean
+  placeholder: string
+  text: string
+  error: string
+  onText(v: string): void
+  onSave(e: FormEvent): void
+  onCancel(): void
+}) {
+  return (
+    <form onSubmit={onSave} noValidate className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-xs font-medium text-muted">
+        Today&apos;s price a {unit} ({usd ? '$' : '₹'})
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          value={text}
+          onChange={e => onText(e.target.value)}
+          inputMode="decimal"
+          autoFocus
+          placeholder={placeholder}
+          className={`min-w-0 flex-1 rounded-pill bg-surface-2 px-4 py-2 text-base text-text tabular-nums ${focusRing}`}
+        />
+        <button type="submit" className={`rounded-pill bg-accent px-4 text-sm font-semibold text-on-accent ${focusRing}`}>
+          Save
+        </button>
+        <button type="button" onClick={onCancel} className={`rounded-pill bg-surface-2 px-3 text-sm font-medium text-text ${focusRing}`}>
+          Cancel
+        </button>
+      </div>
+      <p role="alert" className="text-xs text-danger empty:hidden">
+        {error}
+      </p>
+    </form>
+  )
+}
+
+const rowAction = `inline-flex h-9 items-center gap-1.5 rounded-pill px-3.5 text-xs font-semibold transition-[background-color,filter,color] ${focusRing}`
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate font-semibold text-text tabular-nums">{children}</dd>
+    </div>
   )
 }
 

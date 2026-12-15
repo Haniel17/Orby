@@ -92,6 +92,7 @@ export type OrbyAction =
   | { type: 'addGoal'; id: string; today: string; entry: GoalInput }
   | { type: 'moveGoalMoney'; id: string; amount: number }
   | { type: 'removeGoal'; id: string }
+  | { type: 'removeHolding'; id: string }
   | { type: 'addSubscription'; id: string; entry: SubscriptionInput }
   | { type: 'removeCommitment'; id: string }
 
@@ -294,6 +295,10 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'moveGoalMoney':
       if (!Number.isSafeInteger(action.amount) || action.amount === 0) return state
       return { ...state, goals: state.goals.map(g => (g.id === action.id ? moveGoalMoney(g, action.amount) : g)) }
+    case 'removeHolding':
+      // Groww holdings are Groww's to change: they are rebuilt from Groww on every load.
+      if (action.id.startsWith('groww-')) return state
+      return { ...state, holdings: state.holdings.filter(h => h.id !== action.id) }
     case 'removeGoal':
       return { ...state, goals: state.goals.filter(g => g.id !== action.id) }
     case 'addSubscription':
@@ -390,6 +395,7 @@ export interface OrbyApi {
   addGoal(i: GoalInput): void
   moveGoalMoney(id: string, amount: number): void
   removeGoal(id: string): void
+  removeHolding(id: string): void
   addSubscription(i: SubscriptionInput): void
   removeCommitment(id: string): void
   // True when the first read found saved data that could not be used, so sample data is shown instead.
@@ -789,6 +795,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             addGoal: i => dispatch({ type: 'addGoal', id: newId(), today: todayISO(), entry: i }),
             moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),
             removeGoal: id => dispatch({ type: 'removeGoal', id }),
+            removeHolding: id => dispatch({ type: 'removeHolding', id }),
             addSubscription: entry => dispatch({ type: 'addSubscription', id: newId(), entry }),
             removeCommitment: id => dispatch({ type: 'removeCommitment', id }),
             saveError,
