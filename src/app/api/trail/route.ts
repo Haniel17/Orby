@@ -36,6 +36,9 @@ function shortName(name: string): string {
   return words.length > 1 ? `${words[0]} ${Array.from(words[words.length - 1])[0].toUpperCase()}.` : words[0]
 }
 
+// shortcut: pictures ride inside the leaderboard reply (~30 KB each); serve them from a cached URL once the board is long.
+const PICTURE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/
+
 async function payload(userId: string, day: string) {
   const [mine, board] = await Promise.all([
     db.query(
@@ -43,8 +46,9 @@ async function payload(userId: string, day: string) {
       [userId, day],
     ),
     db.query(
-      `select u."id", u."name", t."ms" from "user" u
+      `select u."id", u."name", t."ms", s."state"->'profile'->>'photo' as "photo" from "user" u
        left join "orby_trail" t on t."userId" = u."id" and t."day" = $1
+       left join "orby_state" s on s."userId" = u."id"
        order by t."ms" asc nulls last, u."createdAt" asc limit ${BOARD_MAX}`,
       [day],
     ),
@@ -59,7 +63,13 @@ async function payload(userId: string, day: string) {
     elapsed: row ? Math.round(Number(row.elapsed)) : 0,
     grid: { size, numbers: lastClue(puzzle) }, // what kind of day it is, shown before Start
     puzzle: row ? { size, clues } : null, // only once the clock is running
-    board: board.rows.map(r => ({ name: shortName(r.name ?? ''), ms: r.ms ?? null, me: r.id === userId })),
+    board: board.rows.map(r => ({
+      name: shortName(r.name ?? ''),
+      ms: r.ms ?? null,
+      me: r.id === userId,
+      // Only a picture the app itself made: a base64 image data URL, never a link that could load from elsewhere.
+      ...(typeof r.photo === 'string' && PICTURE.test(r.photo) ? { photo: r.photo } : {}),
+    })),
   }
 }
 

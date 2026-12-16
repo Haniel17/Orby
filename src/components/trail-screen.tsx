@@ -10,7 +10,7 @@ import { canStep, clock, lastClue, neighbours, solves, type Puzzle } from '@/lib
 // clock (api/trail). Before Start: the rules and today's leaderboard. While playing: the board. Once solved: the board
 // celebrates for a moment, then gives way to your result and the leaderboard, with a countdown to the next Trail.
 
-type Entry = { name: string; ms: number | null; me: boolean }
+type Entry = { name: string; ms: number | null; me: boolean; photo?: string }
 type Payload = {
   day: string
   started: boolean
@@ -532,12 +532,17 @@ function Leaderboard({ board, top }: { board: Entry[] | null; top?: ReactNode })
                 >
                   {rank ?? '–'}
                 </span>
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-full bg-pastel-4 text-xs font-semibold text-on-pastel"
-                >
-                  {initials(e.name)}
-                </span>
+                {e.photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a small data URL; next/image adds nothing here
+                  <img src={e.photo} alt="" className="size-9 shrink-0 rounded-full object-cover" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="grid size-9 shrink-0 place-items-center rounded-full bg-pastel-4 text-xs font-semibold text-on-pastel"
+                  >
+                    {initials(e.name)}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 truncate font-medium text-text">
                   {e.name}
                   {e.me && <span className="font-normal text-muted"> (you)</span>}

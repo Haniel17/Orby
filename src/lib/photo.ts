@@ -1,4 +1,5 @@
-// Profile pictures stay on this device: they are checked, shrunk and stored as a data URL. Nothing is uploaded.
+// Profile pictures are checked, shrunk to 256px and saved with the account as a data URL. Everyone signed in sees
+// them beside names on the Trail leaderboard (api/trail).
 export const PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp']
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024
 export const PHOTO_MAX_SIDE = 256

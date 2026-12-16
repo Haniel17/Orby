@@ -404,10 +404,10 @@ function ProfileHero() {
         <div className="absolute -bottom-16 left-1/4 size-48 rounded-full bg-pastel-3 opacity-70 blur-2xl" />
       </div>
       <div className="px-5 pb-5 md:px-6">
-        <div className="-mt-12 flex items-end justify-between gap-3">
+        <div className="-mt-16 flex items-end justify-between gap-3">
           <div className="relative">
             <div className="rounded-full p-1 ring-4 ring-surface">
-              <Avatar size={96} />
+              <Avatar size={128} />
             </div>
             <button
               type="button"
@@ -489,9 +489,7 @@ function ProfileHero() {
             </button>
           </div>
         )}
-        <p className="mt-0.5 text-sm text-muted">
-          {busy ? 'Preparing picture…' : 'Photo: JPEG, PNG or WebP up to 2 MB, kept on this device.'}
-        </p>
+        {busy && <p className="mt-0.5 text-sm text-muted">Preparing picture…</p>}
         {msg && (
           <p
             role={msg.tone === 'error' ? 'alert' : 'status'}
