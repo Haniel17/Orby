@@ -213,9 +213,17 @@ export function HomeDashboard() {
         </Link>
       </div>
 
-      {on('fitness') && <FitnessCard today={isoOf(today)} />}
-
-      {on('investments') && <MarketClock />}
+      {/* Side by side from 1024px. Market timings stay on Investments for phones, where Home is kept short. */}
+      <div className="grid gap-5 empty:hidden lg:grid-cols-2 [&>*]:min-w-0">
+        {on('fitness') && <FitnessCard today={isoOf(today)} />}
+        {on('investments') && (
+          <div
+            className={`hidden md:block [&>section]:flex [&>section]:h-full [&>section]:flex-col [&>section]:justify-between ${on('fitness') ? '' : 'lg:col-span-2'}`}
+          >
+            <MarketClock />
+          </div>
+        )}
+      </div>
 
       <Link
         href="/play"
@@ -402,13 +410,13 @@ function FitnessCard({ today }: { today: string }) {
   const progress = goalProgress(all, goal)
   const loggedToday = latest?.date === today
   return (
-    <section aria-labelledby="fitness-heading" className="rounded-card bg-surface p-5 md:p-6">
+    <section aria-labelledby="fitness-heading" className="flex flex-col rounded-card bg-surface p-5 md:p-6">
       <CardHeader
         id="fitness-heading"
         title="Fitness"
         action={<CardLink href="/fitness">{all.length > 0 ? 'See progress' : 'Open'}</CardLink>}
       />
-      <div className="mt-3 grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-end">
+      <div className="mt-3 grid flex-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-end lg:grid-cols-1 lg:content-between">
         <div className="flex min-w-0 flex-col gap-3">
           {latest ? (
             <div>
