@@ -46,6 +46,9 @@ const monthly = (s: OrbyState, groups: string[]) =>
 const count = (n: number, one: string, many: string) => (n === 0 ? `No ${many} yet` : `${n} ${n === 1 ? one : many}`)
 
 // The icon and one live line each hub button shows.
+// Each section keeps one pastel for its icon, cycling through the four, as Home's tiles do.
+const TONES = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
+
 const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string }> = {
   '/finance/transactions': { Icon: ArrowLeftRight, line: s => count(s.txns.length, 'entry', 'entries') },
   '/finance/accounts': {
@@ -71,25 +74,28 @@ export function FinanceHub() {
   // The last tile stretches over whatever its row leaves empty: two columns on phones, three from 768px.
   const lastSpan = `${sections.length % 2 === 1 ? 'col-span-2' : ''} ${['md:col-span-1', 'md:col-span-3', 'md:col-span-2'][sections.length % 3]}`
   return (
-    <nav aria-label="Finance sections">
-      <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+    <nav aria-labelledby="finance-sections-heading" className="flex flex-col gap-3">
+      <h2 id="finance-sections-heading" className="text-lg font-semibold text-text">
+        Everything in Finance
+      </h2>
+      <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
         {sections.map((s, i) => {
           const { Icon, line } = DETAIL[s.href]
           return (
             <li key={s.href} className={`min-w-0 ${i === sections.length - 1 ? lastSpan : ''}`}>
               <Link
                 href={s.href}
-                className="flex h-full min-w-0 flex-col gap-3 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="group flex h-full min-w-0 flex-col gap-4 rounded-card bg-surface p-4 transition-[translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgb(0_0_0/0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] md:p-5"
               >
                 <span className="flex items-center justify-between">
-                  <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-text">
+                  <span className={`grid size-11 place-items-center rounded-2xl text-on-pastel ${TONES[i % TONES.length]}`}>
                     <Icon aria-hidden="true" className="size-5" />
                   </span>
-                  <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+                  <ChevronRight aria-hidden="true" className="size-4 text-muted transition-transform group-hover:translate-x-0.5" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-text">{s.label}</span>
-                  <span className="block truncate text-xs text-muted tabular-nums">{line(state)}</span>
+                  <span className="block truncate font-semibold text-text">{s.label}</span>
+                  <span className="mt-0.5 block truncate text-sm text-muted tabular-nums">{line(state)}</span>
                 </span>
               </Link>
             </li>

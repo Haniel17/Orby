@@ -98,12 +98,12 @@ export function FinanceScreen() {
   // Net worth and the three entries, the bank cards, anything billing soon, then one tile per section.
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <h1 className="sr-only">Finance</h1>
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Finance</h1>
+        <p className="mt-1 text-sm text-muted">Your money, cards and everything due.</p>
+      </div>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
-        <div className="flex min-w-0 flex-col gap-6">
-          <NetWorthHeader />
-          <QuickActions />
-        </div>
+        <NetWorthHeader />
         <MyCards selectedId={selectedId} onSelect={setSelectedId} hidden={hidden} setHidden={setHidden} />
       </div>
       <SubscriptionReminders />
@@ -195,17 +195,25 @@ function NetWorthHeader() {
   const fraction = dot === -1 ? '' : text.slice(dot)
 
   return (
-    <section aria-labelledby="net-worth-heading" className="min-w-0">
-      <div className="flex items-start justify-between gap-3">
+    // Always dark, like Home's hero: the one figure the page is about, with its breakdown and the three entries inside.
+    <section
+      aria-labelledby="net-worth-heading"
+      className="relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-card bg-[#1c1d1a] p-5 text-[#f4f1ea] md:p-6"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_80%_at_85%_10%,rgba(150,170,140,0.35),transparent_60%),radial-gradient(90%_70%_at_30%_120%,rgba(90,110,90,0.45),transparent_65%)]"
+      />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="net-worth-heading" className="text-sm font-medium text-muted">
+          <h2 id="net-worth-heading" className="text-sm font-medium opacity-80">
             Net worth
           </h2>
-          <p className="mt-1.5 text-[clamp(2.25rem,11vw,3.25rem)] leading-none font-bold tracking-tight whitespace-nowrap text-text tabular-nums">
+          <p className="mt-1.5 text-[clamp(2.25rem,11vw,3.25rem)] leading-none font-bold tracking-tight whitespace-nowrap tabular-nums">
             {whole}
-            {fraction && <span className="text-[0.5em] font-semibold text-muted">{fraction}</span>}
+            {fraction && <span className="text-[0.5em] font-semibold opacity-60">{fraction}</span>}
           </p>
-          <p className="mt-3 text-xs text-muted">
+          <p className="mt-3 text-xs opacity-70">
             USD rate {state.usdInr.rate.toFixed(2)} · {longDate.format(new Date(`${state.usdInr.date}T00:00:00Z`))}
           </p>
         </div>
@@ -214,25 +222,26 @@ function NetWorthHeader() {
           aria-expanded={open}
           aria-controls="net-worth-breakdown"
           onClick={() => setOpen(v => !v)}
-          className="grid size-11 shrink-0 place-items-center rounded-pill bg-surface text-text transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="grid size-11 shrink-0 place-items-center rounded-pill bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea]"
         >
           <span className="sr-only">{open ? 'Hide breakdown' : 'Show breakdown'}</span>
           <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
-      <div id="net-worth-breakdown" hidden={!open} className="mt-4 rounded-card bg-surface p-5 text-text">
-        <ul className="flex flex-col divide-y divide-border">
+      <div id="net-worth-breakdown" hidden={!open} className="relative rounded-2xl bg-white/8 px-4 py-2">
+        <ul className="flex flex-col divide-y divide-white/15">
           {rows.map(r => (
             <li key={r.label} className="flex min-w-0 items-center justify-between gap-4 py-2.5 text-sm">
-              <span className="text-muted">{r.label}</span>
-              <span className={`text-right font-semibold tabular-nums ${r.danger ? 'text-danger' : ''}`}>{r.value}</span>
+              <span className="opacity-75">{r.label}</span>
+              <span className={`text-right font-semibold tabular-nums ${r.danger ? 'text-[#f2a39a]' : ''}`}>{r.value}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-muted">
+        <p className="mt-1 mb-2 text-xs opacity-70">
           Fixed deposits at principal. US stocks converted at the rate above. As of {longDate.format(today)}.
         </p>
       </div>
+      <QuickActions />
     </section>
   )
 }
@@ -246,15 +255,15 @@ const ACTIONS: { href: string; label: string; sr?: string; Icon: LucideIcon }[] 
 // Pills with an icon disc, three across as in the reference.
 function QuickActions() {
   return (
-    <nav aria-label="Quick actions" className="grid grid-cols-3 gap-2">
+    <nav aria-label="Quick actions" className="relative grid grid-cols-3 gap-2">
       {ACTIONS.map(({ href, label, sr, Icon }) => (
         <Link
           key={href}
           href={href}
           scroll={false}
-          className="flex h-12 min-w-0 items-center gap-1.5 rounded-pill bg-surface py-1 pr-2 pl-1 text-[0.8125rem] font-semibold whitespace-nowrap text-text min-[400px]:gap-2 min-[400px]:pr-4 min-[400px]:text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl bg-white/10 px-1 py-3 text-[0.8125rem] font-semibold transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea] sm:text-sm"
         >
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent min-[400px]:size-10">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f4f1ea] text-[#1c1d1a]">
             <Icon aria-hidden="true" className="size-4" />
           </span>
           <span className="min-w-0 truncate">
@@ -319,7 +328,19 @@ export function MyCards({
           <p className="mt-1 text-center text-xs text-muted">Tap a card to add money spent or received</p>
         </>
       ) : (
-        <p className="rounded-card bg-surface p-5 text-sm text-muted">No accounts yet.</p>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className={`flex min-h-40 w-full flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed border-border p-5 text-sm text-muted transition-colors hover:border-text hover:text-text ${cardFocus}`}
+        >
+          <span aria-hidden="true" className="grid size-11 place-items-center rounded-2xl bg-pastel-3 text-on-pastel">
+            <Plus className="size-5" />
+          </span>
+          <span>
+            <span className="block font-semibold text-text">Add your first card</span>
+            Bank accounts and cards show here, last 4 digits only.
+          </span>
+        </button>
       )}
       <CardActionSheet account={accounts.find(a => a.id === opened) ?? null} hidden={hidden} onClose={() => setOpened(null)} />
       <AddAccountSheet open={adding} onClose={() => setAdding(false)} />
