@@ -13,6 +13,7 @@ import {
   CreditCard,
   Download,
   Gauge,
+  Gift,
   HandCoins,
   LineChart,
   LogOut,
@@ -467,6 +468,7 @@ const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; 
   { key: 'tasks', label: 'Tasks', hint: 'Shows Tasks, the checklist and task progress', Icon: ListChecks, tone: 'bg-pastel-2' },
   { key: 'goals', label: 'Savings goals', hint: 'Shows goals in Finance and on Home', Icon: Target, tone: 'bg-pastel-1' },
   { key: 'fitness', label: 'Fitness', hint: 'Shows the weight log and its graph on Home', Icon: Activity, tone: 'bg-pastel-3' },
+  { key: 'wishlist', label: 'Wishlist', hint: 'Shows your wishlist and its note on Home', Icon: Gift, tone: 'bg-pastel-1' },
   { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',

@@ -7,6 +7,7 @@ import type { Category } from './types'
 import { guessBank } from './accounts'
 import { BUDGET_CATEGORIES } from './goals'
 import { validKg } from './fitness'
+import { checkWishInput, safeLink } from './wishlist'
 
 export const KEY = 'orby:v1'
 // Kept once when saved data cannot be read, so a corrupt blob is never the only copy.
@@ -41,6 +42,22 @@ const DEBT_KINDS = ['loan', 'credit-card', 'emi']
 
 const isAccount = (a: unknown) =>
   isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance) && (a.bank === undefined || isStr(a.bank))
+// A stored wish passes the same checks as a typed one, and its link must already be in safe form.
+const isWish = (w: unknown) =>
+  isObj(w) &&
+  isStr(w.id) &&
+  isDate(w.added) &&
+  [1, 2, 3].includes(w.priority as number) &&
+  (w.bought === undefined || w.bought === true) &&
+  (w.link === undefined || (isStr(w.link) && safeLink(w.link as string) === w.link)) &&
+  isStr(w.name) &&
+  checkWishInput({
+    name: w.name as string,
+    priority: w.priority as 1,
+    price: w.price as number | undefined,
+    link: w.link as string | undefined,
+  }) === null &&
+  (w.name as string).trim() === w.name
 const isGoal = (g: unknown) =>
   isObj(g) && isStr(g.id) && isStr(g.name) && isNum(g.target) && isNum(g.saved) && (g.due === undefined || isDate(g.due))
 const isBudgets = (b: unknown) =>
@@ -136,7 +153,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     isObj(x.modules) &&
     isBool(x.modules.debts) &&
     isBool(x.modules.investments) &&
-    (['work', 'tasks', 'planner', 'goals', 'fitness'] as const).every(
+    (['work', 'tasks', 'planner', 'goals', 'fitness', 'wishlist'] as const).every(
       k => (x.modules as Obj)[k] === undefined || isBool((x.modules as Obj)[k]),
     ) &&
     isObj(x.lastAccountByCategory) &&
@@ -156,6 +173,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.holidays === undefined || all(x.holidays, isDate)) &&
     (x.weights === undefined || all(x.weights, w => isObj(w) && isDate(w.date) && validKg(w.kg as number))) &&
     (x.weightGoal === undefined || validKg(x.weightGoal as number)) &&
+    (x.wishlist === undefined || all(x.wishlist, isWish)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

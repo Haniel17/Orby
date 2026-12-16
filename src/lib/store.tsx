@@ -16,6 +16,7 @@ import {
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { logWeight, validKg } from './fitness'
+import { checkWishInput, toWish, type WishInput } from './wishlist'
 import {
   applyPurchase,
   applySale,
@@ -106,6 +107,10 @@ export type OrbyAction =
   | { type: 'logWeight'; date: string; kg: number }
   | { type: 'removeWeight'; date: string }
   | { type: 'setWeightGoal'; kg: number | undefined }
+  | { type: 'addWish'; id: string; today: string; input: WishInput }
+  | { type: 'updateWish'; id: string; input: WishInput }
+  | { type: 'toggleWishBought'; id: string }
+  | { type: 'removeWish'; id: string }
   | { type: 'withdrawSaleCash'; kind: Holding['kind'] }
   | { type: 'setPrice'; id: string; today: string; price: number }
   | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
@@ -323,6 +328,28 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'setWeightGoal':
       if (action.kg !== undefined && !validKg(action.kg)) return state
       return { ...state, weightGoal: action.kg }
+    case 'addWish':
+      if (checkWishInput(action.input)) return state
+      return { ...state, wishlist: [...(state.wishlist ?? []), toWish(action.id, action.today, action.input)] }
+    case 'updateWish': {
+      const old = state.wishlist?.find(w => w.id === action.id)
+      if (!old || checkWishInput(action.input)) return state
+      const next = { ...toWish(old.id, old.added, action.input), ...(old.bought ? { bought: true as const } : {}) }
+      return { ...state, wishlist: state.wishlist!.map(w => (w.id === action.id ? next : w)) }
+    }
+    case 'toggleWishBought':
+      return {
+        ...state,
+        wishlist: (state.wishlist ?? []).map(w => {
+          if (w.id !== action.id) return w
+          if (!w.bought) return { ...w, bought: true as const }
+          const rest = { ...w }
+          delete rest.bought
+          return rest
+        }),
+      }
+    case 'removeWish':
+      return { ...state, wishlist: (state.wishlist ?? []).filter(w => w.id !== action.id) }
     case 'withdrawSaleCash': {
       const sales = state.sales ?? []
       const of = (k: Holding['kind']) => k === action.kind
@@ -460,6 +487,10 @@ export interface OrbyApi {
   logWeight(date: string, kg: number): void
   removeWeight(date: string): void
   setWeightGoal(kg: number | undefined): void
+  addWish(input: WishInput): void
+  updateWish(id: string, input: WishInput): void
+  toggleWishBought(id: string): void
+  removeWish(id: string): void
   withdrawSaleCash(kind: Holding['kind']): void
   setPrice(holdingId: string, price: number): void
   setGrowwPrice(holdingId: string, price: number | null): void
@@ -867,6 +898,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             logWeight: (date, kg) => dispatch({ type: 'logWeight', date, kg }),
             removeWeight: date => dispatch({ type: 'removeWeight', date }),
             setWeightGoal: kg => dispatch({ type: 'setWeightGoal', kg }),
+            addWish: input => dispatch({ type: 'addWish', id: newId(), today: todayISO(), input }),
+            updateWish: (id, input) => dispatch({ type: 'updateWish', id, input }),
+            toggleWishBought: id => dispatch({ type: 'toggleWishBought', id }),
+            removeWish: id => dispatch({ type: 'removeWish', id }),
             withdrawSaleCash: kind => dispatch({ type: 'withdrawSaleCash', kind }),
             setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
             setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),

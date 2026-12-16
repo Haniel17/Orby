@@ -13,6 +13,7 @@ import {
   ChartLine,
   Clock,
   Gauge,
+  Gift,
   House,
   ListChecks,
   Menu,
@@ -44,6 +45,7 @@ const MAIN: Item[] = [
 const MORE: Item[] = [
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
   { href: '/fitness', label: 'Fitness', Icon: Activity, module: 'fitness' },
+  { href: '/wishlist', label: 'Wishlist', Icon: Gift, module: 'wishlist' },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
@@ -284,6 +286,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       : []),
     // The latest weigh-in, or a nudge when today has none.
     ...(on('fitness') ? [{ href: '/fitness', label: 'Fitness', Icon: Activity, detail: weighDetail(orby?.state.weights) }] : []),
+    ...(on('wishlist') ? [{ href: '/wishlist', label: 'Wishlist', Icon: Gift, detail: wishDetail(orby?.state.wishlist) }] : []),
     ...FINANCE_SECTIONS.filter(s => FINANCE_ICON[s.href] && on(s.module)).map(s => ({
       href: s.href,
       label: s.label,
@@ -349,4 +352,9 @@ const weighDetail = (ws: { date: string; kg: number }[] | undefined) => {
   if (!ws) return undefined
   const last = ws[ws.length - 1]
   return last?.date === localToday().toISOString().slice(0, 10) ? `${last.kg.toFixed(1)} kg` : 'Log today'
+}
+
+const wishDetail = (ws: { bought?: true }[] | undefined) => {
+  const open = ws?.filter(w => !w.bought).length
+  return open ? `${open} to buy` : undefined
 }

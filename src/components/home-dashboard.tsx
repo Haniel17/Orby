@@ -19,6 +19,7 @@ import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
 import { changeText, kgText, QuickLog, WeightChart } from '@/components/fitness-screen'
+import { WishNote } from '@/components/wishlist-screen'
 import { MarketClock } from '@/components/market-clock'
 import { changeOver, goalProgress, streak, weighsSince } from '@/lib/fitness'
 import { Amount } from '@/components/money'
@@ -241,10 +242,11 @@ export function HomeDashboard() {
 
       <SubscriptionReminders />
 
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 [&>section]:h-full">
+      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
         {on('planner') && <TodayCard today={today} />}
         {on('tasks') && <ChecklistCard now={localNow(now)} />}
         <ComingUpCard today={today} />
+        {on('wishlist') && <WishNote />}
       </div>
     </div>
   )

@@ -19,6 +19,7 @@ export const config = {
     '/planner/:path*',
     '/tasks/:path*',
     '/fitness/:path*',
+    '/wishlist/:path*',
     '/menu/:path*',
     '/play/:path*',
   ],
