@@ -8,6 +8,7 @@ import { guessBank } from './accounts'
 import { BUDGET_CATEGORIES } from './goals'
 import { validKg } from './fitness'
 import { checkWishInput, safeLink } from './wishlist'
+import { isTimeZone } from './reminders'
 
 export const KEY = 'orby:v1'
 // Kept once when saved data cannot be read, so a corrupt blob is never the only copy.
@@ -174,6 +175,8 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.weights === undefined || all(x.weights, w => isObj(w) && isDate(w.date) && validKg(w.kg as number))) &&
     (x.weightGoal === undefined || validKg(x.weightGoal as number)) &&
     (x.wishlist === undefined || all(x.wishlist, isWish)) &&
+    (x.timezone === undefined || isTimeZone(x.timezone)) &&
+    (x.emailReminders === undefined || x.emailReminders === false) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

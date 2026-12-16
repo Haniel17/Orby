@@ -1,3 +1,10 @@
 {
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "schedules": {
+    "reminder-emails": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/reminders",
+      "requestMethod": "GET"
+    }
+  }
 }

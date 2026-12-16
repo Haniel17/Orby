@@ -22,3 +22,7 @@ create table "orby_trail" ("userId" text not null references "user" ("id") on de
 -- half only. Used by the admin page (src/lib/passkey.ts, which also creates this table if missing).
 -- The name is from when only the admin page used it; it holds live data, so it was kept.
 create table "orby_admin_passkey" ("id" text not null primary key, "userId" text not null references "user" ("id") on delete cascade, "rpId" text not null, "publicKey" bytea not null, "counter" bigint not null default 0, "transports" text[], "createdAt" timestamptz not null default now());
+
+-- Reminder emails already sent (src/app/api/reminders/route.ts, which also creates this table if missing), one row per
+-- reminder key, so each reminder goes out once. Rows older than 60 days are cleared by that route.
+create table "orby_email_sent" ("userId" text not null references "user" ("id") on delete cascade, "key" text not null, "sentAt" timestamptz not null default now(), primary key ("userId", "key"));

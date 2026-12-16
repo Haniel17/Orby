@@ -53,6 +53,10 @@ export interface OrbyState {
   weightGoal?: number
   // Things to buy, in the order added; absent before the wishlist existed.
   wishlist?: Wish[]
+  // The device's IANA zone (e.g. Asia/Kolkata), so emails go out at this person's own clock time.
+  timezone?: string
+  // false turns reminder emails off; absent means on.
+  emailReminders?: false
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets

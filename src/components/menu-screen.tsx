@@ -154,14 +154,7 @@ export function MenuScreen() {
             </Group>
           )}
           <Group id="notifications" title="Notifications">
-            <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
-              <Tile Icon={Bell} tone="bg-pastel-1" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-text">Reminders</span>
-                <span className="block text-sm text-muted">Bills, goals and tasks by email</span>
-              </span>
-              <span className="shrink-0 rounded-pill bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">Soon</span>
-            </div>
+            <EmailRemindersRow />
           </Group>
           <Group id="account" title="Account">
             <AdminRow />
@@ -188,6 +181,65 @@ function AdminRow() {
   }, [])
   if (!owner) return null
   return <LinkRow href="/menu/admin" Icon={Sparkle} tone="bg-pastel-1" label="Admin" detail="Everyone using Orby · Face ID or Touch ID" />
+}
+
+// Reminder emails (api/reminders) go only to a confirmed address; until then this row offers the confirmation link.
+function EmailRemindersRow() {
+  const { state, setEmailReminders } = useOrby()
+  const { data } = authClient.useSession()
+  const [link, setLink] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const on = state.emailReminders !== false
+  const unconfirmed = data !== null && data !== undefined && !data.user.emailVerified
+  async function sendLink() {
+    if (!data) return
+    setLink('sending')
+    const r = await authClient.sendVerificationEmail({ email: data.user.email, callbackURL: '/menu' })
+    setLink(r.error ? 'error' : 'sent')
+  }
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+      <Tile Icon={Bell} tone="bg-pastel-1" />
+      <div className="min-w-0 flex-1">
+        <p id="email-reminders" className="font-semibold text-text">
+          Email reminders
+        </p>
+        <p className="text-sm text-muted">
+          {unconfirmed
+            ? `Confirm ${data.user.email} to get them.`
+            : 'Task reminders, bills before they’re due, and a 7 am plan for your day.'}
+        </p>
+        {unconfirmed && on && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" aria-live="polite">
+            <button
+              type="button"
+              disabled={link === 'sending' || link === 'sent'}
+              onClick={sendLink}
+              className={`min-h-9 rounded-pill bg-surface-2 px-3.5 font-semibold text-text disabled:opacity-60 ${focusRing}`}
+            >
+              {link === 'sending' ? 'Sending…' : link === 'sent' ? 'Link sent' : 'Send confirmation link'}
+            </button>
+            {link === 'sent' && <span className="text-muted">Check your inbox, and spam too.</span>}
+            {link === 'error' && <span className="text-danger">Couldn’t send it. Try again in a minute.</span>}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="email-reminders"
+        onClick={() => setEmailReminders(!on)}
+        className={`relative h-7 w-12 shrink-0 self-start rounded-pill transition-colors duration-300 ${on ? 'bg-accent' : 'bg-surface-2'} ${focusRing}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute top-0.5 left-0.5 size-6 rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            on ? 'translate-x-5 bg-on-accent' : 'translate-x-0 bg-muted'
+          }`}
+        />
+      </button>
+    </div>
+  )
 }
 
 function AccountRow() {

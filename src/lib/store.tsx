@@ -17,6 +17,7 @@ import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { logWeight, validKg } from './fitness'
 import { checkWishInput, toWish, type WishInput } from './wishlist'
+import { isTimeZone } from './reminders'
 import {
   applyPurchase,
   applySale,
@@ -52,6 +53,8 @@ export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
   | { type: 'reset'; today: Date }
   | { type: 'setTheme'; theme: Theme }
+  | { type: 'setTimezone'; timezone: string }
+  | { type: 'setEmailReminders'; on: boolean }
   | {
       type: 'addExpense'
       id: string
@@ -143,6 +146,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return { ...emptyState(action.today, state.profile), theme: state.theme }
     case 'setTheme':
       return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
+    case 'setTimezone':
+      return isTimeZone(action.timezone) ? { ...state, timezone: action.timezone } : state
+    case 'setEmailReminders': {
+      const next = { ...state }
+      if (action.on) delete next.emailReminders
+      else next.emailReminders = false
+      return next
+    }
     case 'addExpense':
       if (!validMoney(action.amount) || !validDate(action.date, action.today)) return state
       return {
@@ -475,6 +486,7 @@ export interface OrbyApi {
   setName(name: string): void
   startFresh(): void
   setTheme(theme: Theme): void
+  setEmailReminders(on: boolean): void
   addTask(i: TaskInput): void
   updateTask(id: string, i: TaskInput): void
   toggleTask(id: string): void
@@ -779,6 +791,14 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     }
   }, [adopt])
 
+  // Reminder emails go out at this person's own clock time, so the account keeps the zone of the device last used.
+  const loaded = state !== null
+  const zone = state?.timezone
+  useEffect(() => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (loaded && tz && tz !== zone) dispatch({ type: 'setTimezone', timezone: tz })
+  }, [loaded, zone])
+
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {
     const onVisibility = (e: Event) => {
@@ -887,6 +907,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setName: name => dispatch({ type: 'setName', name }),
             startFresh: () => dispatch({ type: 'reset', today: localToday() }),
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
+            setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
             addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
             toggleTask: id => dispatch({ type: 'toggleTask', id }),
