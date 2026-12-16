@@ -18,6 +18,10 @@
   --success: #2e7a3f;
   --warning: #8a5a00;
   --border: rgba(20, 20, 20, 0.09);
+  /* Edges (globals.css, "Edges"): a hairline round every surface, a lit top on raised controls, a soft lift under cards. */
+  --edge: rgba(20, 20, 20, 0.055);
+  --edge-hi: rgba(255, 255, 255, 0.7);
+  --lift: 0 1px 2px rgba(60, 45, 20, 0.05), 0 6px 16px -10px rgba(60, 45, 20, 0.12);
   --radius-card: 24px;
   --radius-pill: 999px;
   --header-from: #f7e3a6;
@@ -46,6 +50,9 @@
   --success: #7fd49a;
   --warning: #f2c264;
   --border: rgba(244, 239, 227, 0.09);
+  --edge: rgba(244, 239, 227, 0.07);
+  --edge-hi: rgba(244, 239, 227, 0.06);
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 18px -12px rgba(0, 0, 0, 0.6);
   --mark-fold-1: #a39b8b;
   --mark-fold-2: #6b655a;
 }
@@ -63,6 +70,9 @@
     --success: #7fd49a;
     --warning: #f2c264;
     --border: rgba(244, 239, 227, 0.09);
+    --edge: rgba(244, 239, 227, 0.07);
+    --edge-hi: rgba(244, 239, 227, 0.06);
+    --lift: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 18px -12px rgba(0, 0, 0, 0.6);
     --mark-fold-1: #a39b8b;
     --mark-fold-2: #6b655a;
   }
@@ -83,6 +93,9 @@
   --success: #34d27f;
   --warning: #f5b94a;
   --border: rgba(255, 255, 255, 0.07);
+  --edge: rgba(255, 255, 255, 0.07);
+  --edge-hi: rgba(255, 255, 255, 0.05);
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 18px -12px rgba(0, 0, 0, 0.7);
   --mark-fold-1: #8b8b8b;
   --mark-fold-2: #4a4a4a;
 }
