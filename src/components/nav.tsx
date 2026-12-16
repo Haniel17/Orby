@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Mark } from '@/components/mark'
 import {
+  Activity,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react'
 import { FINANCE_SECTIONS } from '@/components/finance-tabs'
 import { slideNext } from '@/components/page-transition'
+import { localToday } from '@/lib/money'
 import { useOrbyOptional } from '@/lib/store'
 import type { ModuleKey } from '@/lib/sample-data'
 
@@ -41,6 +43,7 @@ const MAIN: Item[] = [
 // On phones these live in the pull-out menu; from 768px they sit in the side menu.
 const MORE: Item[] = [
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
+  { href: '/fitness', label: 'Fitness', Icon: Activity, module: 'fitness' },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
@@ -279,6 +282,8 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           },
         ]
       : []),
+    // The latest weigh-in, or a nudge when today has none.
+    ...(on('fitness') ? [{ href: '/fitness', label: 'Fitness', Icon: Activity, detail: weighDetail(orby?.state.weights) }] : []),
     ...FINANCE_SECTIONS.filter(s => FINANCE_ICON[s.href] && on(s.module)).map(s => ({
       href: s.href,
       label: s.label,
@@ -338,4 +343,10 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       </ul>
     </dialog>
   )
+}
+
+const weighDetail = (ws: { date: string; kg: number }[] | undefined) => {
+  if (!ws) return undefined
+  const last = ws[ws.length - 1]
+  return last?.date === localToday().toISOString().slice(0, 10) ? `${last.kg.toFixed(1)} kg` : 'Log today'
 }

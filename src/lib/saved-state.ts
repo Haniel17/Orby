@@ -6,6 +6,7 @@ import { isIsoDate, isTime } from './schedule'
 import type { Category } from './types'
 import { guessBank } from './accounts'
 import { BUDGET_CATEGORIES } from './goals'
+import { validKg } from './fitness'
 
 export const KEY = 'orby:v1'
 // Kept once when saved data cannot be read, so a corrupt blob is never the only copy.
@@ -135,7 +136,9 @@ function isOrbyState(x: unknown): x is OrbyState {
     isObj(x.modules) &&
     isBool(x.modules.debts) &&
     isBool(x.modules.investments) &&
-    (['work', 'tasks', 'planner', 'goals'] as const).every(k => (x.modules as Obj)[k] === undefined || isBool((x.modules as Obj)[k])) &&
+    (['work', 'tasks', 'planner', 'goals', 'fitness'] as const).every(
+      k => (x.modules as Obj)[k] === undefined || isBool((x.modules as Obj)[k]),
+    ) &&
     isObj(x.lastAccountByCategory) &&
     all(x.accounts, isAccount) &&
     all(x.txns, isTxn) &&
@@ -151,6 +154,8 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.goals === undefined || all(x.goals, isGoal)) &&
     (x.sales === undefined || all(x.sales, isSale)) &&
     (x.holidays === undefined || all(x.holidays, isDate)) &&
+    (x.weights === undefined || all(x.weights, w => isObj(w) && isDate(w.date) && validKg(w.kg as number))) &&
+    (x.weightGoal === undefined || validKg(x.weightGoal as number)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

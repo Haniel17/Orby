@@ -1,5 +1,6 @@
 import { holdingValue, localToday } from './money'
 import type { Sale } from './investing'
+import type { Weigh } from './fitness'
 import type {
   Account,
   Budgets,
@@ -21,8 +22,10 @@ export type Theme = 'system' | 'light' | 'dark'
 export const THEMES: Theme[] = ['system', 'light', 'dark']
 
 // Parts of the app a person can switch off. The newer ones are optional: missing means on, so older saves load unchanged.
-export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals'
-export type Modules = { debts: boolean; investments: boolean } & Partial<Record<'work' | 'tasks' | 'planner' | 'goals', boolean>>
+export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness'
+export type Modules = { debts: boolean; investments: boolean } & Partial<
+  Record<'work' | 'tasks' | 'planner' | 'goals' | 'fitness', boolean>
+>
 export const moduleOn = (modules: Modules, key: ModuleKey) => modules[key] !== false
 
 export interface OrbyState {
@@ -44,6 +47,9 @@ export interface OrbyState {
   sales?: Sale[]
   // Days off from the work schedule (YYYY-MM-DD): no shift starts on them.
   holidays?: string[]
+  // Daily weigh-ins, oldest first, and the weight aimed for (kg); absent before fitness existed.
+  weights?: Weigh[]
+  weightGoal?: number
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets

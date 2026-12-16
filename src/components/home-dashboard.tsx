@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Bell,
   Check,
+  Flame,
   Landmark,
   PiggyBank,
   Puzzle,
@@ -17,7 +18,9 @@ import {
 import { Avatar } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
+import { changeText, kgText, QuickLog, WeightChart } from '@/components/fitness-screen'
 import { MarketClock } from '@/components/market-clock'
+import { changeOver, goalProgress, streak, weighsSince } from '@/lib/fitness'
 import { Amount } from '@/components/money'
 import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
 import { CATEGORY_LABEL } from '@/lib/categories'
@@ -210,6 +213,8 @@ export function HomeDashboard() {
         </Link>
       </div>
 
+      {on('fitness') && <FitnessCard today={isoOf(today)} />}
+
       {on('investments') && <MarketClock />}
 
       <Link
@@ -381,6 +386,75 @@ function InAndOut({ months }: { months: { key: string; income: number; spent: nu
         </span>
       ))}
     </span>
+  )
+}
+
+// Weight at a glance: the latest weigh-in, its month's change, the streak and goal, and the month's line, which a
+// pointer or finger can run along. Until today is logged it carries the one-row weigh-in, so Home is enough most days.
+function FitnessCard({ today }: { today: string }) {
+  const { state } = useOrby()
+  const all = state.weights ?? []
+  const latest = all[all.length - 1]
+  const month = weighsSince(all, today, 30)
+  const moved = changeOver(all, today, 30)
+  const days = streak(all, today)
+  const goal = state.weightGoal
+  const progress = goalProgress(all, goal)
+  const loggedToday = latest?.date === today
+  return (
+    <section aria-labelledby="fitness-heading" className="rounded-card bg-surface p-5 md:p-6">
+      <CardHeader
+        id="fitness-heading"
+        title="Fitness"
+        action={<CardLink href="/fitness">{all.length > 0 ? 'See progress' : 'Open'}</CardLink>}
+      />
+      <div className="mt-3 grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-end">
+        <div className="flex min-w-0 flex-col gap-3">
+          {latest ? (
+            <div>
+              <p className="text-4xl font-bold tracking-tight text-text tabular-nums">{kgText(latest.kg)}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                {moved !== undefined && <span className="font-semibold text-text">{changeText(moved)} in 30 days</span>}
+                {days > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Flame aria-hidden="true" className="size-3.5" />
+                    {days}-day streak
+                  </span>
+                )}
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Weigh in once a day and your progress line builds here.</p>
+          )}
+          {goal !== undefined && progress !== undefined && (
+            <div className="flex flex-col gap-1.5">
+              <span className="flex justify-between text-xs font-medium text-muted">
+                <span>Goal {kgText(goal)}</span>
+                <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+              </span>
+              <span className="block h-2 rounded-full bg-surface-2">
+                <span className="tile-grow-x block h-full rounded-full bg-success" style={{ width: `${Math.round(progress * 100)}%` }} />
+              </span>
+            </div>
+          )}
+          {loggedToday ? (
+            <p className="inline-flex items-center gap-1.5 text-sm font-medium text-success">
+              <Check aria-hidden="true" className="size-4" />
+              Logged today
+            </p>
+          ) : (
+            <QuickLog compact />
+          )}
+        </div>
+        {month.length > 1 ? (
+          <WeightChart weighs={month} goal={goal} compact />
+        ) : (
+          <div className="hidden h-28 place-items-center rounded-2xl border border-dashed border-border text-sm text-muted md:grid">
+            Your line starts after two weigh-ins
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 

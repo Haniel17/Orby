@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
+  Activity,
   Bell,
   Briefcase,
   CalendarDays,
@@ -465,6 +466,7 @@ const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; 
   { key: 'planner', label: 'Planner', hint: 'Shows the Planner tab and Today on Home', Icon: CalendarDays, tone: 'bg-pastel-4' },
   { key: 'tasks', label: 'Tasks', hint: 'Shows Tasks, the checklist and task progress', Icon: ListChecks, tone: 'bg-pastel-2' },
   { key: 'goals', label: 'Savings goals', hint: 'Shows goals in Finance and on Home', Icon: Target, tone: 'bg-pastel-1' },
+  { key: 'fitness', label: 'Fitness', hint: 'Shows the weight log and its graph on Home', Icon: Activity, tone: 'bg-pastel-3' },
   { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',

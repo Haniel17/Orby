@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
+import { logWeight, validKg } from './fitness'
 import {
   applyPurchase,
   applySale,
@@ -102,6 +103,9 @@ export type OrbyAction =
   | { type: 'sellHolding'; id: string; today: string; entry: SaleInput }
   | { type: 'undoSale'; id: string }
   | { type: 'toggleHoliday'; date: string }
+  | { type: 'logWeight'; date: string; kg: number }
+  | { type: 'removeWeight'; date: string }
+  | { type: 'setWeightGoal'; kg: number | undefined }
   | { type: 'withdrawSaleCash'; kind: Holding['kind'] }
   | { type: 'setPrice'; id: string; today: string; price: number }
   | { type: 'setGrowwPrice'; id: string; today: string; price: number | null }
@@ -311,6 +315,14 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
         holidays: days.includes(action.date) ? days.filter(d => d !== action.date) : [...days, action.date].sort(),
       }
     }
+    case 'logWeight':
+      if (!isDate(action.date) || !validKg(action.kg)) return state
+      return { ...state, weights: logWeight(state.weights ?? [], action.date, action.kg) }
+    case 'removeWeight':
+      return { ...state, weights: (state.weights ?? []).filter(w => w.date !== action.date) }
+    case 'setWeightGoal':
+      if (action.kg !== undefined && !validKg(action.kg)) return state
+      return { ...state, weightGoal: action.kg }
     case 'withdrawSaleCash': {
       const sales = state.sales ?? []
       const of = (k: Holding['kind']) => k === action.kind
@@ -445,6 +457,9 @@ export interface OrbyApi {
   sellHolding(i: SaleInput): void
   undoSale(id: string): void
   toggleHoliday(date: string): void
+  logWeight(date: string, kg: number): void
+  removeWeight(date: string): void
+  setWeightGoal(kg: number | undefined): void
   withdrawSaleCash(kind: Holding['kind']): void
   setPrice(holdingId: string, price: number): void
   setGrowwPrice(holdingId: string, price: number | null): void
@@ -849,6 +864,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             sellHolding: i => dispatch({ type: 'sellHolding', id: newId(), today: todayISO(), entry: i }),
             undoSale: id => dispatch({ type: 'undoSale', id }),
             toggleHoliday: date => dispatch({ type: 'toggleHoliday', date }),
+            logWeight: (date, kg) => dispatch({ type: 'logWeight', date, kg }),
+            removeWeight: date => dispatch({ type: 'removeWeight', date }),
+            setWeightGoal: kg => dispatch({ type: 'setWeightGoal', kg }),
             withdrawSaleCash: kind => dispatch({ type: 'withdrawSaleCash', kind }),
             setPrice: (id, price) => dispatch({ type: 'setPrice', id, today: todayISO(), price }),
             setGrowwPrice: (id, price) => dispatch({ type: 'setGrowwPrice', id, today: todayISO(), price }),
