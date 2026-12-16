@@ -186,9 +186,12 @@ export function AppNav() {
       </div>
 
       <ul className="hidden md:my-auto md:flex md:flex-col md:gap-3">
-        {[...main, ...more.filter(i => i.href !== '/menu')].map(item => (
-          <li key={item.href}>{link(item)}</li>
-        ))}
+        {/* The rail leads with Home; the phone bar keeps it in the middle, under the thumb. */}
+        {[...main, ...more.filter(i => i.href !== '/menu')]
+          .sort((a, b) => Number(b.href === '/home') - Number(a.href === '/home'))
+          .map(item => (
+            <li key={item.href}>{link(item)}</li>
+          ))}
       </ul>
       <ul className="hidden border-t border-border pt-5 md:block">
         {MORE.filter(i => i.href === '/menu').map(item => (
