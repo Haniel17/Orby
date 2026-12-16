@@ -11,29 +11,50 @@ export function photoProblem(file: { type: string; size: number }): string | nul
   return null
 }
 
-// Scale so the longest side is at most max; pictures already small enough keep their size.
-export function fitWithin(w: number, h: number, max: number): { w: number; h: number } {
-  const s = Math.min(1, max / Math.max(w, h))
-  return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) }
+// Cropping: the picture sits in a square frame (side `frame`, in CSS px) and always covers it, so no edge shows.
+// x and y move the picture's centre from the frame's centre; zoom 1 is the smallest size that still covers.
+export interface Crop {
+  zoom: number
+  x: number
+  y: number
+}
+export const ZOOM_MAX = 4
+
+function coverSize(w: number, h: number, frame: number, zoom: number) {
+  const s = (frame / Math.min(w, h)) * zoom
+  return { w: w * s, h: h * s }
 }
 
-// Throws when the file cannot be decoded; the caller turns that into a message.
-export async function pictureToDataUrl(file: Blob): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  try {
-    const { w, h } = fitWithin(bitmap.width, bitmap.height, PHOTO_MAX_SIDE)
-    const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('No canvas support')
-    // A white base keeps transparent PNGs readable when they are saved as JPEG.
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, w, h)
-    ctx.drawImage(bitmap, 0, 0, w, h)
-    const webp = canvas.toDataURL('image/webp', 0.85)
-    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85)
-  } finally {
-    bitmap.close()
-  }
+const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+export function clampCrop(w: number, h: number, frame: number, c: Crop): Crop {
+  const zoom = between(c.zoom, 1, ZOOM_MAX)
+  const d = coverSize(w, h, frame, zoom)
+  const mx = (d.w - frame) / 2
+  const my = (d.h - frame) / 2
+  return { zoom, x: between(c.x, -mx, mx) + 0, y: between(c.y, -my, my) + 0 } // + 0 turns -0 into 0
+}
+
+// Where the picture lands on a square canvas of side `out` for a crop made in the frame.
+export function cropRect(w: number, h: number, frame: number, c: Crop, out: number) {
+  const k = out / frame
+  const d = coverSize(w, h, frame, c.zoom)
+  return { x: (out - d.w * k) / 2 + c.x * k, y: (out - d.h * k) / 2 + c.y * k, w: d.w * k, h: d.h * k }
+}
+
+// The cropped square at PHOTO_MAX_SIDE, as WebP (JPEG where the browser cannot write WebP).
+export function croppedDataUrl(bitmap: ImageBitmap, frame: number, crop: Crop): string {
+  const out = PHOTO_MAX_SIDE
+  const canvas = document.createElement('canvas')
+  canvas.width = out
+  canvas.height = out
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('No canvas support')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, out, out)
+  ctx.imageSmoothingQuality = 'high'
+  const r = cropRect(bitmap.width, bitmap.height, frame, clampCrop(bitmap.width, bitmap.height, frame, crop), out)
+  ctx.drawImage(bitmap, r.x, r.y, r.w, r.h)
+  const webp = canvas.toDataURL('image/webp', 0.88)
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.88)
 }

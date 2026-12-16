@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fitWithin, photoProblem } from '@/lib/photo'
+import { clampCrop, cropRect, photoProblem, ZOOM_MAX } from '@/lib/photo'
 
 describe('photoProblem', () => {
   it('accepts JPEG, PNG and WebP up to 2 MB', () => {
@@ -20,17 +20,20 @@ describe('photoProblem', () => {
   })
 })
 
-describe('fitWithin', () => {
-  it('scales the longest side down to the limit and keeps the ratio', () => {
-    expect(fitWithin(1000, 500, 256)).toEqual({ w: 256, h: 128 })
-    expect(fitWithin(500, 1000, 256)).toEqual({ w: 128, h: 256 })
+describe('cropping', () => {
+  it('keeps the frame covered: zoom stays 1 to 4 and the picture cannot slide past an edge', () => {
+    // 400x200 in a 100 frame: drawn 200x100 at zoom 1, so it can slide 50 sideways and not at all up or down.
+    expect(clampCrop(400, 200, 100, { zoom: 1, x: 80, y: -30 })).toEqual({ zoom: 1, x: 50, y: 0 })
+    expect(clampCrop(400, 200, 100, { zoom: 0.5, x: 0, y: 0 }).zoom).toBe(1)
+    expect(clampCrop(400, 200, 100, { zoom: 9, x: 0, y: 0 }).zoom).toBe(ZOOM_MAX)
+    // At zoom 2 it is 400x200, so 150 sideways and 50 up or down.
+    expect(clampCrop(400, 200, 100, { zoom: 2, x: -999, y: 999 })).toEqual({ zoom: 2, x: -150, y: 50 })
   })
 
-  it('leaves small pictures at their size', () => {
-    expect(fitWithin(100, 50, 256)).toEqual({ w: 100, h: 50 })
-  })
-
-  it('never returns a zero side', () => {
-    expect(fitWithin(4000, 1, 256)).toEqual({ w: 256, h: 1 })
+  it('maps the frame onto the output square', () => {
+    // Centred square picture fills the output exactly.
+    expect(cropRect(500, 500, 100, { zoom: 1, x: 0, y: 0 }, 256)).toEqual({ x: 0, y: 0, w: 256, h: 256 })
+    // Zoom 2, moved 25 right in a 100 frame: 512 wide, centred at 128 + 64.
+    expect(cropRect(500, 500, 100, { zoom: 2, x: 25, y: 0 }, 256)).toEqual({ x: -64, y: -128, w: 512, h: 512 })
   })
 })

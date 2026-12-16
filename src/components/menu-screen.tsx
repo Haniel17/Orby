@@ -32,7 +32,8 @@ import {
 import { Avatar } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
-import { photoProblem, pictureToDataUrl } from '@/lib/photo'
+import { photoProblem } from '@/lib/photo'
+import { PhotoCropSheet } from '@/components/photo-crop-sheet'
 import { authClient } from '@/lib/auth-client'
 import { KEY, UNSENT_KEY } from '@/lib/saved-state'
 import { moduleOn, type ModuleKey, type Theme } from '@/lib/sample-data'
@@ -357,8 +358,8 @@ function ProfileHero() {
   const [name, setNameText] = useState(state.profile.name)
   const [nameError, setNameError] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const [busy, setBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [cropping, setCropping] = useState<Blob | string | null>(null) // a new file, or the current photo to re-adjust
   const openTasks = state.tasks.filter(t => !t.done).length
 
   function saveName(e: FormEvent<HTMLFormElement>) {
@@ -372,22 +373,20 @@ function ProfileHero() {
     setMsg({ tone: 'ok', text: 'Name saved.' })
   }
 
-  async function chooseFile(e: ChangeEvent<HTMLInputElement>) {
+  function chooseFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = '' // so choosing the same file again still fires a change
     if (!file) return
     const problem = photoProblem(file)
     if (problem) return setMsg({ tone: 'error', text: problem })
-    setBusy(true)
     setMsg(null)
-    try {
-      setPhoto(await pictureToDataUrl(file))
-      setMsg({ tone: 'ok', text: 'Picture updated.' })
-    } catch {
-      setMsg({ tone: 'error', text: 'That file could not be read as a picture. Try a different one.' })
-    } finally {
-      setBusy(false)
-    }
+    setCropping(file)
+  }
+
+  function saveCrop(dataUrl: string) {
+    setPhoto(dataUrl)
+    setCropping(null)
+    setMsg({ tone: 'ok', text: 'Picture updated.' })
   }
 
   const stats = [
@@ -411,7 +410,6 @@ function ProfileHero() {
             </div>
             <button
               type="button"
-              disabled={busy}
               onClick={() => fileRef.current?.click()}
               className={`absolute right-0 bottom-0 grid size-9 place-items-center rounded-full bg-text text-bg shadow-md ring-4 ring-surface transition-transform active:scale-90 disabled:opacity-60 ${focusRing}`}
             >
@@ -429,17 +427,27 @@ function ProfileHero() {
             />
           </div>
           {state.profile.photo && (
-            <button
-              type="button"
-              onClick={() => {
-                setPhoto(undefined)
-                setMsg({ tone: 'ok', text: 'Picture removed. Your initials show instead.' })
-              }}
-              className={`mb-1 min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
-            >
-              Remove photo
-            </button>
+            <span className="mb-1 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCropping(state.profile.photo ?? null)}
+                className={`min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
+              >
+                Adjust
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoto(undefined)
+                  setMsg({ tone: 'ok', text: 'Picture removed. Your initials show instead.' })
+                }}
+                className={`min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
+              >
+                Remove
+              </button>
+            </span>
           )}
+          <PhotoCropSheet source={cropping} onSave={saveCrop} onClose={() => setCropping(null)} />
         </div>
 
         {editing ? (
@@ -489,7 +497,6 @@ function ProfileHero() {
             </button>
           </div>
         )}
-        {busy && <p className="mt-0.5 text-sm text-muted">Preparing picture…</p>}
         {msg && (
           <p
             role={msg.tone === 'error' ? 'alert' : 'status'}
