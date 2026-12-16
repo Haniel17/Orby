@@ -24,6 +24,9 @@ const fieldClass = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-tex
 // Each priority keeps one pastel everywhere: the chips here and the dots on Home's note.
 export const PRIORITY_FILL: Record<WishPriority, string> = { 1: 'bg-pastel-1', 2: 'bg-pastel-2', 3: 'bg-muted' }
 const PRIORITIES: WishPriority[] = [1, 2, 3]
+// The summary tiles and each row's edge: the same three tones, in tile strength and edge strength.
+const PRIORITY_TILE: Record<WishPriority, string> = { 1: 'bg-pastel-1', 2: 'bg-pastel-2', 3: 'bg-pastel-4' }
+const PRIORITY_EDGE: Record<WishPriority, string> = { 1: 'border-pastel-1', 2: 'border-pastel-2', 3: 'border-muted/60' }
 
 export function WishlistScreen() {
   const { state } = useOrby()
@@ -48,6 +51,29 @@ export function WishlistScreen() {
           )
         }
       />
+
+      {open.length > 0 && (
+        <nav aria-label="Wishes by priority" className="grid grid-cols-3 gap-3 md:gap-4">
+          {PRIORITIES.map(p => {
+            const group = open.filter(w => w.priority === p)
+            const sum = wishTotal(group)
+            return (
+              <a
+                key={p}
+                href={`#wish-p${p}`}
+                aria-disabled={group.length === 0}
+                className={`flex min-w-0 flex-col gap-1 rounded-card p-3.5 text-on-pastel transition-transform active:scale-[0.98] aria-disabled:pointer-events-none aria-disabled:opacity-55 md:p-5 ${PRIORITY_TILE[p]} ${focusRing}`}
+              >
+                <span className="truncate text-xs font-semibold md:text-sm">{PRIORITY_LABEL[p]}</span>
+                <span className="text-2xl font-bold tracking-tight tabular-nums md:text-3xl">{group.length}</span>
+                <span className="truncate text-xs tabular-nums opacity-75 md:text-sm">
+                  {sum > 0 ? formatINR(sum) : group.length > 0 ? 'No prices' : '—'}
+                </span>
+              </a>
+            )
+          })}
+        </nav>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <section
@@ -81,7 +107,7 @@ export function WishlistScreen() {
               const group = open.filter(w => w.priority === p)
               if (group.length === 0) return null
               return (
-                <div key={p}>
+                <div key={p} id={`wish-p${p}`} className="scroll-mt-6">
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-text">
                     <span aria-hidden="true" className={`size-2.5 rounded-full ${PRIORITY_FILL[p]}`} />
                     {PRIORITY_LABEL[p]}
@@ -125,7 +151,9 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
   const { toggleWishBought, removeWish } = useOrby()
   return (
     <li
-      className={`flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2 transition-colors ${editing ? 'bg-surface-2 ring-2 ring-text' : 'bg-surface-2'}`}
+      className={`flex min-h-16 items-center gap-2.5 rounded-2xl border-l-4 bg-surface-2 py-2 pr-1.5 pl-3 transition-colors ${
+        wish.bought ? 'border-success/60' : PRIORITY_EDGE[wish.priority]
+      } ${editing ? 'ring-2 ring-text' : ''}`}
     >
       <button
         type="button"
@@ -133,7 +161,9 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
         aria-label={wish.bought ? `Not bought yet: ${wish.name}` : `Mark bought: ${wish.name}`}
         onClick={() => toggleWishBought(wish.id)}
         className={`grid size-9 shrink-0 place-items-center rounded-full border-2 transition-colors ${focusRing} ${
-          wish.bought ? 'border-success bg-success text-bg' : 'border-border text-transparent hover:border-text hover:text-muted'
+          wish.bought
+            ? 'border-success bg-success text-bg'
+            : 'border-muted/50 bg-surface text-transparent hover:border-text hover:text-muted'
         }`}
       >
         {wish.bought ? <RotateCcw aria-hidden="true" className="size-3.5" /> : <Check aria-hidden="true" className="size-4" />}
@@ -160,7 +190,7 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
         type="button"
         aria-label={`Edit ${wish.name}`}
         onClick={onEdit}
-        className={`grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-bg hover:text-text ${focusRing}`}
+        className={`grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-bg hover:text-text ${focusRing}`}
       >
         <Pencil aria-hidden="true" className="size-4" />
       </button>
@@ -168,7 +198,7 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
         type="button"
         aria-label={`Remove ${wish.name}`}
         onClick={() => removeWish(wish.id)}
-        className={`grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-bg hover:text-danger ${focusRing}`}
+        className={`grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-bg hover:text-danger ${focusRing}`}
       >
         <X aria-hidden="true" className="size-4" />
       </button>
@@ -352,7 +382,8 @@ export function WishNote() {
       />
       <Link
         href="/wishlist"
-        className={`group relative flex h-full min-h-56 -rotate-[1.2deg] flex-col gap-3 overflow-hidden rounded-[10px_10px_28px_10px] bg-pastel-3 p-5 pt-6 text-on-pastel shadow-[0_22px_34px_-24px_rgb(0_0_0/0.55)] transition-[rotate,translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:rotate-0 hover:shadow-[0_26px_38px_-22px_rgb(0_0_0/0.5)] md:p-6 md:pt-7 ${focusRing}`}
+        // Straight on phones, where it sits in a single column of straight cards; tilted where cards sit side by side.
+        className={`group relative flex h-full flex-col gap-3 overflow-hidden rounded-[10px_10px_28px_10px] bg-pastel-3 p-5 pt-6 text-on-pastel shadow-[0_22px_34px_-24px_rgb(0_0_0/0.55)] transition-[rotate,translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_26px_38px_-22px_rgb(0_0_0/0.5)] md:-rotate-[1.2deg] md:p-6 md:pt-7 md:hover:rotate-0 ${top.length > 0 ? 'min-h-56' : ''} ${focusRing}`}
       >
         <span className="flex items-center justify-between gap-3">
           <h2 id="wish-note-heading" className="text-lg font-semibold">
@@ -363,8 +394,12 @@ export function WishNote() {
           </span>
         </span>
         {top.length === 0 ? (
-          <span className="flex flex-1 items-center text-sm opacity-80">
-            Write down what you’re saving for. Tap to add the first thing.
+          <span className="flex flex-1 flex-col items-start justify-center gap-3">
+            <span className="text-sm opacity-80">Jot down what you’re saving for, most wanted first.</span>
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-dashed border-on-pastel/40 px-3 py-1.5 text-sm font-semibold">
+              <Plus aria-hidden="true" className="size-4" />
+              Add your first wish
+            </span>
           </span>
         ) : (
           <ol className="flex flex-1 flex-col">
@@ -381,7 +416,7 @@ export function WishNote() {
             ))}
           </ol>
         )}
-        <span className="flex items-center justify-between gap-3 text-xs font-semibold">
+        <span className={`items-center justify-between gap-3 text-xs font-semibold ${top.length > 0 ? 'flex' : 'hidden'}`}>
           <span className="opacity-75">
             {total > 0 ? `${formatINR(total)} in all` : open.length > NOTE_ITEMS ? `+${open.length - NOTE_ITEMS} more` : ''}
           </span>

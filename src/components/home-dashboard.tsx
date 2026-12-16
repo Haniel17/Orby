@@ -242,7 +242,7 @@ export function HomeDashboard() {
 
       <SubscriptionReminders />
 
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
+      <div className="grid gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
         {on('planner') && <TodayCard today={today} />}
         {on('tasks') && <ChecklistCard now={localNow(now)} />}
         <ComingUpCard today={today} />
