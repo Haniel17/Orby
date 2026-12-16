@@ -214,6 +214,18 @@ export function HomeDashboard() {
         </Link>
       </div>
 
+      <SubscriptionReminders />
+
+      <div className="grid gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
+        {/* One "your day" card on phones; from 768px its parts are cards of their own in this grid. */}
+        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-card bg-surface empty:hidden md:contents md:divide-y-0 [&>section]:rounded-none md:[&>section]:h-full md:[&>section]:rounded-card">
+          {on('planner') && <TodayCard today={today} />}
+          {on('tasks') && <ChecklistCard now={localNow(now)} />}
+          <ComingUpCard today={today} />
+        </div>
+        {on('wishlist') && <WishNote />}
+      </div>
+
       {/* Side by side from 1024px. Market timings stay on Investments for phones, where Home is kept short. */}
       <div className="grid gap-5 empty:hidden lg:grid-cols-2 [&>*]:min-w-0">
         {on('fitness') && <FitnessCard today={isoOf(today)} />}
@@ -228,26 +240,20 @@ export function HomeDashboard() {
 
       <Link
         href="/play"
-        className={`flex min-w-0 items-center gap-4 rounded-card bg-pastel-2 p-5 text-on-pastel transition-transform active:scale-[0.99] ${focusRing}`}
+        className={`flex min-w-0 items-center gap-4 rounded-card bg-pastel-2 px-4 py-3.5 text-on-pastel md:p-5 transition-transform active:scale-[0.99] ${focusRing}`}
       >
-        <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl bg-on-pastel text-pastel-2">
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center rounded-xl md:size-12 md:rounded-2xl bg-on-pastel text-pastel-2"
+        >
           <Puzzle className="size-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-lg font-semibold">Today’s Trail</span>
-          <span className="block text-sm">Join every square in number order. See who’s fastest.</span>
+          <span className="block font-semibold md:text-lg">Today’s Trail</span>
+          <span className="block truncate text-sm opacity-80">Daily puzzle · see who’s fastest</span>
         </span>
         <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
       </Link>
-
-      <SubscriptionReminders />
-
-      <div className="grid gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
-        {on('planner') && <TodayCard today={today} />}
-        {on('tasks') && <ChecklistCard now={localNow(now)} />}
-        <ComingUpCard today={today} />
-        {on('wishlist') && <WishNote />}
-      </div>
     </div>
   )
 }
