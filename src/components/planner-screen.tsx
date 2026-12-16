@@ -88,7 +88,7 @@ export function PlannerScreen() {
     <div className="flex min-w-0 flex-col gap-4 md:gap-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">
             {first ? `Stay up to date, ${first}` : 'Stay up to date'}
           </h1>
           <p className="mt-1 text-sm text-muted">{monthFmt.format(selected)}</p>

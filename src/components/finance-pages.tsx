@@ -17,7 +17,7 @@ export function PageTitle({ title, sub, figure }: { title: string; sub: string; 
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight text-text">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">{title}</h1>
         <p className="mt-1 text-sm text-muted">{sub}</p>
       </div>
       {figure}
@@ -161,7 +161,7 @@ export function SubscriptionsScreen() {
           </div>
         }
       />
-      <div className="grid max-w-5xl gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <SubscriptionReminders link={false} />
           <SubscriptionList />

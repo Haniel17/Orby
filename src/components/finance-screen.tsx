@@ -704,7 +704,7 @@ export function AnalyticsCard() {
     >
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <h2 id="analytics-heading" className="text-lg font-semibold text-text">
-          Analytics
+          This pay period
         </h2>
         <p className="shrink-0 text-xs text-muted">
           {fmtDay(curISO)} – {fmtDay(todayISO)}
@@ -1050,7 +1050,7 @@ export function TransactionsScreen() {
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">Transactions</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Transactions</h1>
           <p className="mt-1 text-sm text-muted">
             {matches.length} {matches.length === 1 ? 'transaction' : 'transactions'} · spent{' '}
             <Amount paise={spent} className="font-semibold text-text" /> · received{' '}

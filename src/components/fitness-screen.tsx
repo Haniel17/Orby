@@ -54,7 +54,7 @@ export function FitnessScreen() {
               <h2 id="progress-heading" className="text-sm font-medium text-muted">
                 Progress
               </h2>
-              <p className="text-3xl font-bold tracking-tight text-text tabular-nums">{latest ? kgText(latest.kg) : '—'}</p>
+              {latest && <p className="text-3xl font-bold tracking-tight text-text tabular-nums">{kgText(latest.kg)}</p>}
               {moved !== undefined && <ChangeChip kg={moved} goal={state.weightGoal} latest={latest.kg} />}
             </div>
             <div role="group" aria-label="Time range" className="flex rounded-pill bg-surface-2 p-1">

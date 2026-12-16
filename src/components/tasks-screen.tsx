@@ -65,67 +65,74 @@ export function TasksScreen() {
   const shown = sortTasks(state.tasks).filter(t => (filter === 'all' ? true : filter === 'done' ? t.done : !t.done))
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 md:gap-6">
+    <div className="flex min-w-0 flex-col gap-4 md:gap-6">
       <header>
-        <h1 className="text-3xl font-bold tracking-tight text-text">Tasks</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Tasks</h1>
         <p className="mt-1 text-sm text-muted">
           {open} to do · {done} done
         </p>
       </header>
 
-      <HeroTile
-        label={week.label}
-        done={week.done}
-        total={week.total}
-        unit="tasks done"
-        href="/planner"
-        action={week.total === 0 ? 'Plan your week' : 'Plan it'}
-      />
+      {/* One column on phones; from 1024px the week and the composer sit left (sticky) and the list right, as Wishlist. */}
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6 lg:sticky lg:top-6">
+          <HeroTile
+            label={week.label}
+            done={week.done}
+            total={week.total}
+            unit="tasks done"
+            href="/planner"
+            action={week.total === 0 ? 'Plan your week' : 'Plan it'}
+          />
 
-      {dueReminders.length > 0 && (
-        <div role="status" className="flex items-start gap-3 rounded-card bg-pastel-3 px-4 py-3 text-on-pastel">
-          <BellRing aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-          <p className="text-sm font-medium">
-            {dueReminders.length === 1 ? `Reminder: ${dueReminders[0].title}` : `${dueReminders.length} reminders are due.`}
-          </p>
+          {dueReminders.length > 0 && (
+            <div role="status" className="flex items-start gap-3 rounded-card bg-pastel-3 px-4 py-3 text-on-pastel">
+              <BellRing aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              <p className="text-sm font-medium">
+                {dueReminders.length === 1 ? `Reminder: ${dueReminders[0].title}` : `${dueReminders.length} reminders are due.`}
+              </p>
+            </div>
+          )}
+
+          <Composer />
         </div>
-      )}
 
-      <Composer />
-
-      <div role="group" aria-label="Show" className="flex gap-2">
-        {FILTERS.map(f => (
-          <button
-            key={f.value}
-            type="button"
-            aria-pressed={filter === f.value}
-            onClick={() => setFilter(f.value)}
-            className={`h-10 rounded-pill px-4 text-sm font-medium transition-colors ${focusRing} ${
-              filter === f.value ? 'bg-accent text-on-accent' : 'bg-surface text-text hover:bg-surface-2'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <section aria-label="Task list" className="rounded-card bg-surface px-2 py-1">
-        {shown.length === 0 ? (
-          <p className="px-3 py-8 text-center text-sm text-muted">
-            {filter === 'done'
-              ? 'Nothing finished yet.'
-              : filter === 'open'
-                ? 'All clear. Nothing left to do.'
-                : 'No tasks yet. Write one above.'}
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {shown.map(t => (
-              <TaskRow key={t.id} task={t} now={now} today={today} />
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <div role="group" aria-label="Show" className="flex gap-2">
+            {FILTERS.map(f => (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={filter === f.value}
+                onClick={() => setFilter(f.value)}
+                className={`h-10 rounded-pill px-4 text-sm font-medium transition-colors ${focusRing} ${
+                  filter === f.value ? 'bg-accent text-on-accent' : 'bg-surface text-text hover:bg-surface-2'
+                }`}
+              >
+                {f.label}
+              </button>
             ))}
-          </ul>
-        )}
-      </section>
+          </div>
+
+          <section aria-label="Task list" className="rounded-card bg-surface px-2 py-1">
+            {shown.length === 0 ? (
+              <p className="px-3 py-8 text-center text-sm text-muted">
+                {filter === 'done'
+                  ? 'Nothing finished yet.'
+                  : filter === 'open'
+                    ? 'All clear. Nothing left to do.'
+                    : 'No tasks yet. Write one above.'}
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border">
+                {shown.map(t => (
+                  <TaskRow key={t.id} task={t} now={now} today={today} />
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   )
 }

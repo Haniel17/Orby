@@ -1057,7 +1057,7 @@ export function DepositsScreen() {
       <InvestmentQuickAdd />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-text">Fixed deposits</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Fixed deposits</h1>
           <p className="mt-1 text-sm text-muted">
             <Amount paise={total} className="font-semibold text-text" /> deposited · about {formatINR(atMaturity)} at maturity for those
             still running
