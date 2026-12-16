@@ -718,7 +718,7 @@ function MonthView({
   const weeks = monthWeeks(selected)
 
   return (
-    <section aria-label="Month" className="rounded-card bg-surface p-4 sm:p-5 md:mx-auto md:w-full md:max-w-3xl">
+    <section aria-label="Month" className="rounded-card bg-surface p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -745,12 +745,15 @@ function MonthView({
           <span key={w}>{w}</span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-7 gap-1 justify-items-center">
+      <div className="mt-1 grid grid-cols-7 gap-1 justify-items-center md:gap-1.5">
         {weeks.flat().map((d, i) => {
           if (d === null) return <span key={`blank-${i}`} aria-hidden="true" />
           const iso = isoOf(d)
-          const n = itemsOn(state, d).length
+          const all = itemsOn(state, d)
+          const n = all.length
           const isSelected = iso === selectedIso
+          // Wide screens list what's on, like a wall calendar; phones keep one coloured dot per item.
+          const shown = all.slice(0, n > 3 ? 2 : 3)
           return (
             <button
               key={iso}
@@ -759,16 +762,27 @@ function MonthView({
               aria-current={iso === todayIso ? 'date' : undefined}
               aria-label={`${dayLabelFmt.format(d)}, ${countText(n)}`}
               onClick={() => onSelect(d)}
-              className={`flex aspect-square max-h-16 w-full flex-col items-center justify-center gap-1 rounded-2xl text-sm tabular-nums transition-colors ${focusRing} ${
-                isSelected ? selectedCue : 'text-text hover:bg-surface-2'
+              className={`flex aspect-square max-h-16 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl text-sm tabular-nums transition-colors md:aspect-auto md:max-h-none md:min-h-28 md:items-stretch md:justify-start md:gap-1 md:p-1.5 md:text-left ${focusRing} ${
+                isSelected ? selectedCue : 'text-text hover:bg-surface-2 md:bg-surface-2/60'
               } ${iso === todayIso && !isSelected ? 'ring-1 ring-text ring-inset' : ''}`}
             >
-              <span className={isSelected ? 'font-bold' : 'font-semibold'}>{d.getUTCDate()}</span>
-              {/* One dot per item, three at most, so busy days read at a glance. */}
-              <span aria-hidden="true" className="flex h-1 items-center gap-0.5">
-                {Array.from({ length: Math.min(n, 3) }, (_, k) => (
-                  <span key={k} className="size-1 rounded-full bg-current" />
+              <span className={`md:px-1 ${isSelected ? 'font-bold' : 'font-semibold'}`}>{d.getUTCDate()}</span>
+              <span aria-hidden="true" className="flex h-1 items-center gap-0.5 md:hidden">
+                {all.slice(0, 3).map(it => (
+                  <span key={it.key} className={`size-1.5 rounded-full ${KIND_FILL[it.kind]}`} />
                 ))}
+              </span>
+              <span aria-hidden="true" className="hidden min-w-0 flex-col gap-1 md:flex">
+                {shown.map(it => (
+                  <span
+                    key={it.key}
+                    className={`truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium text-on-pastel ${KIND_FILL[it.kind]}`}
+                  >
+                    {it.start && <span className="font-semibold">{it.start} </span>}
+                    {it.title}
+                  </span>
+                ))}
+                {n > shown.length && <span className="px-1 text-[11px] font-medium opacity-70">+{n - shown.length} more</span>}
               </span>
             </button>
           )
