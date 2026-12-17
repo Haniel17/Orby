@@ -107,12 +107,14 @@ export function FinanceHub() {
 }
 
 // Every Finance page but the overview opens with a way back to it.
+// No scroll to the top: the overview returns to where it was left (page-transition.tsx).
 export function FinanceBack() {
   const pathname = usePathname()
   if (pathname === '/finance') return null
   return (
     <Link
       href="/finance"
+      scroll={false}
       className="mb-4 inline-flex h-10 items-center gap-1.5 rounded-pill bg-surface pr-4 pl-3 text-sm font-medium text-text transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <ArrowLeft aria-hidden="true" className="size-4" />

@@ -19,6 +19,9 @@ export function slideNext(slide: Slide) {
 // only when the path really changes, so running the effect again (React does in development) gives the same answer.
 let lastPath = ''
 let prevPath = ''
+// How far down each page inside a section was scrolled when one of its links was followed, so going back up returns
+// to the same spot (Finance's overview after opening Analytics, say) instead of the top.
+const scrolls = new Map<string, number>()
 
 function setSlide(el: HTMLElement, slide: Slide) {
   el.classList.remove('nav-forward', 'nav-back', 'page-leave')
@@ -58,8 +61,15 @@ export function PageTransition({ children, nested = false }: { children: ReactNo
       const section = '/' + pathname.split('/')[1]
       const from = prevPath
       const within = from !== pathname && (from === section || from.startsWith(section + '/'))
+      const back = within && pathname.length < from.length
       el.classList.toggle('page-in', within)
-      setSlide(el, within ? (pathname.length > from.length ? 'nav-forward' : 'nav-back') : '')
+      setSlide(el, within ? (back ? 'nav-back' : 'nav-forward') : '')
+      const y = back ? scrolls.get(pathname) : undefined
+      if (y !== undefined) {
+        // Again on the next frame: the router's own scroll to the top lands after this effect.
+        scrollTo(0, y)
+        requestAnimationFrame(() => scrollTo(0, y))
+      }
     } else {
       current = el
       setSlide(el, nextSlide)
@@ -81,10 +91,12 @@ export function PageTransition({ children, nested = false }: { children: ReactNo
       const section = '/' + location.pathname.split('/')[1]
       if (url.origin !== location.origin || url.pathname === location.pathname) return
       if (url.pathname !== section && !url.pathname.startsWith(section + '/')) return
+      scrolls.set(location.pathname, scrollY)
       leave(ref.current, url.pathname.length > location.pathname.length ? 'nav-forward' : 'nav-back')
     }
-    document.addEventListener('click', onClick)
-    return () => document.removeEventListener('click', onClick)
+    // On the way down, before the link itself handles the click (it marks the click handled as it takes over).
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
   }, [nested])
 
   return (
