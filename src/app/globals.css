@@ -181,7 +181,7 @@ body {
 
 /* Moving between pages (components/page-transition.tsx): the new page arrives as it mounts, the old one is already
    gone, so nothing waits and nothing is frozen. A tab slides its page in from the side it sits on; any other link
-   lifts the page in gently; Finance's own tabs just crossfade. Opacity and translate only, so phones run it on the
+   lifts the page in gently; Finance's own pages glide deeper from the right and back from the left. Opacity and translate only, so phones run it on the
    compositor. No fill after the end, so nothing is left transformed (that would trap fixed-position sheets). */
 .page-in {
   animation: page-rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -195,9 +195,6 @@ body {
 }
 .page-in.nav-back {
   --slide: -28px;
-}
-.page-fade {
-  animation: fade-in 220ms ease-out;
 }
 @keyframes page-rise {
   from {
@@ -711,34 +708,87 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
   }
 }
 
-/* The bell's panel on Home: it grows out of the bell. */
-.bell-panel {
-  transform-origin: top right;
-  transition:
-    opacity 180ms ease-out,
-    scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+/* The bell's notifications on Home (home-dashboard.tsx), a cousin of the phone menu's fan: the bell rings, the page
+   dims, and each card drops out of the bell one after another, springing past its place and settling, on a gentle
+   curve that leans left as the stack grows. Closing lifts them back into the bell, last first. Only translate, scale,
+   rotate and opacity move. */
+.bell-stack {
+  --spring: linear(0, 0.26 7%, 0.6 15%, 0.87 23%, 1.03 31%, 1.09 38%, 1.08 45%, 1.04 53%, 1.01 62%, 0.995 75%, 1);
 }
-.bell-panel:not([data-open]) {
-  opacity: 0;
-  scale: 0.96;
-  translate: 0 -6px;
-  pointer-events: none;
+.bell-card {
+  transform-origin: calc(100% - 1.375rem) 0;
+  translate: calc(var(--i) * var(--i) * -0.35px) 0;
+  rotate: calc(var(--i) * 0.3deg);
+  animation: bell-drop 600ms var(--spring) calc(40ms + var(--i) * 45ms) both;
 }
-.bell-panel[data-open] {
-  @starting-style {
+.bell-stack[data-closing] .bell-card {
+  animation: bell-lift 220ms cubic-bezier(0.5, 0, 0.75, 0) calc((var(--n) - 1 - var(--i)) * 22ms) forwards;
+}
+@keyframes bell-drop {
+  from {
     opacity: 0;
-    scale: 0.96;
-    translate: 0 -6px;
+    translate: 0 calc(-1 * (var(--i) * 3.25rem + 2.75rem));
+    rotate: 0deg;
+    scale: 0.35;
+  }
+  16% {
+    opacity: 1;
+  }
+}
+@keyframes bell-lift {
+  to {
+    opacity: 0;
+    translate: 0 calc(-1 * (var(--i) * 3.25rem + 2.75rem));
+    rotate: 0deg;
+    scale: 0.35;
+  }
+}
+.bell-glass {
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+.bell-backdrop {
+  animation: fade-in 260ms ease-out;
+}
+.bell-backdrop[data-closing] {
+  animation: fade-out 280ms ease-in forwards;
+}
+.bell-ring {
+  transform-origin: 50% 2px;
+  animation: bell-ring 720ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes bell-ring {
+  10% {
+    rotate: 16deg;
+  }
+  25% {
+    rotate: -14deg;
+  }
+  40% {
+    rotate: 10deg;
+  }
+  55% {
+    rotate: -7deg;
+  }
+  70% {
+    rotate: 4deg;
+  }
+  85% {
+    rotate: -2deg;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal,
-  .bell-panel {
+  .reveal {
     transition: none;
   }
-  .page-leave {
+  .page-leave,
+  .bell-card,
+  .bell-ring,
+  .bell-backdrop {
     animation: none;
   }
 }

@@ -1,6 +1,7 @@
 'use client'
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 
 type Slide = '' | 'nav-forward' | 'nav-back'
 
@@ -11,31 +12,83 @@ let nextSlide: Slide = ''
 let current: HTMLDivElement | null = null
 export function slideNext(slide: Slide) {
   nextSlide = slide
-  if (!slide || !current) return
-  current.style.setProperty('--slide', slide === 'nav-forward' ? '28px' : '-28px')
-  const leaving = current
-  leaving.classList.add('page-leave')
-  // If the move never happens (a failed load), bring the page back rather than leave it dimmed.
-  setTimeout(() => leaving.isConnected && leaving.classList.remove('page-leave'), 2500)
+  if (slide && current) leave(current, slide)
+}
+
+// The page shown now and the one before it, so a page inside a section can tell where it was reached from. Moved
+// only when the path really changes, so running the effect again (React does in development) gives the same answer.
+let lastPath = ''
+let prevPath = ''
+
+function setSlide(el: HTMLElement, slide: Slide) {
+  el.classList.remove('nav-forward', 'nav-back', 'page-leave')
+  el.style.removeProperty('--slide')
+  if (slide) el.classList.add(slide)
+}
+
+// Eases a page out the way the move goes while the next one is on its way (.page-leave); if the move never happens
+// (a failed load), the page comes back rather than staying dimmed.
+function leave(el: HTMLElement, slide: Exclude<Slide, ''>) {
+  el.style.setProperty('--slide', slide === 'nav-forward' ? '28px' : '-28px')
+  el.classList.add('page-leave')
+  setTimeout(() => el.isConnected && el.classList.remove('page-leave'), 2500)
 }
 
 // The new page's entrance (styles in globals.css), played as it appears: only opacity and translate move, so phones run
-// it on the compositor with no screenshots and nothing frozen. `fade` is for pages inside a section that already slid
-// in (Finance's tabs), so the two never stack up.
+// it on the compositor with no screenshots and nothing frozen.
+// `nested` is for pages inside a section (Finance's own pages): going deeper glides in from the right, going back up
+// from the left, and the page being left eases out the other way. Reached from another section, the section itself
+// already slid in, so the nested page stays still and the two never stack up.
 // Next keeps visited pages alive but hidden and shows them again on a revisit, which replays the CSS animation; layout
 // effects run again each time a page is shown, before it paints, so the direction is set fresh for every arrival.
-export function PageTransition({ children, fade = false }: { children: ReactNode; fade?: boolean }) {
+export function PageTransition({ children, nested = false }: { children: ReactNode; nested?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
   useLayoutEffect(() => {
-    if (fade || !ref.current) return
-    current = ref.current
-    ref.current.classList.remove('nav-forward', 'nav-back', 'page-leave')
-    ref.current.style.removeProperty('--slide')
-    if (nextSlide) ref.current.classList.add(nextSlide)
-    nextSlide = ''
-  }, [fade])
+    if (pathname === lastPath) return
+    prevPath = lastPath
+    lastPath = pathname
+  }, [pathname])
+  // Runs as the page appears (and again when a kept page is shown), never on a move inside it, so a section's own
+  // entrance doesn't replay while its pages change.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (nested) {
+      const section = '/' + pathname.split('/')[1]
+      const from = prevPath
+      const within = from !== pathname && (from === section || from.startsWith(section + '/'))
+      el.classList.toggle('page-in', within)
+      setSlide(el, within ? (pathname.length > from.length ? 'nav-forward' : 'nav-back') : '')
+    } else {
+      current = el
+      setSlide(el, nextSlide)
+      // Cleared after this commit rather than now, so a second run of this effect still sees it.
+      setTimeout(() => (nextSlide = ''))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival; pathname is read, not followed
+  }, [nested])
+
+  // Inside a section its own links (the hub's tiles, Back) ease this page out as they are followed. A link to the same
+  // page, such as one that only opens a sheet, leaves it be.
+  useEffect(() => {
+    if (!nested) return
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.('a')
+      if (!a || a.target || !ref.current) return
+      const url = new URL(a.href, location.href)
+      const section = '/' + location.pathname.split('/')[1]
+      if (url.origin !== location.origin || url.pathname === location.pathname) return
+      if (url.pathname !== section && !url.pathname.startsWith(section + '/')) return
+      leave(ref.current, url.pathname.length > location.pathname.length ? 'nav-forward' : 'nav-back')
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [nested])
+
   return (
-    <div ref={ref} className={fade ? 'page-fade' : 'page-in'}>
+    <div ref={ref} className={nested ? undefined : 'page-in'}>
       {children}
     </div>
   )

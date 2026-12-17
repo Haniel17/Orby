@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { PageTransition } from '@/components/page-transition'
 
-// Finance's tabs crossfade into each other; the tabs themselves (in the layout) stay still.
+// Finance's own pages glide into each other: deeper from the right, back up from the left (page-transition.tsx).
 export default function FinanceTemplate({ children }: { children: ReactNode }) {
-  return <PageTransition fade>{children}</PageTransition>
+  return <PageTransition nested>{children}</PageTransition>
 }

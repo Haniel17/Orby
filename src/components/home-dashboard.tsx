@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   ArrowDownLeft,
@@ -31,6 +31,7 @@ import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStar
 import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
+import { useLinger } from '@/lib/use-linger'
 import { moduleOn, type ModuleKey, type OrbyState } from '@/lib/sample-data'
 import { SubscriptionReminders } from '@/components/subscriptions'
 import { billsWhen, subscriptionReminders } from '@/lib/subscriptions'
@@ -504,78 +505,95 @@ function notices(state: OrbyState, now: Date, tasksOn: boolean): Notice[] {
   return [...tasks, ...subs]
 }
 
+// The bell, and its notifications dropped out of it like the phone menu fans out of its button (globals.css .bell-*):
+// the bell rings, the page dims, and each notice falls into place as its own card, one after another. Closing lifts
+// them back into the bell, last first.
 function HeaderIcons({ now, tasksOn }: { now: Date; tasksOn: boolean }) {
   const { state } = useOrby()
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+  const shown = useLinger(open, 320)
   const panelId = useId()
   const list = notices(state, now, tasksOn)
 
-  // A tap anywhere else or Escape closes the panel, as any menu does.
   useEffect(() => {
     if (!open) return
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', away)
-      document.removeEventListener('keydown', esc)
-    }
+    return () => document.removeEventListener('keydown', esc)
   }, [open])
 
+  const cards: ReactNode[] = [
+    <p key="head" className="bell-glass rounded-pill px-4 py-2 text-sm font-semibold text-text">
+      Notifications
+      {list.length > 0 && <span className="font-medium text-muted"> · {list.length}</span>}
+    </p>,
+    ...(list.length === 0
+      ? [
+          <p key="none" className="bell-glass w-full rounded-2xl px-4 py-3.5 text-sm text-muted">
+            You&apos;re all caught up.
+          </p>,
+        ]
+      : list.map(n => (
+          <Link
+            key={n.id}
+            href={n.href}
+            onClick={() => setOpen(false)}
+            className={`bell-glass flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 transition-transform active:scale-[0.98] ${focusRing}`}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+              <n.Icon aria-hidden="true" className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-text">{n.title}</span>
+              <span className="block truncate text-xs text-muted">{n.detail}</span>
+            </span>
+          </Link>
+        ))),
+  ]
+
   return (
-    // The panel hangs from the whole group, so it lines up with the page's right edge and never runs off a phone.
-    <div ref={box} className="relative flex shrink-0 items-center gap-2">
-      <div>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          aria-label={list.length > 0 ? `Notifications, ${list.length} new` : 'Notifications'}
-          onClick={() => setOpen(v => !v)}
-          className={`relative grid size-11 place-items-center rounded-full bg-surface text-text transition-colors hover:bg-surface-2 ${focusRing}`}
-        >
-          <Bell aria-hidden="true" className="size-5" />
-          {list.length > 0 && (
-            <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
-          )}
-        </button>
+    // The cards hang from the whole group, so they line up with the page's right edge and never run off a phone.
+    <div className="relative flex shrink-0 items-center gap-2">
+      {shown && (
         <div
-          id={panelId}
-          data-open={open || undefined}
-          inert={!open}
-          className="bell-panel absolute top-full right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-card bg-surface p-2 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)]"
-        >
-          <p className="px-3 pt-2 pb-1 text-sm font-semibold text-text">Notifications</p>
-          {list.length === 0 ? (
-            <p className="px-3 pt-1 pb-3 text-sm text-muted">You&apos;re all caught up.</p>
-          ) : (
-            <ul className="flex max-h-80 flex-col overflow-y-auto overscroll-contain">
-              {list.map(n => (
-                <li key={n.id}>
-                  <Link
-                    href={n.href}
-                    onClick={() => setOpen(false)}
-                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2 ${focusRing}`}
-                  >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
-                      <n.Icon aria-hidden="true" className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-text">{n.title}</span>
-                      <span className="block truncate text-xs text-muted">{n.detail}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+          aria-hidden="true"
+          data-closing={!open || undefined}
+          onClick={() => setOpen(false)}
+          className="bell-backdrop fixed inset-0 z-40 bg-black/25 backdrop-blur-[3px]"
+        />
+      )}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={list.length > 0 ? `Notifications, ${list.length} new` : 'Notifications'}
+        onClick={() => setOpen(v => !v)}
+        className={`relative grid size-11 place-items-center rounded-full bg-surface text-text transition-colors hover:bg-surface-2 ${open ? 'z-50' : ''} ${focusRing}`}
+      >
+        <Bell aria-hidden="true" className={`size-5 ${open ? 'bell-ring' : ''}`} />
+        {list.length > 0 && (
+          <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
+        )}
+      </button>
       <Link href="/menu" aria-label="Open settings" className={`rounded-full ${focusRing}`}>
         <Avatar size={44} />
       </Link>
+      {shown && (
+        <ul
+          id={panelId}
+          aria-label="Notifications"
+          data-closing={!open || undefined}
+          inert={!open}
+          className="bell-stack absolute top-full right-0 z-50 mt-3 flex w-80 max-w-[calc(100vw-2rem)] flex-col items-end gap-2"
+          style={{ '--n': cards.length } as CSSProperties}
+        >
+          {cards.map((c, i) => (
+            <li key={i} className="bell-card flex w-full justify-end" style={{ '--i': i } as CSSProperties}>
+              {c}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
