@@ -113,7 +113,7 @@ export function AppNav() {
     return (
       <Link
         href={href}
-        onClick={() => go(href)}
+        onClick={e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && go(href)}
         aria-current={isActive(pathname, href) ? 'page' : undefined}
         className={`${itemClass} ${active ? 'text-text md:bg-text md:text-bg' : 'text-muted hover:text-text md:bg-surface md:hover:bg-surface-2'}`}
       >
@@ -158,7 +158,7 @@ export function AppNav() {
               <li key={href}>
                 <Link
                   href={href}
-                  onClick={() => go(href)}
+                  onClick={e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && go(href)}
                   aria-current={isActive(pathname, href) ? 'page' : undefined}
                   className={`grid size-full place-items-center rounded-pill transition-[color,scale] duration-200 active:scale-90 ${focusRing} ${
                     active ? 'text-text' : 'text-muted hover:text-text'

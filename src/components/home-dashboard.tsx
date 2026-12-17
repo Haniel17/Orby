@@ -1,17 +1,19 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
   Bell,
+  BellRing,
   Check,
   Flame,
   Landmark,
   PiggyBank,
   Puzzle,
+  Repeat,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
@@ -29,8 +31,9 @@ import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStar
 import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
-import { moduleOn, type ModuleKey } from '@/lib/sample-data'
+import { moduleOn, type ModuleKey, type OrbyState } from '@/lib/sample-data'
 import { SubscriptionReminders } from '@/components/subscriptions'
+import { billsWhen, subscriptionReminders } from '@/lib/subscriptions'
 import { HeroTile, ProgressTile, TileRow, TileSection } from '@/components/tiles'
 import { localNow, reminderStatus, sortTasks, weekProgress } from '@/lib/tasks'
 import type { Category } from '@/lib/types'
@@ -84,7 +87,6 @@ export function HomeDashboard() {
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
   const on = (k: ModuleKey) => moduleOn(state.modules, k)
   const week = weekProgress(state.tasks, localNow(now).slice(0, 10))
-  const remindersDue = !on('tasks') ? 0 : state.tasks.filter(t => reminderStatus(t, localNow(now)) === 'due').length
 
   // This pay period's spending and its biggest category, and this month's income against spending.
   const from = isoOf(new Date(periodStart(today, state.payday)))
@@ -113,7 +115,7 @@ export function HomeDashboard() {
           <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
           <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
         </div>
-        <HeaderIcons remindersDue={remindersDue} />
+        <HeaderIcons now={now} tasksOn={on('tasks')} />
       </header>
 
       <div className="grid gap-5 empty:hidden lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
@@ -474,19 +476,103 @@ function FitnessCard({ today }: { today: string }) {
   )
 }
 
-function HeaderIcons({ remindersDue }: { remindersDue: number }) {
+type Notice = { id: string; href: string; title: string; detail: string; Icon: LucideIcon }
+
+// What wants attention now: task reminders that have gone off, open tasks due today or late, and subscriptions about to
+// bill. The bell opens them in a small panel; each one goes to where it can be dealt with.
+function notices(state: OrbyState, now: Date, tasksOn: boolean): Notice[] {
+  const at = localNow(now)
+  const today = at.slice(0, 10)
+  const tasks: Notice[] = !tasksOn
+    ? []
+    : state.tasks
+        .filter(t => !t.done && (reminderStatus(t, at) === 'due' || (t.due !== undefined && t.due <= today)))
+        .map(t => ({
+          id: `task-${t.id}`,
+          href: '/tasks',
+          title: t.title,
+          detail: reminderStatus(t, at) === 'due' ? 'Reminder' : t.due === today ? 'Due today' : 'Overdue',
+          Icon: BellRing,
+        }))
+  const subs = subscriptionReminders(state, localToday()).map(r => ({
+    id: `sub-${r.id}`,
+    href: '/finance/subscriptions',
+    title: r.name,
+    detail: `Bills ${billsWhen(r.daysLeft)} · ${formatINR(r.amount)}`,
+    Icon: Repeat,
+  }))
+  return [...tasks, ...subs]
+}
+
+function HeaderIcons({ now, tasksOn }: { now: Date; tasksOn: boolean }) {
+  const { state } = useOrby()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const panelId = useId()
+  const list = notices(state, now, tasksOn)
+
+  // A tap anywhere else or Escape closes the panel, as any menu does.
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <Link
-        href="/tasks"
-        aria-label={remindersDue > 0 ? `Tasks, ${remindersDue} reminder${remindersDue === 1 ? '' : 's'} due` : 'Tasks'}
-        className={`relative grid size-11 place-items-center rounded-full bg-surface text-text hover:bg-surface-2 ${focusRing}`}
-      >
-        <Bell aria-hidden="true" className="size-5" />
-        {remindersDue > 0 && (
-          <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
-        )}
-      </Link>
+    // The panel hangs from the whole group, so it lines up with the page's right edge and never runs off a phone.
+    <div ref={box} className="relative flex shrink-0 items-center gap-2">
+      <div>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={list.length > 0 ? `Notifications, ${list.length} new` : 'Notifications'}
+          onClick={() => setOpen(v => !v)}
+          className={`relative grid size-11 place-items-center rounded-full bg-surface text-text transition-colors hover:bg-surface-2 ${focusRing}`}
+        >
+          <Bell aria-hidden="true" className="size-5" />
+          {list.length > 0 && (
+            <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
+          )}
+        </button>
+        <div
+          id={panelId}
+          data-open={open || undefined}
+          inert={!open}
+          className="bell-panel absolute top-full right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-card bg-surface p-2 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)]"
+        >
+          <p className="px-3 pt-2 pb-1 text-sm font-semibold text-text">Notifications</p>
+          {list.length === 0 ? (
+            <p className="px-3 pt-1 pb-3 text-sm text-muted">You&apos;re all caught up.</p>
+          ) : (
+            <ul className="flex max-h-80 flex-col overflow-y-auto overscroll-contain">
+              {list.map(n => (
+                <li key={n.id}>
+                  <Link
+                    href={n.href}
+                    onClick={() => setOpen(false)}
+                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2 ${focusRing}`}
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text">
+                      <n.Icon aria-hidden="true" className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-text">{n.title}</span>
+                      <span className="block truncate text-xs text-muted">{n.detail}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
       <Link href="/menu" aria-label="Open settings" className={`rounded-full ${focusRing}`}>
         <Avatar size={44} />
       </Link>

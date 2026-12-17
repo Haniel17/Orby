@@ -678,3 +678,67 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
       inset 0 1px 0 rgb(255 255 255 / 0.35);
   }
 }
+
+/* Opening sections (components/reveal.tsx): the height slides from nothing to its content as it fades in, and back.
+   @starting-style gives the first frame, so it opens smoothly on the very render that adds it. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease-out;
+}
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  @starting-style {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* The page being left, while the next one is on its way (page-transition.tsx): it eases back the way the tab moved.
+   Short, and it only dims, so a slow page still shows what you were on. */
+.page-leave {
+  animation: page-leave 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+@keyframes page-leave {
+  to {
+    opacity: 0.35;
+    translate: calc(var(--slide, 0px) * -0.6) 0;
+  }
+}
+
+/* The bell's panel on Home: it grows out of the bell. */
+.bell-panel {
+  transform-origin: top right;
+  transition:
+    opacity 180ms ease-out,
+    scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bell-panel:not([data-open]) {
+  opacity: 0;
+  scale: 0.96;
+  translate: 0 -6px;
+  pointer-events: none;
+}
+.bell-panel[data-open] {
+  @starting-style {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .bell-panel {
+    transition: none;
+  }
+  .page-leave {
+    animation: none;
+  }
+}

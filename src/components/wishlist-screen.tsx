@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { Reveal } from '@/components/reveal'
 import { ArrowRight, Check, ExternalLink, Gift, Pencil, Plus, RotateCcw, X } from 'lucide-react'
 import { PageTitle } from '@/components/finance-pages'
 import { formatINR, parseRupees } from '@/lib/money'
@@ -132,13 +133,13 @@ export function WishlistScreen() {
               >
                 {showBought ? 'Hide bought' : `Bought · ${bought.length}`}
               </button>
-              {showBought && (
-                <ul className="mt-2 flex flex-col gap-2">
+              <Reveal open={showBought}>
+                <ul className="flex flex-col gap-2 pt-2">
                   {bought.map(w => (
                     <WishRow key={w.id} wish={w} onEdit={() => setEditing(w)} editing={editing?.id === w.id} />
                   ))}
                 </ul>
-              )}
+              </Reveal>
             </div>
           )}
         </section>

@@ -33,6 +33,7 @@ import { accountOptions, Select } from '@/components/select'
 import { AddAccountSheet } from '@/components/add-account-sheet'
 import { AddExpenseSheet, type EntryKind } from '@/components/add-expense-sheet'
 import { LineChart, type LinePoint, type LineSeries } from '@/components/line-chart'
+import { Reveal } from '@/components/reveal'
 import { Amount } from '@/components/money'
 import { FinanceHub } from '@/components/finance-tabs'
 import { SubscriptionReminders } from '@/components/subscriptions'
@@ -228,19 +229,21 @@ function NetWorthHeader() {
           <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
-      <div id="net-worth-breakdown" hidden={!open} className="relative rounded-2xl bg-white/8 px-4 py-2">
-        <ul className="flex flex-col divide-y divide-white/15">
-          {rows.map(r => (
-            <li key={r.label} className="flex min-w-0 items-center justify-between gap-4 py-2.5 text-sm">
-              <span className="opacity-75">{r.label}</span>
-              <span className={`text-right font-semibold tabular-nums ${r.danger ? 'text-[#f2a39a]' : ''}`}>{r.value}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1 mb-2 text-xs opacity-70">
-          Fixed deposits at principal. US stocks converted at the rate above. As of {longDate.format(today)}.
-        </p>
-      </div>
+      <Reveal open={open} id="net-worth-breakdown">
+        <div className="relative rounded-2xl bg-white/8 px-4 py-2">
+          <ul className="flex flex-col divide-y divide-white/15">
+            {rows.map(r => (
+              <li key={r.label} className="flex min-w-0 items-center justify-between gap-4 py-2.5 text-sm">
+                <span className="opacity-75">{r.label}</span>
+                <span className={`text-right font-semibold tabular-nums ${r.danger ? 'text-[#f2a39a]' : ''}`}>{r.value}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 mb-2 text-xs opacity-70">
+            Fixed deposits at principal. US stocks converted at the rate above. As of {longDate.format(today)}.
+          </p>
+        </div>
+      </Reveal>
       <QuickActions />
     </section>
   )
@@ -567,7 +570,7 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
         <p className="text-xs text-muted">Paid from {paidAccount?.nickname ?? 'an account'} this month.</p>
       ) : (
         <div className="flex flex-col gap-3">
-          {changing && (
+          <Reveal open={changing}>
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
               Pay {c.name} from this month
               <Select
@@ -578,7 +581,7 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
                 className="w-full rounded-2xl bg-surface-2 px-3 py-2 text-sm font-normal text-text"
               />
             </label>
-          )}
+          </Reveal>
           {short && <p className="text-xs text-warning">{chosen?.nickname} may not cover this payment.</p>}
           <div className="flex items-center gap-2">
             <button
