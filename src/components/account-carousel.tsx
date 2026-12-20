@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Nfc, Plus } from 'lucide-react'
 import { Amount } from '@/components/money'
 import { BankBadge, shortBankName } from '@/components/bank-badge'
 import { bankByCode } from '@/lib/banks'
@@ -111,12 +111,15 @@ export function AccountCarousel({
               aria-roledescription="slide"
               aria-label={`Card ${i + 1} of ${count}: ${a.nickname}`}
               aria-current={active ? 'true' : undefined}
-              className={`relative flex min-h-48 w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-4 @container rounded-[1.75rem] p-5 text-on-pastel transition-transform duration-200 ease-out ${TONES[i % TONES.length]}`}
-              style={{ transform: `scale(${active ? 1 : 0.92})` }}
+              className={`relative isolate flex aspect-[1.586] w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-2 @container overflow-hidden rounded-[1.25rem] p-5 text-on-pastel shadow-[0_22px_40px_-20px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.18),inset_0_1px_0_rgb(255_255_255/0.5),inset_0_0_0_1px_rgb(0_0_0/0.06)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${TONES[i % TONES.length]}`}
+              // Side cards turn away a little, like cards fanned in a hand.
+              style={{ transform: active ? 'none' : `perspective(900px) rotateY(${i < index ? 10 : -10}deg) scale(0.9)` }}
             >
+              {/* Card art: a light sheen from the top corner, two faint rings and a shade along the bottom edge. */}
+              <span aria-hidden="true" className="card-art" />
               <div className="flex min-w-0 items-center gap-3">
-                <BankBadge bank={a.bank} kind={a.kind} className="size-10" />
-                <div className="min-w-0">
+                <BankBadge bank={a.bank} kind={a.kind} className="size-9" />
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-base leading-tight font-semibold" title={a.nickname}>
                     {a.nickname}
                   </p>
@@ -124,9 +127,10 @@ export function AccountCarousel({
                     {a.kind === 'cash' ? 'Cash' : shortBankName(bankByCode(a.bank)?.name ?? a.name)}
                   </p>
                 </div>
+                {a.kind === 'bank' && <Nfc aria-hidden="true" className="size-5 shrink-0 opacity-60" />}
               </div>
               <div className="flex min-w-0 items-center justify-between gap-3">
-                <p className="text-sm font-medium tracking-[0.2em]">{a.kind === 'cash' || !a.last4 ? 'No card' : `•••• ${a.last4}`}</p>
+                {a.kind === 'bank' ? <span aria-hidden="true" className="card-chip" /> : <span />}
                 {onOpen && (
                   <span
                     aria-hidden="true"
@@ -139,6 +143,9 @@ export function AccountCarousel({
                   </span>
                 )}
               </div>
+              <p className="card-number truncate text-[clamp(0.8125rem,5cqi,1rem)] font-semibold tracking-[0.16em] tabular-nums">
+                {a.kind === 'cash' ? 'Cash in hand' : a.last4 ? `••••  ••••  ••••  ${a.last4}` : 'No card linked'}
+              </p>
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
                   <p className="text-xs font-medium opacity-75">Balance</p>
@@ -159,7 +166,7 @@ export function AccountCarousel({
                 <Balance
                   paise={a.balance}
                   hidden={hidden}
-                  className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.375rem,12cqi,2rem)]"
+                  className="block font-bold tracking-tight whitespace-nowrap text-[clamp(1.25rem,10cqi,1.75rem)]"
                 />
               </div>
               {onOpen && (
@@ -167,7 +174,7 @@ export function AccountCarousel({
                   type="button"
                   aria-label={active ? `Add money in or out of ${a.nickname}` : `Show ${a.nickname}`}
                   onClick={() => (active ? onOpen(a.id) : go(i))}
-                  className="absolute inset-0 rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="absolute inset-0 rounded-[1.25rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
               )}
             </div>

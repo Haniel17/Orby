@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { Mark } from '@/components/mark'
 import {
   Activity,
@@ -48,6 +48,15 @@ const MORE: Item[] = [
   { href: '/wishlist', label: 'Wishlist', Icon: Gift, module: 'wishlist' },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
+
+// A touch on a field, an open sheet or a strip that scrolls sideways (the account cards) belongs to that, not to swiping pages.
+function sideways(el: Element | null): boolean {
+  if (el?.closest('input, textarea, select, [role=slider], dialog, [role=dialog], [aria-modal=true]')) return true
+  for (; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
+  }
+  return false
+}
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
@@ -107,6 +116,44 @@ export function AppNav() {
     slideNext(here < 0 || to === here ? '' : to > here ? 'nav-forward' : 'nav-back')
     setTapped({ href, from: pathname })
   }
+
+  // Phone: swipe sideways anywhere on a page for the next or previous tab in the bar, sliding the same way.
+  const router = useRouter()
+  const swipe = useRef({ main, go, open })
+  useEffect(() => {
+    swipe.current = { main, go, open }
+  })
+  useEffect(() => {
+    let start: { x: number; y: number; t: number } | null = null
+    const down = (e: TouchEvent) => {
+      const t = e.touches[0]
+      // Not from the screen's edges (the phone's own back gesture), and not from anything that moves sideways itself.
+      start =
+        e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || sideways(e.target as Element)
+          ? null
+          : { x: t.clientX, y: t.clientY, t: e.timeStamp }
+    }
+    const up = (e: TouchEvent) => {
+      const s = start
+      start = null
+      const { main, go, open } = swipe.current
+      if (!s || open || innerWidth >= 768) return
+      const t = e.changedTouches[0]
+      const dx = t.clientX - s.x
+      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(t.clientY - s.y) || e.timeStamp - s.t > 700) return
+      const here = main.findIndex(i => isActive(location.pathname, i.href))
+      const to = here < 0 ? undefined : main[here + (dx < 0 ? 1 : -1)]
+      if (!to) return
+      go(to.href)
+      router.push(to.href)
+    }
+    document.addEventListener('touchstart', down, { passive: true })
+    document.addEventListener('touchend', up, { passive: true })
+    return () => {
+      document.removeEventListener('touchstart', down)
+      document.removeEventListener('touchend', up)
+    }
+  }, [router])
 
   const link = ({ href, label, full, Icon }: Item) => {
     const active = isActive(current, href)

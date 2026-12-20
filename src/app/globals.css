@@ -792,3 +792,42 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
     animation: none;
   }
 }
+
+/* Finance's account cards (account-carousel.tsx): drawn like real bank cards. */
+.card-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.5), transparent 55%),
+    radial-gradient(
+      circle at 115% 120%,
+      transparent 38%,
+      rgb(255 255 255 / 0.22) 38.5% 39.5%,
+      transparent 40% 52%,
+      rgb(255 255 255 / 0.16) 52.5% 53.5%,
+      transparent 54%
+    ),
+    linear-gradient(to bottom, transparent 60%, rgb(0 0 0 / 0.07));
+}
+/* The gold contact chip, with its contact lines. */
+.card-chip {
+  width: 2.625rem;
+  height: 2rem;
+  border-radius: 0.45rem;
+  background:
+    linear-gradient(90deg, transparent 31%, rgb(90 60 10 / 0.3) 31% 34%, transparent 34% 66%, rgb(90 60 10 / 0.3) 66% 69%, transparent 69%),
+    linear-gradient(transparent 45%, rgb(90 60 10 / 0.3) 45% 55%, transparent 55%),
+    linear-gradient(135deg, #f6e3a8, #caa55c 42%, #f2da95 68%, #b58e48);
+  box-shadow:
+    inset 0 0 0 1px rgb(90 60 10 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 1px 2px rgb(0 0 0 / 0.15);
+}
+/* Pressed into the card, like embossed digits. */
+.card-number {
+  text-shadow:
+    0 1px 0 rgb(255 255 255 / 0.45),
+    0 -1px 0 rgb(0 0 0 / 0.12);
+}

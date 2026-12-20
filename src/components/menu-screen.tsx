@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   Activity,
@@ -29,7 +29,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
-import { Avatar } from '@/components/avatar'
+import { Avatar, flyIn } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem } from '@/lib/photo'
@@ -389,6 +389,12 @@ function ProfileHero() {
     setMsg({ tone: 'ok', text: 'Picture updated.' })
   }
 
+  // Grows out of the small picture that was tapped on Home, instead of the page just swapping.
+  const heroRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (heroRef.current) flyIn(heroRef.current)
+  }, [])
+
   const stats = [
     { label: 'Accounts', value: state.accounts.length },
     { label: 'Goals', value: state.goals.length },
@@ -405,7 +411,7 @@ function ProfileHero() {
       <div className="px-5 pb-5 md:px-6">
         <div className="-mt-16 flex items-end justify-between gap-3">
           <div className="relative">
-            <div className="rounded-full p-1 ring-4 ring-surface">
+            <div ref={heroRef} className="origin-top-left rounded-full p-1 ring-4 ring-surface">
               <Avatar size={128} />
             </div>
             <button

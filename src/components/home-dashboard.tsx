@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
-import { Avatar } from '@/components/avatar'
+import { Avatar, flyFrom } from '@/components/avatar'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
 import { changeText, kgText, QuickLog, WeightChart } from '@/components/fitness-screen'
@@ -575,7 +575,7 @@ function HeaderIcons({ now, tasksOn }: { now: Date; tasksOn: boolean }) {
           <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
         )}
       </button>
-      <Link href="/menu" aria-label="Open settings" className={`rounded-full ${focusRing}`}>
+      <Link href="/menu" aria-label="Open settings" onClick={e => flyFrom(e.currentTarget)} className={`rounded-full ${focusRing}`}>
         <Avatar size={44} />
       </Link>
       {shown && (
