@@ -26,7 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { FINANCE_SECTIONS } from '@/components/finance-tabs'
-import { slideNext } from '@/components/page-transition'
+import { dragPage, releasePage, slideNext } from '@/components/page-transition'
 import { localToday } from '@/lib/money'
 import { useOrbyOptional } from '@/lib/store'
 import type { ModuleKey } from '@/lib/sample-data'
@@ -124,34 +124,70 @@ export function AppNav() {
     swipe.current = { main, go, open }
   })
   useEffect(() => {
-    let start: { x: number; y: number; t: number } | null = null
+    // Where the finger went down, whether the move has been taken as a sideways swipe, and its latest speed.
+    let s: { x: number; y: number; lx: number; lt: number; v: number; lock: boolean } | null = null
+    const neighbour = (dx: number) => {
+      const { main } = swipe.current
+      const here = main.findIndex(i => isActive(location.pathname, i.href))
+      return here < 0 ? undefined : main[here + (dx < 0 ? 1 : -1)]
+    }
     const down = (e: TouchEvent) => {
       const t = e.touches[0]
       // Not from the screen's edges (the phone's own back gesture), and not from anything that moves sideways itself.
-      start =
-        e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24 || sideways(e.target as Element)
+      s =
+        e.touches.length > 1 ||
+        swipe.current.open ||
+        innerWidth >= 768 ||
+        t.clientX < 24 ||
+        t.clientX > innerWidth - 24 ||
+        sideways(e.target as Element)
           ? null
-          : { x: t.clientX, y: t.clientY, t: e.timeStamp }
+          : { x: t.clientX, y: t.clientY, lx: t.clientX, lt: e.timeStamp, v: 0, lock: false }
+    }
+    const move = (e: TouchEvent) => {
+      if (!s) return
+      const t = e.touches[0]
+      const dx = t.clientX - s.x
+      const dy = t.clientY - s.y
+      if (!s.lock) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+        // Mostly up or down: a scroll, left to the page.
+        if (Math.abs(dx) < 1.5 * Math.abs(dy)) return void (s = null)
+        s.lock = true
+      }
+      e.preventDefault()
+      s.v = (t.clientX - s.lx) / Math.max(1, e.timeStamp - s.lt)
+      s.lx = t.clientX
+      s.lt = e.timeStamp
+      // Past the first or last tab the page only gives a little, like a rubber band.
+      dragPage(neighbour(dx) ? dx : dx * 0.2)
     }
     const up = (e: TouchEvent) => {
-      const s = start
-      start = null
-      const { main, go, open } = swipe.current
-      if (!s || open || innerWidth >= 768) return
-      const t = e.changedTouches[0]
-      const dx = t.clientX - s.x
-      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(t.clientY - s.y) || e.timeStamp - s.t > 700) return
-      const here = main.findIndex(i => isActive(location.pathname, i.href))
-      const to = here < 0 ? undefined : main[here + (dx < 0 ? 1 : -1)]
-      if (!to) return
-      go(to.href)
+      const g = s
+      s = null
+      if (!g?.lock) return
+      const dx = e.changedTouches[0].clientX - g.x
+      const to = neighbour(dx)
+      // Far enough, or flicked that way.
+      const thrown = Math.abs(dx) > innerWidth * 0.3 || (Math.abs(dx) > 40 && Math.sign(g.v) === Math.sign(dx) && Math.abs(g.v) > 0.4)
+      if (!to || !thrown) return releasePage('')
+      releasePage(dx < 0 ? 'nav-forward' : 'nav-back')
+      swipe.current.go(to.href)
       router.push(to.href)
     }
+    const cancel = () => {
+      if (s?.lock) releasePage('')
+      s = null
+    }
     document.addEventListener('touchstart', down, { passive: true })
+    document.addEventListener('touchmove', move, { passive: false })
     document.addEventListener('touchend', up, { passive: true })
+    document.addEventListener('touchcancel', cancel, { passive: true })
     return () => {
       document.removeEventListener('touchstart', down)
+      document.removeEventListener('touchmove', move)
       document.removeEventListener('touchend', up)
+      document.removeEventListener('touchcancel', cancel)
     }
   }, [router])
 

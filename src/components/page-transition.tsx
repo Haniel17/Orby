@@ -12,7 +12,33 @@ let nextSlide: Slide = ''
 let current: HTMLDivElement | null = null
 export function slideNext(slide: Slide) {
   nextSlide = slide
-  if (slide && current) leave(current, slide)
+  if (slide && current && !swiped) leave(current, slide)
+}
+
+// Swiping between tabs (nav.tsx): the page follows the finger, then either settles back or carries on out the way it
+// was thrown while the next page glides in from that side, from further off than a tapped tab's.
+let swiped = false
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+export function dragPage(dx: number) {
+  if (!current || still()) return
+  current.style.transition = 'none'
+  current.style.translate = `${dx}px 0`
+  current.style.opacity = String(1 - Math.min(Math.abs(dx) / innerWidth, 1) * 0.6)
+}
+export function releasePage(slide: Slide) {
+  const el = current
+  if (!el || still()) return
+  swiped = Boolean(slide)
+  el.style.transition = 'translate 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out'
+  el.style.translate = slide ? `${slide === 'nav-forward' ? -40 : 40}vw 0` : ''
+  el.style.opacity = slide ? '0' : ''
+  // If the move never happens (a failed load), the page comes back.
+  setTimeout(() => el.isConnected && current === el && settle(el), slide ? 2500 : 300)
+}
+function settle(el: HTMLElement) {
+  el.style.removeProperty('translate')
+  el.style.removeProperty('opacity')
+  el.style.removeProperty('transition')
 }
 
 // The page shown now and the one before it, so a page inside a section can tell where it was reached from. Moved
@@ -72,9 +98,14 @@ export function PageTransition({ children, nested = false }: { children: ReactNo
       }
     } else {
       current = el
+      settle(el)
       setSlide(el, nextSlide)
-      // Cleared after this commit rather than now, so a second run of this effect still sees it.
-      setTimeout(() => (nextSlide = ''))
+      if (swiped && nextSlide) el.style.setProperty('--slide', nextSlide === 'nav-forward' ? '40vw' : '-40vw')
+      // Cleared after this commit rather than now, so a second run of this effect still sees them.
+      setTimeout(() => {
+        nextSlide = ''
+        swiped = false
+      })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival; pathname is read, not followed
   }, [nested])
