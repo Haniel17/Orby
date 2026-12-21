@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
+  FileUp,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -37,6 +38,7 @@ import { Reveal } from '@/components/reveal'
 import { Amount } from '@/components/money'
 import { FinanceHub } from '@/components/finance-tabs'
 import { SubscriptionReminders } from '@/components/subscriptions'
+import { ImportStatementSheet } from '@/components/import-statement'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import {
   accountBalance,
@@ -1029,6 +1031,7 @@ export function TransactionsScreen() {
   const [kind, setKind] = useState<TxnFilter>('all')
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
+  const [importing, setImporting] = useState(false)
   const q = query.trim().toLowerCase()
   const matches = newestFirst(
     allTxns.filter(
@@ -1069,7 +1072,12 @@ export function TransactionsScreen() {
             <ArrowDownLeft aria-hidden="true" className="size-4" />
             Add income
           </Link>
+          <button type="button" onClick={() => setImporting(true)} className={`${pillButton} bg-surface text-text hover:bg-surface-2`}>
+            <FileUp aria-hidden="true" className="size-4" />
+            Import
+          </button>
         </div>
+        <ImportStatementSheet open={importing} onClose={() => setImporting(false)} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

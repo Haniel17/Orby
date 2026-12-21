@@ -2,6 +2,7 @@ import { holdingValue, localToday } from './money'
 import type { Sale } from './investing'
 import type { Weigh } from './fitness'
 import type { Wish } from './wishlist'
+import type { SplitBook } from './split'
 import type {
   Account,
   Budgets,
@@ -51,6 +52,10 @@ export interface OrbyState {
   // Daily weigh-ins, oldest first, and the weight aimed for (kg); absent before fitness existed.
   weights?: Weigh[]
   weightGoal?: number
+  // Payees the person said are not subscriptions (subscriptions.ts, payeeKey), so they are not offered again.
+  ignoredRepeats?: string[]
+  // Costs split with friends and what is owed between them; absent before splitting existed.
+  split?: SplitBook
   // Things to buy, in the order added; absent before the wishlist existed.
   wishlist?: Wish[]
   // The device's IANA zone (e.g. Asia/Kolkata), so emails go out at this person's own clock time.

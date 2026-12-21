@@ -111,7 +111,7 @@ export function AccountCarousel({
               aria-roledescription="slide"
               aria-label={`Card ${i + 1} of ${count}: ${a.nickname}`}
               aria-current={active ? 'true' : undefined}
-              className={`relative isolate flex aspect-[1.586] w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-2 @container overflow-hidden rounded-[1.25rem] p-5 text-on-pastel shadow-[0_22px_40px_-20px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.18),inset_0_1px_0_rgb(255_255_255/0.5),inset_0_0_0_1px_rgb(0_0_0/0.06)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${TONES[i % TONES.length]}`}
+              className={`relative isolate flex aspect-[1.586] w-[86%] max-w-sm shrink-0 snap-center flex-col justify-between gap-1 @container overflow-hidden rounded-[1.25rem] p-4 text-on-pastel shadow-[0_22px_40px_-20px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.18),inset_0_1px_0_rgb(255_255_255/0.5),inset_0_0_0_1px_rgb(0_0_0/0.06)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${TONES[i % TONES.length]}`}
               // Side cards turn away a little, like cards fanned in a hand.
               style={{ transform: active ? 'none' : `perspective(900px) rotateY(${i < index ? 10 : -10}deg) scale(0.9)` }}
             >
@@ -134,7 +134,7 @@ export function AccountCarousel({
                 {onOpen && (
                   <span
                     aria-hidden="true"
-                    className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-text px-3 text-xs font-semibold text-bg transition-opacity duration-200 ${
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-pill bg-text px-3 text-xs font-semibold text-bg transition-opacity duration-200 ${
                       active ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
@@ -143,7 +143,7 @@ export function AccountCarousel({
                   </span>
                 )}
               </div>
-              <p className="card-number truncate text-[clamp(0.8125rem,5cqi,1rem)] font-semibold tracking-[0.16em] tabular-nums">
+              <p className="card-number shrink-0 truncate text-[clamp(0.8125rem,5cqi,1rem)] font-semibold tracking-[0.16em] tabular-nums">
                 {a.kind === 'cash' ? 'Cash in hand' : a.last4 ? `••••  ••••  ••••  ${a.last4}` : 'No card linked'}
               </p>
               <div className="min-w-0">

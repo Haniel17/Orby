@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { AnalyticsCard, CommitmentsCard, DebtsCard, MyCards } from '@/components/finance-screen'
 import { CashFlowCard, SpendingCard } from '@/components/home-dashboard'
-import { SubscriptionList, SubscriptionReminders } from '@/components/subscriptions'
+import { RepeatSuggestions, SubscriptionList, SubscriptionReminders } from '@/components/subscriptions'
 import { BankBadge, shortBankName } from '@/components/bank-badge'
 import { Balance } from '@/components/account-carousel'
 import { Amount } from '@/components/money'
@@ -164,6 +164,7 @@ export function SubscriptionsScreen() {
       <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <SubscriptionReminders link={false} />
+          <RepeatSuggestions />
           <SubscriptionList />
         </div>
         <CommitmentsCard id="subscriptions" title="Mark paid this pay period" groups={['subscriptions']} />

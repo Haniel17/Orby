@@ -35,7 +35,8 @@ import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem } from '@/lib/photo'
 import { PhotoCropSheet } from '@/components/photo-crop-sheet'
 import { authClient } from '@/lib/auth-client'
-import { KEY, UNSENT_KEY } from '@/lib/saved-state'
+import { forgetThisDevice } from '@/lib/saved-state'
+import { AppLockRow } from '@/components/app-lock'
 import { moduleOn, type ModuleKey, type Theme } from '@/lib/sample-data'
 import { useOrby } from '@/lib/store'
 
@@ -158,6 +159,7 @@ export function MenuScreen() {
             <EmailRemindersRow />
           </Group>
           <Group id="account" title="Account">
+            <AppLockRow Tile={Tile} />
             <AdminRow />
             <AccountRow />
             <StartFreshRow />
@@ -253,13 +255,7 @@ function AccountRow() {
     await saveNow()
     await authClient.signOut()
     // This device's copy belongs to the account; the next person to sign in here starts from their own.
-    try {
-      localStorage.removeItem(KEY)
-      localStorage.removeItem(UNSENT_KEY)
-      for (const k of Object.keys(localStorage)) if (k.startsWith('orby:trail:')) localStorage.removeItem(k) // Trail lines (trail-screen.tsx)
-    } catch {
-      // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
-    }
+    forgetThisDevice()
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the signed-out account's data from memory
     window.location.assign('/sign-in')
   }

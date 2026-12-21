@@ -44,6 +44,9 @@ import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validM
 import type { Category, Holding, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
+import { NOTE_MAX, type StatementRow } from './statement'
+import { balances, checkBill, checkFriend, emptyBook, isUpi, toBill, type BillInput } from './split'
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories'
 
 export { sampleState }
 export type { OrbyState }
@@ -127,6 +130,16 @@ export type OrbyAction =
   | { type: 'removeHolding'; id: string }
   | { type: 'addSubscription'; id: string; entry: SubscriptionInput }
   | { type: 'removeCommitment'; id: string }
+  | { type: 'ignoreRepeat'; key: string }
+  | { type: 'addFriend'; id: string; name: string; upi: string }
+  | { type: 'updateFriend'; id: string; name: string; upi: string }
+  | { type: 'removeFriend'; id: string }
+  | { type: 'setMyUpi'; upi: string }
+  | { type: 'addSplit'; id: string; today: string; input: BillInput }
+  | { type: 'removeSplit'; id: string }
+  | { type: 'settle'; id: string; today: string; friendId: string; amount: number; dir: 'in' | 'out' }
+  | { type: 'removeSettlement'; id: string }
+  | { type: 'importTxns'; ids: string[]; today: string; accountId: string; rows: StatementRow[]; past: boolean }
 
 const NAME_MAX = 60
 // The same rule the date inputs enforce: a real calendar date, and not after today.
@@ -407,6 +420,77 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return { ...state, holdings: state.holdings.filter(h => h.id !== action.id) }
     case 'removeGoal':
       return { ...state, goals: state.goals.filter(g => g.id !== action.id) }
+    // A bank statement's chosen rows (statement.ts). Each is checked like a hand-typed entry; any that fails is left
+    // out rather than spoiling the rest. `past`: the account's opening balance already counts them.
+    case 'importTxns': {
+      if (!state.accounts.some(a => a.id === action.accountId)) return state
+      const added = action.rows.flatMap((r, i): Transaction[] => {
+        const kinds = r.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+        if (!action.ids[i] || !validMoney(r.amount) || !validDate(r.date, action.today) || !kinds.includes(r.category)) return []
+        const note = r.note.trim().slice(0, NOTE_MAX)
+        return [
+          {
+            id: action.ids[i],
+            date: r.date,
+            amount: r.amount,
+            type: r.type,
+            accountId: action.accountId,
+            category: r.category,
+            ...(note ? { note } : {}),
+            ...pastFlag({ past: action.past, date: r.date, today: action.today }),
+          },
+        ]
+      })
+      return added.length ? { ...state, txns: [...state.txns, ...added] } : state
+    }
+    case 'addFriend': {
+      const b = state.split ?? emptyBook()
+      if (checkFriend(action.name, action.upi, b)) return state
+      const friend = { id: action.id, name: action.name.trim(), ...(action.upi.trim() ? { upi: action.upi.trim() } : {}) }
+      return { ...state, split: { ...b, friends: [...b.friends, friend] } }
+    }
+    case 'updateFriend': {
+      const b = state.split
+      if (!b?.friends.some(f => f.id === action.id) || checkFriend(action.name, action.upi, b, action.id)) return state
+      const friend = { id: action.id, name: action.name.trim(), ...(action.upi.trim() ? { upi: action.upi.trim() } : {}) }
+      return { ...state, split: { ...b, friends: b.friends.map(f => (f.id === action.id ? friend : f)) } }
+    }
+    // Only once nothing is owed either way; their past bills stay on record.
+    case 'removeFriend': {
+      const b = state.split
+      if (!b || (balances(b)[action.id] ?? 0) !== 0) return state
+      return { ...state, split: { ...b, friends: b.friends.filter(f => f.id !== action.id) } }
+    }
+    case 'setMyUpi': {
+      const b = state.split ?? emptyBook()
+      const upi = action.upi.trim()
+      if (upi && !isUpi(upi)) return state
+      const next = { ...b }
+      if (upi) next.myUpi = upi
+      else delete next.myUpi
+      return { ...state, split: next }
+    }
+    case 'addSplit': {
+      const b = state.split ?? emptyBook()
+      if (checkBill(action.input, b, action.today)) return state
+      return { ...state, split: { ...b, bills: [...b.bills, toBill(action.id, action.input)] } }
+    }
+    case 'removeSplit':
+      return state.split ? { ...state, split: { ...state.split, bills: state.split.bills.filter(x => x.id !== action.id) } } : state
+    case 'settle': {
+      const b = state.split
+      if (!b?.friends.some(f => f.id === action.friendId) || !validMoney(action.amount)) return state
+      const s = { id: action.id, date: action.today, friendId: action.friendId, amount: action.amount, dir: action.dir }
+      return { ...state, split: { ...b, settlements: [...b.settlements, s] } }
+    }
+    case 'removeSettlement':
+      return state.split
+        ? { ...state, split: { ...state.split, settlements: state.split.settlements.filter(x => x.id !== action.id) } }
+        : state
+    case 'ignoreRepeat':
+      return action.key && !state.ignoredRepeats?.includes(action.key)
+        ? { ...state, ignoredRepeats: [...(state.ignoredRepeats ?? []), action.key.slice(0, 80)] }
+        : state
     case 'addSubscription':
       if (
         checkSubscription(
@@ -516,6 +600,16 @@ export interface OrbyApi {
   removeHolding(id: string): void
   addSubscription(i: SubscriptionInput): void
   removeCommitment(id: string): void
+  ignoreRepeat(key: string): void
+  addFriend(name: string, upi: string): void
+  updateFriend(id: string, name: string, upi: string): void
+  removeFriend(id: string): void
+  setMyUpi(upi: string): void
+  addSplit(input: BillInput): void
+  removeSplit(id: string): void
+  settle(friendId: string, amount: number, dir: 'in' | 'out'): void
+  removeSettlement(id: string): void
+  importTxns(accountId: string, rows: StatementRow[], past: boolean): number
   // True when the first read found saved data that could not be used, so sample data is shown instead.
   recovered: boolean
   // True when that unreadable copy was written to a backup key; false if it could not be kept.
@@ -936,6 +1030,19 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             removeHolding: id => dispatch({ type: 'removeHolding', id }),
             addSubscription: entry => dispatch({ type: 'addSubscription', id: newId(), entry }),
             removeCommitment: id => dispatch({ type: 'removeCommitment', id }),
+            ignoreRepeat: key => dispatch({ type: 'ignoreRepeat', key }),
+            addFriend: (name, upi) => dispatch({ type: 'addFriend', id: newId(), name, upi }),
+            updateFriend: (id, name, upi) => dispatch({ type: 'updateFriend', id, name, upi }),
+            removeFriend: id => dispatch({ type: 'removeFriend', id }),
+            setMyUpi: upi => dispatch({ type: 'setMyUpi', upi }),
+            addSplit: input => dispatch({ type: 'addSplit', id: newId(), today: todayISO(), input }),
+            removeSplit: id => dispatch({ type: 'removeSplit', id }),
+            settle: (friendId, amount, dir) => dispatch({ type: 'settle', id: newId(), today: todayISO(), friendId, amount, dir }),
+            removeSettlement: id => dispatch({ type: 'removeSettlement', id }),
+            importTxns: (accountId, rows, past) => {
+              dispatch({ type: 'importTxns', ids: rows.map(() => newId()), today: todayISO(), accountId, rows, past })
+              return rows.length
+            },
             saveError,
             syncError,
             replaced,

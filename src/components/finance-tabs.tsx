@@ -12,12 +12,14 @@ import {
   PiggyBank,
   ReceiptText,
   Repeat,
+  Users,
   Wallet,
   WalletCards,
   type LucideIcon,
 } from 'lucide-react'
 import { accountBalance, formatINR } from '@/lib/money'
 import { useOrby } from '@/lib/store'
+import { emptyBook, totals } from '@/lib/split'
 import { moduleOn, type ModuleKey, type OrbyState } from '@/lib/sample-data'
 
 export interface FinanceSection {
@@ -34,6 +36,7 @@ export const FINANCE_SECTIONS: FinanceSection[] = [
   { href: '/finance/budgets', label: 'Budgets' },
   { href: '/finance/goals', label: 'Savings goals', module: 'goals' },
   { href: '/finance/subscriptions', label: 'Subscriptions' },
+  { href: '/finance/split', label: 'Split' },
   { href: '/finance/bills', label: 'Bills' },
   { href: '/finance/debts', label: 'Debts', module: 'debts' },
   { href: '/finance/deposits', label: 'Fixed deposits', module: 'investments' },
@@ -61,6 +64,13 @@ const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string 
     line: s => (s.goals.length ? `${formatINR(sum(s.goals.map(g => g.saved)))} saved` : 'No goals yet'),
   },
   '/finance/subscriptions': { Icon: Repeat, line: s => monthly(s, ['subscriptions']) },
+  '/finance/split': {
+    Icon: Users,
+    line: s => {
+      const { owedToMe, iOwe } = totals(s.split ?? emptyBook())
+      return owedToMe ? `${formatINR(owedToMe)} owed to you` : iOwe ? `You owe ${formatINR(iOwe)}` : 'Split costs with friends'
+    },
+  },
   '/finance/bills': { Icon: ReceiptText, line: s => monthly(s, ['rent', 'travel']) },
   '/finance/debts': { Icon: CreditCard, line: s => `${formatINR(sum(s.debts.map(d => d.owed)))} owed` },
   '/finance/deposits': { Icon: Landmark, line: s => `${formatINR(sum(s.fds.map(f => f.principal)))} deposited` },

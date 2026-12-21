@@ -63,3 +63,73 @@ export function subscriptionReminders(state: Pick<OrbyState, 'commitments'>, tod
 }
 
 export const billsWhen = (daysLeft: number) => (daysLeft === 0 ? 'bills today' : `bills in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`)
+
+// A payment that comes back every month at about the same price, found in the spending (an imported statement, say)
+// and offered as a subscription. `key` names the payee once spelt alike, so a dismissed one stays dismissed.
+export interface Repeat {
+  key: string
+  name: string
+  amount: number // paise, the latest payment
+  accountId: string
+  nextBilling: string // YYYY-MM-DD, a month after the latest payment, rolled on to today or later
+  times: number
+  since: string // YYYY-MM-DD, the first payment in the run
+}
+
+// "NETFLIX.COM 4392" and "Netflix.com" are one payee: case, digits and punctuation set aside.
+export const payeeKey = (note: string) =>
+  note
+    .toLowerCase()
+    .replace(/[^a-z\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const addMonth = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10)
+}
+
+// `today` is YYYY-MM-DD. A run is payments 25 to 35 days apart within 10% of each other in price; it counts if it has
+// three payments (two when filed under Subscriptions), the latest within the last 45 days, and the payee is not
+// already a subscription or dismissed.
+export function findRepeats(state: Pick<OrbyState, 'txns' | 'commitments' | 'ignoredRepeats'>, today: string): Repeat[] {
+  const t = Date.parse(`${today}T00:00:00Z`)
+  const taken = new Set([
+    ...state.commitments.filter(c => c.group === 'subscriptions').map(c => payeeKey(c.name)),
+    ...(state.ignoredRepeats ?? []),
+  ])
+  const byPayee = new Map<string, typeof state.txns>()
+  for (const x of state.txns) {
+    const key = x.type === 'expense' && !x.reversed && x.note ? payeeKey(x.note) : ''
+    if (key.length < 2 || taken.has(key)) continue
+    byPayee.set(key, [...(byPayee.get(key) ?? []), x])
+  }
+  const found: Repeat[] = []
+  for (const [key, list] of byPayee) {
+    const pays = [...list].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    const latest = pays[pays.length - 1]
+    // Walk back from the latest payment while each one is a month earlier at about the same price.
+    let i = pays.length - 1
+    while (i > 0) {
+      const gap = (Date.parse(`${pays[i].date}T00:00:00Z`) - Date.parse(`${pays[i - 1].date}T00:00:00Z`)) / DAY_MS
+      if (gap < 25 || gap > 35 || Math.abs(pays[i - 1].amount - latest.amount) > latest.amount * 0.1) break
+      i--
+    }
+    const times = pays.length - i
+    if (times < (latest.category === 'subscriptions' ? 2 : 3)) continue
+    if ((t - Date.parse(`${latest.date}T00:00:00Z`)) / DAY_MS > 45) continue
+    let nextBilling = addMonth(latest.date)
+    while (nextBilling < today) nextBilling = addMonth(nextBilling)
+    found.push({
+      key,
+      name: latest.note!.trim().slice(0, 60),
+      amount: latest.amount,
+      accountId: latest.accountId,
+      nextBilling,
+      times,
+      since: pays[i].date,
+    })
+  }
+  return found.sort((a, b) => b.amount - a.amount)
+}

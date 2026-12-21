@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkSubscription, subscriptionReminders, toSubscription, type SubscriptionInput } from '@/lib/subscriptions'
+import { checkSubscription, findRepeats, subscriptionReminders, toSubscription, type SubscriptionInput } from '@/lib/subscriptions'
 import type { FixedCommitment } from '@/lib/types'
 
 const today = new Date(Date.UTC(2026, 11, 13)) // 13 Dec 2026
@@ -54,5 +54,40 @@ describe('checkSubscription and toSubscription', () => {
     expect(checkSubscription({ ...input, nextBilling: '20-12-2026' }, ['a'])).not.toBeNull()
     expect(checkSubscription(input, ['b'])).not.toBeNull()
     expect(checkSubscription({ ...input, remindDays: 5 }, ['a'])).not.toBeNull()
+  })
+})
+
+describe('findRepeats', () => {
+  const pay = (id: string, date: string, note: string, amount = 64900, category: 'other' | 'subscriptions' = 'other') => ({
+    id,
+    date,
+    amount,
+    type: 'expense' as const,
+    accountId: 'a',
+    category,
+    note,
+  })
+  const monthly = [
+    pay('1', '2026-09-05', 'NETFLIX.COM 4392'),
+    pay('2', '2026-10-05', 'Netflix.com'),
+    pay('3', '2026-11-05', 'netflix.com 77'),
+  ]
+  it('finds a monthly payment at about the same price and dates its next bill on or after today', () => {
+    const [r] = findRepeats({ txns: monthly, commitments: [] }, '2026-12-13')
+    expect(r).toMatchObject({ key: 'netflix com', amount: 64900, times: 3, since: '2026-09-05', nextBilling: '2027-01-05' })
+  })
+  it('needs three payments, or two filed under Subscriptions', () => {
+    expect(findRepeats({ txns: monthly.slice(1), commitments: [] }, '2026-12-13')).toEqual([])
+    const two = monthly.slice(1).map(t => ({ ...t, category: 'subscriptions' as const }))
+    expect(findRepeats({ txns: two, commitments: [] }, '2026-12-13')).toHaveLength(1)
+  })
+  it('skips irregular gaps, big price changes, stale runs, reversed ones, existing subscriptions and dismissed payees', () => {
+    const none = (txns: typeof monthly, extra = {}) => expect(findRepeats({ txns, commitments: [], ...extra }, '2026-12-13')).toEqual([])
+    none(monthly.map((t, i) => ({ ...t, date: ['2026-09-05', '2026-09-20', '2026-11-05'][i] })))
+    none(monthly.map((t, i) => ({ ...t, amount: i === 1 ? 99900 : t.amount })))
+    expect(findRepeats({ txns: monthly, commitments: [] }, '2027-02-01')).toEqual([])
+    none(monthly.map(t => ({ ...t, reversed: true as const })))
+    none(monthly, { commitments: [{ ...sub('Netflix.com', 5), name: 'Netflix.com' }] })
+    none(monthly, { ignoredRepeats: ['netflix com'] })
   })
 })

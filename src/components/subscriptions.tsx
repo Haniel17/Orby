@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { BellRing, ChevronRight, Plus, Trash2, X } from 'lucide-react'
+import { BellRing, ChevronRight, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { Amount } from '@/components/money'
 import { accountOptions, Select } from '@/components/select'
 import { formatINR, localToday, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
-import { billsWhen, checkSubscription, DEFAULT_REMIND_DAYS, REMIND_CHOICES, subscriptionReminders } from '@/lib/subscriptions'
+import { billsWhen, checkSubscription, DEFAULT_REMIND_DAYS, findRepeats, REMIND_CHOICES, subscriptionReminders } from '@/lib/subscriptions'
 import { useLinger } from '@/lib/use-linger'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
@@ -99,6 +99,67 @@ export function SubscriptionList() {
         </ul>
       )}
       <AddSubscriptionSheet open={adding} onClose={() => setAdding(false)} />
+    </section>
+  )
+}
+
+const monthName = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })
+
+// Payments that come back every month, found in the spending, offered as subscriptions in one tap. Nothing when none.
+export function RepeatSuggestions() {
+  const { state, addSubscription, ignoreRepeat } = useOrby()
+  const found = findRepeats(state, localToday().toISOString().slice(0, 10))
+  if (found.length === 0) return null
+  return (
+    <section aria-labelledby="repeats-heading" className="min-w-0 rounded-card bg-surface p-5">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pastel-3 text-on-pastel">
+          <Sparkles aria-hidden="true" className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="repeats-heading" className="text-lg leading-tight font-semibold text-text">
+            Found in your spending
+          </h2>
+          <p className="text-sm text-muted">These come back every month. Add them to be reminded before they bill.</p>
+        </div>
+      </div>
+      <ul className="mt-3 flex flex-col divide-y divide-border">
+        {found.map(r => (
+          <li key={r.key} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3.5">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-text">{r.name}</p>
+              <p className="text-xs text-muted">
+                {formatINR(r.amount)} every month since {monthName(r.since)} · {r.times} payments
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button
+                type="button"
+                onClick={() => ignoreRepeat(r.key)}
+                className={`h-9 rounded-pill bg-surface-2 px-3.5 text-sm font-medium text-text hover:bg-bg ${focusRing}`}
+              >
+                Not one<span className="sr-only">: {r.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  addSubscription({
+                    name: r.name,
+                    amount: r.amount,
+                    nextBilling: r.nextBilling,
+                    accountId: r.accountId,
+                    remindDays: DEFAULT_REMIND_DAYS,
+                  })
+                }
+                className={`inline-flex h-9 items-center gap-1 rounded-pill bg-accent px-3.5 text-sm font-semibold text-on-accent ${focusRing}`}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Add<span className="sr-only"> {r.name}</span>
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

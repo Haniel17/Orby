@@ -813,9 +813,9 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
 }
 /* The gold contact chip, with its contact lines. */
 .card-chip {
-  width: 2.625rem;
-  height: 2rem;
-  border-radius: 0.45rem;
+  width: 2.375rem;
+  height: 1.75rem;
+  border-radius: 0.4rem;
   background:
     linear-gradient(90deg, transparent 31%, rgb(90 60 10 / 0.3) 31% 34%, transparent 34% 66%, rgb(90 60 10 / 0.3) 66% 69%, transparent 69%),
     linear-gradient(transparent 45%, rgb(90 60 10 / 0.3) 45% 55%, transparent 55%),
@@ -830,4 +830,16 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
   text-shadow:
     0 1px 0 rgb(255 255 255 / 0.45),
     0 -1px 0 rgb(0 0 0 / 0.12);
+}
+
+/* App lock: a wrong PIN shakes the dots. */
+@keyframes pin-shake {
+  0%, 100% { translate: 0; }
+  20%, 60% { translate: -10px; }
+  40%, 80% { translate: 10px; }
+}
+.pin-shake { animation: pin-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+.lock-screen { animation: fade-in 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .pin-shake, .lock-screen { animation: none; }
 }

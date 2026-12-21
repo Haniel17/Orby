@@ -739,3 +739,45 @@ describe('past and reversed transactions', () => {
     expect(balance(gone)).toBe(balance(s) + 5000)
   })
 })
+
+describe('importTxns', () => {
+  const row = { date: '2026-12-01', amount: 45050, type: 'expense' as const, category: 'food' as const, note: ' Swiggy ' }
+  it('adds checked rows to the account, kept as history when the balance already has them', () => {
+    const s = sampleState(FIXED)
+    const acc = s.accounts[0]
+    const before = accountBalance(acc, s.txns)
+    const kept = orbyReducer(s, { type: 'importTxns', ids: ['i1'], today: '2026-12-13', accountId: acc.id, rows: [row], past: true })
+    expect(kept.txns.at(-1)).toEqual({
+      id: 'i1',
+      date: '2026-12-01',
+      amount: 45050,
+      type: 'expense',
+      accountId: acc.id,
+      category: 'food',
+      note: 'Swiggy',
+      past: true,
+    })
+    expect(accountBalance(acc, kept.txns)).toBe(before)
+    const live = orbyReducer(s, { type: 'importTxns', ids: ['i1'], today: '2026-12-13', accountId: acc.id, rows: [row], past: false })
+    expect(accountBalance(acc, live.txns)).toBe(before - 45050)
+  })
+  it('leaves out bad rows and refuses an unknown account', () => {
+    const s = sampleState(FIXED)
+    const bad = [
+      { ...row, amount: 0 },
+      { ...row, date: '2027-01-01' },
+      { ...row, category: 'salary' as const },
+      { ...row, type: 'income' as const, category: 'extra-income' as const },
+    ]
+    const next = orbyReducer(s, {
+      type: 'importTxns',
+      ids: ['a', 'b', 'c', 'd'],
+      today: '2026-12-13',
+      accountId: s.accounts[0].id,
+      rows: bad,
+      past: false,
+    })
+    expect(next.txns.length).toBe(s.txns.length + 1)
+    expect(orbyReducer(s, { type: 'importTxns', ids: ['a'], today: '2026-12-13', accountId: 'nope', rows: [row], past: false })).toBe(s)
+  })
+})

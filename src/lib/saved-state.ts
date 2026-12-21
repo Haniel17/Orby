@@ -15,6 +15,18 @@ export const KEY = 'orby:v1'
 export const BACKUP_KEY = 'orby:v1.backup'
 // Set while this device holds a change the account has not confirmed: the account revision the change was made on.
 export const UNSENT_KEY = 'orby:v1.unsent'
+export const LOCK_KEY = 'orby:lock' // app lock settings, this device only (app-lock.ts)
+
+// Signing out: this device's copy, unsent changes, Trail lines and the app lock all belong to the account that leaves.
+export function forgetThisDevice() {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k === KEY || k === UNSENT_KEY || k === LOCK_KEY || k.startsWith('orby:trail:')) localStorage.removeItem(k)
+    }
+  } catch {
+    // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
+  }
+}
 
 // Shape checks on the fields screens read; a stored blob failing any of them is discarded.
 type Obj = Record<string, unknown>
@@ -134,6 +146,28 @@ const isSchedule = (s: unknown) => {
   return false
 }
 
+const isPaise = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0
+const isBook = (b: unknown) =>
+  isObj(b) &&
+  (b.myUpi === undefined || isStr(b.myUpi)) &&
+  all(b.friends, f => isObj(f) && isStr(f.id) && isStr(f.name) && (f.upi === undefined || isStr(f.upi))) &&
+  all(
+    b.bills,
+    x =>
+      isObj(x) &&
+      isStr(x.id) &&
+      isDate(x.date) &&
+      isStr(x.title) &&
+      isPaise(x.amount) &&
+      isStr(x.paidBy) &&
+      isObj(x.shares) &&
+      Object.values(x.shares).every(v => Number.isSafeInteger(v) && (v as number) >= 0),
+  ) &&
+  all(
+    b.settlements,
+    x => isObj(x) && isStr(x.id) && isDate(x.date) && isStr(x.friendId) && isPaise(x.amount) && (x.dir === 'in' || x.dir === 'out'),
+  )
+
 function isOrbyState(x: unknown): x is OrbyState {
   if (!isObj(x) || x.version !== 1) return false
   return (
@@ -175,6 +209,8 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.weights === undefined || all(x.weights, w => isObj(w) && isDate(w.date) && validKg(w.kg as number))) &&
     (x.weightGoal === undefined || validKg(x.weightGoal as number)) &&
     (x.wishlist === undefined || all(x.wishlist, isWish)) &&
+    (x.ignoredRepeats === undefined || all(x.ignoredRepeats, isStr)) &&
+    (x.split === undefined || isBook(x.split)) &&
     (x.timezone === undefined || isTimeZone(x.timezone)) &&
     (x.emailReminders === undefined || x.emailReminders === false) &&
     (x.growwPrices === undefined ||
