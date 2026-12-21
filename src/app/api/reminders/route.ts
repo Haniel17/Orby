@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/auth'
 import { mailReady, sendMail } from '@/lib/mailer'
+import { purgeDeletedAccounts } from '@/lib/privacy'
 import { dueMails } from '@/lib/reminders'
 import { readState } from '@/lib/saved-state'
 
@@ -37,7 +38,9 @@ function fromSchedule(request: Request) {
 
 export async function GET(request: Request) {
   if (!fromSchedule(request)) return Response.json({ error: 'Unauthorized.' }, { status: 401, headers: NO_STORE })
-  if (!mailReady()) return Response.json({ status: 'off', reason: 'Gmail is not set up.' }, { headers: NO_STORE })
+  // Erasing accounts whose 7 days are up runs whether or not email is set up.
+  const erased = await purgeDeletedAccounts().catch(e => (console.error('purge', e instanceof Error ? e.message : 'failed'), 0))
+  if (!mailReady()) return Response.json({ status: 'off', reason: 'Gmail is not set up.', erased }, { headers: NO_STORE })
   await ensureTable()
   const site = process.env.BETTER_AUTH_URL ?? new URL(request.url).origin
   const now = new Date()
@@ -75,5 +78,5 @@ export async function GET(request: Request) {
     }
   }
   await db.query(`delete from "orby_email_sent" where "sentAt" < now() - interval '60 days'`)
-  return Response.json({ status: 'ok', people: rows.length, sent, failed }, { headers: NO_STORE })
+  return Response.json({ status: 'ok', people: rows.length, sent, failed, erased }, { headers: NO_STORE })
 }

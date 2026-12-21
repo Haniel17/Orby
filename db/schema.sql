@@ -26,3 +26,11 @@ create table "orby_admin_passkey" ("id" text not null primary key, "userId" text
 -- Reminder emails already sent (src/app/api/reminders/route.ts, which also creates this table if missing), one row per
 -- reminder key, so each reminder goes out once. Rows older than 60 days are cleared by that route.
 create table "orby_email_sent" ("userId" text not null references "user" ("id") on delete cascade, "key" text not null, "sentAt" timestamptz not null default now(), primary key ("userId", "key"));
+
+-- Which version of the Privacy Policy and Terms each person agreed to, and when (src/lib/privacy.ts, which also
+-- creates these tables if missing). A newer CONSENT_VERSION (src/lib/consent.ts) asks everyone again.
+create table "orby_consent" ("userId" text not null primary key references "user" ("id") on delete cascade, "version" text not null, "acceptedAt" timestamptz not null default now());
+
+-- Accounts their owners asked to delete. The 15-minute schedule (api/reminders) erases the user row, and with it all
+-- their data, 7 days after the request; signing in before then offers to keep the account.
+create table "orby_deletion" ("userId" text not null primary key references "user" ("id") on delete cascade, "requestedAt" timestamptz not null default now());

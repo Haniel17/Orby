@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppLock } from '@/components/app-lock'
+import { ConsentGate } from '@/components/consent-gate'
 import { AppNav } from '@/components/nav'
 import { OpeningSplash } from '@/components/opening-splash'
 import { RecoveryNotice } from '@/components/recovery-notice'
@@ -13,6 +14,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <OpeningSplash />
       <AppLock>
         <div className="min-h-dvh">
+          <ConsentGate />
           <div data-shell-nav>
             <AppNav />
           </div>

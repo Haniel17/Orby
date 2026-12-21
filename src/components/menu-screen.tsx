@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { Avatar, flyIn } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
+import { BackupRow, DeleteAccountRow, LegalRow } from '@/components/privacy-rows'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { photoProblem } from '@/lib/photo'
 import { PhotoCropSheet } from '@/components/photo-crop-sheet'
@@ -135,6 +136,8 @@ export function MenuScreen() {
                 </div>
               </div>
             </div>
+            <BackupRow Tile={Tile} />
+            <LegalRow Tile={Tile} />
           </Group>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
@@ -163,6 +166,7 @@ export function MenuScreen() {
             <AdminRow />
             <AccountRow />
             <StartFreshRow />
+            <DeleteAccountRow Tile={Tile} />
           </Group>
         </div>
       </div>

@@ -278,3 +278,23 @@ export function keepUnreadableBackup(storage: Pick<Storage, 'getItem' | 'setItem
   }
   return false
 }
+
+// A full backup file (Settings › Your data): the whole state as saved, labelled so any other JSON is refused.
+const BACKUP_FORMAT = 'orby-backup'
+export const BACKUP_MAX_BYTES = 10_000_000
+export function backupFile(state: OrbyState, now: Date): string {
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, exportedAt: now.toISOString(), state })
+}
+// The state in a backup file, after the same checks as data read from the device; null for anything else.
+export function readBackup(text: string): OrbyState | null {
+  try {
+    const file: unknown = JSON.parse(text)
+    if (typeof file !== 'object' || file === null || (file as { format?: unknown }).format !== BACKUP_FORMAT) return null
+    const inner = (file as { state?: unknown }).state
+    if (typeof inner !== 'object' || inner === null) return null
+    const read = readState(JSON.stringify(inner))
+    return read.recovered ? null : read.state
+  } catch {
+    return null
+  }
+}

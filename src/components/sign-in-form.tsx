@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import Link from 'next/link'
 import { Eye, EyeOff } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { CONSENT_VERSION } from '@/lib/consent'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const field = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text placeholder:text-muted ${focusRing}`
@@ -12,12 +14,21 @@ function safeNext(next: string | null): string {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/home'
 }
 
+const noChange = () => () => {}
+
 export function SignInForm() {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const signUp = mode === 'sign-up'
+  // Read from the address after loading (none on the server), for the account-deleted note.
+  const deleted = useSyncExternalStore(
+    noChange,
+    () => new URLSearchParams(window.location.search).has('deleted'),
+    () => false,
+  )
+  const notice = deleted ? 'Your account will be erased in 7 days. Sign in before then if you change your mind.' : null
 
   // Going back to this page from the app restores it from the browser's cache with the button still busy; reset it.
   useEffect(() => {
@@ -35,6 +46,7 @@ export function SignInForm() {
     if (signUp && !name) return setError('Enter your name.')
     if (!email) return setError('Enter your email.')
     if (password.length < 8) return setError('Use a password of at least 8 characters.')
+    if (signUp && form.get('consent') !== 'on') return setError('Agree to the Terms and Privacy Policy to create your account.')
     setBusy(true)
     setError(null)
     // A dropped connection on a phone must not leave the button on "One moment…" forever.
@@ -55,6 +67,13 @@ export function SignInForm() {
           : (error.message ?? 'That did not work. Check your details and try again.'),
       )
     }
+    // The agreement ticked above, recorded against the new account; if this fails the app asks again on opening.
+    if (signUp)
+      await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'consent', version: CONSENT_VERSION }),
+      }).catch(() => {})
     // A full load, so the app starts fresh with this account's data.
     window.location.assign(safeNext(new URLSearchParams(window.location.search).get('next')))
   }
@@ -123,6 +142,27 @@ export function SignInForm() {
             </p>
           )}
         </div>
+        {signUp && (
+          <label className="flex items-start gap-3 text-sm text-muted">
+            <input name="consent" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--text)]" />
+            <span>
+              I am 18 or older and agree to the{' '}
+              <Link href="/terms" target="_blank" className="font-semibold text-text underline">
+                Terms
+              </Link>{' '}
+              and{' '}
+              <Link href="/privacy" target="_blank" className="font-semibold text-text underline">
+                Privacy Policy
+              </Link>
+              , and to Orby keeping my data to run the app for me.
+            </span>
+          </label>
+        )}
+        {notice && !error && (
+          <p role="status" className="rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+            {notice}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm font-medium text-danger">
             {error}

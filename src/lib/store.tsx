@@ -569,6 +569,10 @@ export interface OrbyApi {
   setSchedule(s: SchedulePattern): void
   setName(name: string): void
   startFresh(): void
+  // The saved state as it is, for a backup file (state above has Groww merged in and undone entries left out).
+  backup(): OrbyState
+  // Replaces everything with a checked backup; it syncs to every device like any other change.
+  restore(next: OrbyState): void
   setTheme(theme: Theme): void
   setEmailReminders(on: boolean): void
   addTask(i: TaskInput): void
@@ -1000,6 +1004,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setSchedule: schedule => dispatch({ type: 'setSchedule', schedule }),
             setName: name => dispatch({ type: 'setName', name }),
             startFresh: () => dispatch({ type: 'reset', today: localToday() }),
+            backup: () => state,
+            restore: next => dispatch({ type: 'hydrate', state: next }),
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
             setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
             addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
