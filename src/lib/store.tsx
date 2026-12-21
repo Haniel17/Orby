@@ -47,6 +47,7 @@ import { checkSubscription, toSubscription, type SubscriptionInput } from './sub
 import { NOTE_MAX, type StatementRow } from './statement'
 import { balances, checkBill, checkFriend, emptyBook, isUpi, toBill, type BillInput } from './split'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories'
+import { newerRate, readFx } from './fx'
 
 export { sampleState }
 export type { OrbyState }
@@ -57,6 +58,7 @@ export type OrbyAction =
   | { type: 'reset'; today: Date }
   | { type: 'setTheme'; theme: Theme }
   | { type: 'setTimezone'; timezone: string }
+  | { type: 'setUsdInr'; rate: number; date: string }
   | { type: 'setEmailReminders'; on: boolean }
   | {
       type: 'addExpense'
@@ -161,6 +163,10 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
     case 'setTimezone':
       return isTimeZone(action.timezone) ? { ...state, timezone: action.timezone } : state
+    case 'setUsdInr': {
+      const fx = readFx({ date: action.date, rates: { INR: action.rate } })
+      return fx && newerRate(state.usdInr, fx) ? { ...state, usdInr: fx } : state
+    }
     case 'setEmailReminders': {
       const next = { ...state }
       if (action.on) delete next.emailReminders
@@ -896,6 +902,22 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (loaded && tz && tz !== zone) dispatch({ type: 'setTimezone', timezone: tz })
   }, [loaded, zone])
+
+  // The day's dollar rate (api/fx), saved with the account so it also holds offline; unchanged rates save nothing.
+  useEffect(() => {
+    if (!loaded) return
+    let off = false
+    fetch('/api/fx')
+      .then(r => (r.ok ? r.json() : null))
+      .then(body => {
+        const fx = readFx(body)
+        if (!off && fx) dispatch({ type: 'setUsdInr', ...fx })
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [loaded])
 
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {

@@ -138,7 +138,7 @@ export function InvestmentsScreen() {
           live={live}
           note={[
             live ? 'Indian stocks from Groww' : priceDate && `Prices as of ${fmtDate(priceDate)}`,
-            `1 USD = ${rupeesPerUsd(usdInr)}${live ? '' : ` on ${shortDate(state.usdInr.date)}`}`,
+            `1 USD = ${rupeesPerUsd(usdInr)} (${shortDate(state.usdInr.date)} rate)`,
           ]
             .filter(Boolean)
             .join(' · ')}
