@@ -328,11 +328,13 @@ body {
     opacity 440ms cubic-bezier(0.4, 0, 0.2, 1) 200ms,
     transform 760ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
 }
-body:has(.splash[data-splash='show']) [data-shell-main] {
+body:has(.splash[data-splash='show']) [data-shell-main],
+body:has(.lock-screen[data-lock='show']) [data-shell-main] {
   opacity: 0;
   transform: scale(0.97);
 }
-body:has(.splash[data-splash='show']) [data-shell-nav] {
+body:has(.splash[data-splash='show']) [data-shell-nav],
+body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
   opacity: 0;
 }
 
@@ -839,7 +841,33 @@ body:has(.splash[data-splash='show']) [data-shell-nav] {
   40%, 80% { translate: 10px; }
 }
 .pin-shake { animation: pin-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+/* Order on opening: the Orby intro plays over the lock (it sits just under the splash), then as the splash opens out
+   the lock's mark, PIN dots and keypad rise into place. Unlocking opens the lock out the same way the splash does
+   (560ms, LOCK_LEAVE_MS) while the app rises in underneath (the shell rules above). */
 .lock-screen { animation: fade-in 0.2s ease-out; }
+.lock-screen > * {
+  transition:
+    opacity 440ms cubic-bezier(0.4, 0, 0.2, 1) 200ms,
+    transform 760ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
+}
+body:has(.splash[data-splash='show']) .lock-screen > * {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+}
+.lock-screen[data-lock='leave'] {
+  pointer-events: none;
+  animation: splash-lift 420ms cubic-bezier(0.4, 0, 0.2, 1) 140ms forwards;
+}
+.lock-screen[data-lock='leave'] > * {
+  animation: lock-open 480ms cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+@keyframes lock-open {
+  to {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .pin-shake, .lock-screen { animation: none; }
+  .pin-shake, .lock-screen, .lock-screen > * { animation: none; transition: none; }
+  .lock-screen[data-lock='leave'] { opacity: 0; }
 }

@@ -39,6 +39,7 @@ export function OpeningSplash() {
 
   useEffect(() => {
     if (phase !== 'leave') return
+    dispatchEvent(new Event('orby:splash-leave')) // the app lock waits for this before asking for Face ID
     // A timer rather than animationend, which never fires when reduced motion turns animations off.
     const gone = setTimeout(() => setPhase('gone'), LEAVE_MS)
     return () => clearTimeout(gone)

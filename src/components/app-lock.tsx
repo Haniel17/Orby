@@ -25,6 +25,7 @@ import { useLinger } from '@/lib/use-linger'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const TRIES_KEY = 'orby:lock-tries'
+const LOCK_LEAVE_MS = 560 // matches .lock-screen[data-lock='leave'] in globals.css
 const afterLabel = (s: number) => (s === 0 ? 'locks right away' : s < 120 ? 'locks after 1 min' : `locks after ${s / 60} min`)
 
 // The saved settings, followed across tabs (storage) and this tab's own changes (saveLock's event).
@@ -82,9 +83,11 @@ export function AppLock({ children }: { children: ReactNode }) {
   }, [after])
 
   const locked = settings !== null && !open
+  // Stays up while it opens out of the way (globals.css .lock-screen[data-lock='leave']).
+  const shown = useLinger(locked, LOCK_LEAVE_MS)
   return (
     <>
-      {locked && <LockScreen settings={settings} onUnlock={() => setOpen(true)} />}
+      {shown && settings && <LockScreen settings={settings} leaving={!locked} onUnlock={() => setOpen(true)} />}
       {/* Invisible rather than removed, so the page keeps its place (and scroll) for when it unlocks. */}
       <div inert={locked} aria-hidden={locked || undefined} className={locked ? 'invisible' : undefined}>
         {children}
@@ -93,7 +96,7 @@ export function AppLock({ children }: { children: ReactNode }) {
   )
 }
 
-function LockScreen({ settings, onUnlock }: { settings: LockSettings; onUnlock: () => void }) {
+function LockScreen({ settings, leaving, onUnlock }: { settings: LockSettings; leaving: boolean; onUnlock: () => void }) {
   const orby = useOrbyOptional()
   const [error, setError] = useState('')
   const [until, setUntil] = useState(() => readTries().until)
@@ -108,11 +111,17 @@ function LockScreen({ settings, onUnlock }: { settings: LockSettings; onUnlock: 
     if (settings.cred && (await checkBiometrics(settings.cred))) done()
   }, [settings.cred, done])
   // Face ID or the fingerprint straight away; browsers that want a tap first get the button below.
+  // Asked once the opening animation is on its way out, so the prompt never pops up over the Orby intro.
   const asked = useRef(false)
   useEffect(() => {
-    if (asked.current) return
-    asked.current = true
-    void bio()
+    const ask = () => {
+      if (asked.current) return
+      asked.current = true
+      void bio()
+    }
+    if (!document.querySelector(".splash[data-splash='show']")) return ask()
+    addEventListener('orby:splash-leave', ask)
+    return () => removeEventListener('orby:splash-leave', ask)
   }, [bio])
   useEffect(() => {
     if (!waiting) return
@@ -153,7 +162,9 @@ function LockScreen({ settings, onUnlock }: { settings: LockSettings; onUnlock: 
       role="dialog"
       aria-modal="true"
       aria-labelledby="lock-title"
-      className="lock-screen fixed inset-0 z-[100] flex flex-col items-center justify-center gap-8 overflow-y-auto bg-bg px-6 py-10 text-text"
+      data-lock={leaving ? 'leave' : 'show'}
+      inert={leaving}
+      className="lock-screen fixed inset-0 z-[90] flex flex-col items-center justify-center gap-8 overflow-y-auto bg-bg px-6 py-10 text-text"
     >
       <div className="flex flex-col items-center gap-3 text-center">
         <Mark size={56} />
