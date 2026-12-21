@@ -30,6 +30,8 @@ export type Modules = { debts: boolean; investments: boolean } & Partial<
 >
 export const moduleOn = (modules: Modules, key: ModuleKey) => modules[key] !== false
 
+export type AccountLock = { v: 1; salt: string; hash: string; len: number; after: number }
+
 export interface OrbyState {
   version: 1
   profile: { name: string; photo?: string }
@@ -62,6 +64,8 @@ export interface OrbyState {
   timezone?: string
   // false turns reminder emails off; absent means on.
   emailReminders?: false
+  // The app lock's PIN (a salted PBKDF2 hash, never the PIN), asked for on every device; absent means no lock.
+  lock?: AccountLock
   planner: PlannerEntry[]
   tasks: Task[]
   budgets: Budgets

@@ -36,18 +36,18 @@ import {
   type SaleInput,
 } from './investing'
 import { debtDues, localToday, periodOccurrences } from './money'
-import { emptyState, sampleState, THEMES, type ModuleKey, type OrbyState, type Theme } from './sample-data'
+import { emptyState, sampleState, THEMES, type AccountLock, type ModuleKey, type OrbyState, type Theme } from './sample-data'
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
-import { isDate, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validMoney } from './saved-state'
+import { isDate, isLock, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validMoney } from './saved-state'
 import type { Category, Holding, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
 import { NOTE_MAX, type StatementRow } from './statement'
 import { balances, checkBill, checkFriend, emptyBook, isUpi, toBill, type BillInput } from './split'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories'
-import { rateChanged, readFx } from './fx'
+import { rateChanged, readFx, type UsdInr } from './fx'
 
 export { sampleState }
 export type { OrbyState }
@@ -59,6 +59,7 @@ export type OrbyAction =
   | { type: 'setTheme'; theme: Theme }
   | { type: 'setTimezone'; timezone: string }
   | { type: 'setUsdInr'; rate: number; date: string }
+  | { type: 'setLock'; lock: AccountLock | null }
   | { type: 'setEmailReminders'; on: boolean }
   | {
       type: 'addExpense'
@@ -163,6 +164,13 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
     case 'setTimezone':
       return isTimeZone(action.timezone) ? { ...state, timezone: action.timezone } : state
+    case 'setLock': {
+      if (action.lock === null) {
+        const { lock: _gone, ...rest } = state // eslint-disable-line @typescript-eslint/no-unused-vars
+        return rest
+      }
+      return isLock(action.lock) ? { ...state, lock: action.lock } : state
+    }
     case 'setUsdInr': {
       const fx = readFx({ date: action.date, rates: { INR: action.rate } })
       return fx && rateChanged(state.usdInr, fx) ? { ...state, usdInr: fx } : state
@@ -579,6 +587,8 @@ export interface OrbyApi {
   backup(): OrbyState
   // Replaces everything with a checked backup; it syncs to every device like any other change.
   restore(next: OrbyState): void
+  // Turns the app lock on, changes it, or (null) turns it off, on every device.
+  setLock(lock: AccountLock | null): void
   setTheme(theme: Theme): void
   setEmailReminders(on: boolean): void
   addTask(i: TaskInput): void
@@ -903,21 +913,19 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     if (loaded && tz && tz !== zone) dispatch({ type: 'setTimezone', timezone: tz })
   }, [loaded, zone])
 
-  // The day's dollar rate (api/fx), saved with the account so it also holds offline; unchanged rates save nothing.
+  // The day's dollar rate (api/fx), saved with the account so it also holds offline. Applied again whenever the saved
+  // one differs, because the account's copy can arrive after this device's and bring an older rate back.
+  const [fx, setFx] = useState<UsdInr | null>(null)
   useEffect(() => {
-    if (!loaded) return
-    let off = false
     fetch('/api/fx')
       .then(r => (r.ok ? r.json() : null))
-      .then(body => {
-        const fx = readFx(body)
-        if (!off && fx) dispatch({ type: 'setUsdInr', ...fx })
-      })
+      .then(body => setFx(readFx(body)))
       .catch(() => {})
-    return () => {
-      off = true
-    }
-  }, [loaded])
+  }, [])
+  const savedRate = state?.usdInr
+  useEffect(() => {
+    if (fx && savedRate && rateChanged(savedRate, fx)) dispatch({ type: 'setUsdInr', ...fx })
+  }, [fx, savedRate])
 
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {
@@ -1028,6 +1036,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             startFresh: () => dispatch({ type: 'reset', today: localToday() }),
             backup: () => state,
             restore: next => dispatch({ type: 'hydrate', state: next }),
+            setLock: lock => dispatch({ type: 'setLock', lock }),
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
             setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
             addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),

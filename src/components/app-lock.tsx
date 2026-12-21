@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Delete, Fingerprint, Lock, LockOpen, X, type LucideIcon } from 'lucide-react'
 import { Mark } from '@/components/mark'
 import {
@@ -13,8 +13,8 @@ import {
   makeLock,
   MAX_TRIES,
   pinMatches,
+  LOCK_CRED_KEY,
   readLock,
-  saveLock,
   WAIT_MS,
   type LockSettings,
 } from '@/lib/app-lock'
@@ -25,10 +25,11 @@ import { useLinger } from '@/lib/use-linger'
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const TRIES_KEY = 'orby:lock-tries'
+const RESET_KEY = 'orby:lock-reset' // set by Forgot PIN before signing out
 const LOCK_LEAVE_MS = 560 // matches .lock-screen[data-lock='leave'] in globals.css
 const afterLabel = (s: number) => (s === 0 ? 'locks right away' : s < 120 ? 'locks after 1 min' : `locks after ${s / 60} min`)
 
-// The saved settings, followed across tabs (storage) and this tab's own changes (saveLock's event).
+// This device's Face ID credential, followed across tabs (storage) and this tab's own changes (the orby:lock event).
 const subscribe = (cb: () => void) => {
   addEventListener('storage', cb)
   addEventListener('orby:lock', cb)
@@ -37,13 +38,27 @@ const subscribe = (cb: () => void) => {
     removeEventListener('orby:lock', cb)
   }
 }
+// The account's lock, with this device's Face ID added; null when there is no lock (or before the account loads,
+// while the opening animation still covers everything).
 function useLockSettings(): LockSettings | null {
-  const raw = useSyncExternalStore(
+  const lock = useOrbyOptional()?.state.lock
+  const cred = useSyncExternalStore(
     subscribe,
-    () => localStorage.getItem(LOCK_KEY),
+    () => localStorage.getItem(LOCK_CRED_KEY),
     () => null,
   )
-  return raw ? readLock() : null
+  return useMemo(() => (lock ? { ...lock, ...(cred ? { cred } : {}) } : null), [lock, cred])
+}
+// Saves a change made in Settings: the PIN to the account (every device), Face ID to this device. The event keeps
+// the app unlocked, since the change was made by the person already in it.
+function useSaveLock() {
+  const orby = useOrbyOptional()
+  return (s: LockSettings | null) => {
+    if (s?.cred) localStorage.setItem(LOCK_CRED_KEY, s.cred)
+    else localStorage.removeItem(LOCK_CRED_KEY)
+    orby?.setLock(s && { v: 1, salt: s.salt, hash: s.hash, len: s.len, after: s.after })
+    dispatchEvent(new Event('orby:lock'))
+  }
 }
 
 // Wrong tries survive a reload, so reloading is no way round the wait.
@@ -66,6 +81,26 @@ export function AppLock({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const hiddenAt = useRef<number | null>(null)
   const after = settings?.after ?? 0
+
+  // A lock made before the PIN was saved with the account lives only on the device it was made on: move it into the
+  // account once (marked moved, so turning the lock off elsewhere never brings it back). After "Forgot PIN" and
+  // signing in again with the password, the old PIN is cleared.
+  const orby = useOrbyOptional()
+  const ready = orby !== null
+  const hasLock = Boolean(orby?.state.lock)
+  const setLock = orby?.setLock
+  useEffect(() => {
+    if (!ready || !setLock) return
+    if (localStorage.getItem(RESET_KEY)) {
+      localStorage.removeItem(RESET_KEY)
+      return setLock(null)
+    }
+    const old = readLock()
+    if (!old || old.moved) return
+    if (!hasLock) setLock({ v: 1, salt: old.salt, hash: old.hash, len: old.len, after: old.after })
+    if (old.cred) localStorage.setItem(LOCK_CRED_KEY, old.cred)
+    localStorage.setItem(LOCK_KEY, JSON.stringify({ ...old, moved: true }))
+  }, [ready, hasLock, setLock])
 
   // Turning the lock on or changing it in Settings happens while unlocked: stay unlocked.
   useEffect(() => {
@@ -153,6 +188,7 @@ function LockScreen({ settings, leaving, onUnlock }: { settings: LockSettings; l
     await orby?.saveNow().catch(() => {})
     await authClient.signOut().catch(() => {})
     forgetThisDevice()
+    localStorage.setItem(RESET_KEY, '1') // cleared once the password has been used to sign in again (AppLock)
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the account's data from memory
     window.location.assign('/sign-in')
   }
@@ -293,7 +329,7 @@ export function AppLockRow({ Tile }: { Tile: (p: { Icon: LucideIcon; tone: strin
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-text">App lock</span>
         <span className="block truncate text-sm text-muted">
-          {settings ? `On · ${settings.cred ? 'PIN or Face ID' : 'PIN'} · ${afterLabel(settings.after)}` : 'Off on this device'}
+          {settings ? `On · ${settings.cred ? 'PIN or Face ID' : 'PIN'} · ${afterLabel(settings.after)}` : 'Off'}
         </span>
       </span>
       <button
@@ -318,6 +354,7 @@ export function AppLockRow({ Tile }: { Tile: (p: { Icon: LucideIcon; tone: strin
 type Step = { kind: 'menu' } | { kind: 'new'; len: number } | { kind: 'confirm'; pin: string } | { kind: 'verify'; then: 'off' | 'change' }
 
 function LockSettingsForm({ settings, onDone }: { settings: LockSettings | null; onDone: () => void }) {
+  const saveLock = useSaveLock()
   const [step, setStep] = useState<Step>(settings ? { kind: 'menu' } : { kind: 'new', len: 4 })
   const [error, setError] = useState('')
   const [bioReady, setBioReady] = useState(false)
@@ -427,7 +464,7 @@ function LockSettingsForm({ settings, onDone }: { settings: LockSettings | null;
   const on = Boolean(settings.cred)
   return (
     <div className="flex flex-col gap-5 p-6">
-      {head('App lock', 'Orby asks for your PIN before it opens on this device.')}
+      {head('App lock', 'Orby asks for your PIN before it opens, on every device you sign in on.')}
       {bioReady && (
         <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
           <Fingerprint aria-hidden="true" className="size-5 shrink-0" />

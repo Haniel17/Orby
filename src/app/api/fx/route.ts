@@ -6,7 +6,12 @@ export async function GET() {
   try {
     const res = await fetch(FX_URL, { next: { revalidate: 21600 }, signal: AbortSignal.timeout(8000) })
     const fx = res.ok ? readFx(await res.json()) : null
-    if (fx) return Response.json(fx, { headers: { 'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=86400' } })
+    // Same shape as the feed, so the app checks it with the same readFx.
+    if (fx)
+      return Response.json(
+        { date: fx.date, rates: { INR: fx.rate } },
+        { headers: { 'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=86400' } },
+      )
   } catch {
     // Falls through: the app keeps the last rate it saved.
   }

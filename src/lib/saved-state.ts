@@ -1,7 +1,7 @@
 // Checks on saved Orby data, shared by the browser store and the server, which must never trust what it is sent.
 import { isTask } from './tasks'
 import { CATEGORY_LABEL } from './categories'
-import { emptyState, THEMES, type OrbyState } from './sample-data'
+import { emptyState, THEMES, type AccountLock, type OrbyState } from './sample-data'
 import { isIsoDate, isTime } from './schedule'
 import type { Category } from './types'
 import { guessBank } from './accounts'
@@ -15,13 +15,14 @@ export const KEY = 'orby:v1'
 export const BACKUP_KEY = 'orby:v1.backup'
 // Set while this device holds a change the account has not confirmed: the account revision the change was made on.
 export const UNSENT_KEY = 'orby:v1.unsent'
-export const LOCK_KEY = 'orby:lock' // app lock settings, this device only (app-lock.ts)
+export const LOCK_KEY = 'orby:lock' // the app lock as first made, on one device only; moved into the account on opening
+export const LOCK_CRED_KEY = 'orby:lock-cred' // this device's Face ID / fingerprint credential for the app lock
 
 // Signing out: this device's copy, unsent changes, Trail lines and the app lock all belong to the account that leaves.
 export function forgetThisDevice() {
   try {
     for (const k of Object.keys(localStorage)) {
-      if (k === KEY || k === UNSENT_KEY || k === LOCK_KEY || k.startsWith('orby:trail:')) localStorage.removeItem(k)
+      if (k === KEY || k === UNSENT_KEY || k === LOCK_KEY || k === LOCK_CRED_KEY || k.startsWith('orby:trail:')) localStorage.removeItem(k)
     }
   } catch {
     // Storage refused: the account still signs out, and the copy is replaced by the next account's data.
@@ -168,6 +169,19 @@ const isBook = (b: unknown) =>
     x => isObj(x) && isStr(x.id) && isDate(x.date) && isStr(x.friendId) && isPaise(x.amount) && (x.dir === 'in' || x.dir === 'out'),
   )
 
+// The app lock as saved with the account (app-lock.ts makes it): a PBKDF2 hash and its salt, 4 or 6 digits.
+export function isLock(x: unknown): x is AccountLock {
+  return (
+    isObj(x) &&
+    x.v === 1 &&
+    isStr(x.salt) &&
+    isStr(x.hash) &&
+    (x.len === 4 || x.len === 6) &&
+    [0, 60, 300].includes(x.after as number) &&
+    Object.keys(x).length === 5
+  )
+}
+
 function isOrbyState(x: unknown): x is OrbyState {
   if (!isObj(x) || x.version !== 1) return false
   return (
@@ -213,6 +227,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.split === undefined || isBook(x.split)) &&
     (x.timezone === undefined || isTimeZone(x.timezone)) &&
     (x.emailReminders === undefined || x.emailReminders === false) &&
+    (x.lock === undefined || isLock(x.lock)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&
         Object.entries(x.growwPrices).every(

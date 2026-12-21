@@ -1,12 +1,13 @@
 // App lock: a PIN, and Face ID or a fingerprint where the device has one, asked for before Orby shows anything.
-// It is set per device (a phone handed to a friend, a shared laptop), kept in this browser's storage, and cleared on
-// sign-out. It is a privacy screen in front of data this device has already loaded, not a second password: the
-// account itself is still protected by signing in. Only a salted PBKDF2 hash of the PIN is kept, never the PIN.
+// The PIN is saved with the account (state.lock), so every device and browser asks for it; Face ID is per device
+// (LOCK_CRED_KEY), since the credential only exists on the phone that made it. It is a privacy screen in front of
+// data already loaded, not a second password: the account itself is protected by signing in. Only a salted PBKDF2
+// hash of the PIN is kept, never the PIN.
 import { platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-import { LOCK_KEY } from './saved-state'
+import { LOCK_CRED_KEY, LOCK_KEY } from './saved-state'
 
-export { LOCK_KEY }
+export { LOCK_CRED_KEY, LOCK_KEY }
 export const AFTER_CHOICES = [0, 60, 300] as const // seconds away before it locks again
 export const MAX_TRIES = 5
 export const WAIT_MS = 30_000
@@ -48,18 +49,14 @@ export async function pinMatches(pin: string, s: LockSettings): Promise<boolean>
   return diff === 0
 }
 
-export function readLock(): LockSettings | null {
+// The lock as it was kept before it moved into the account: on the device it was made on. Read once to move it.
+export function readLock(): (LockSettings & { moved?: true }) | null {
   try {
     const s = JSON.parse(localStorage.getItem(LOCK_KEY) ?? 'null')
     return s && s.v === 1 && typeof s.salt === 'string' && typeof s.hash === 'string' && Number.isInteger(s.len) ? s : null
   } catch {
     return null
   }
-}
-export function saveLock(s: LockSettings | null) {
-  if (s) localStorage.setItem(LOCK_KEY, JSON.stringify(s))
-  else localStorage.removeItem(LOCK_KEY)
-  window.dispatchEvent(new Event('orby:lock'))
 }
 
 export const canUseBiometrics = () => platformAuthenticatorIsAvailable().catch(() => false)

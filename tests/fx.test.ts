@@ -23,3 +23,17 @@ describe('daily USD rate', () => {
     expect(orbyReducer(s, { type: 'setUsdInr', rate: 9999, date: '2026-12-18' })).toBe(s)
   })
 })
+
+describe('/api/fx', () => {
+  it('answers in a shape the app accepts', async () => {
+    const { GET } = await import('@/app/api/fx/route')
+    const feed = { amount: 1, base: 'USD', date: '2026-12-18', rates: { INR: 92.31 } }
+    const real = globalThis.fetch
+    globalThis.fetch = (async () => Response.json(feed)) as typeof fetch
+    try {
+      expect(readFx(await (await GET()).json())).toEqual({ rate: 92.31, date: '2026-12-18' })
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+})
