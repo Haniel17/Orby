@@ -41,7 +41,8 @@ export function BackupRow({ Tile }: { Tile: TileFn }) {
     if (file.size > BACKUP_MAX_BYTES) return setNote({ ok: false, text: 'That file is too big to be an Orby backup.' })
     const next = readBackup(await file.text())
     if (!next) return setNote({ ok: false, text: 'That isn’t an Orby backup, or it is damaged. Nothing was changed.' })
-    const what = `${next.txns.length} transactions, ${next.accounts.length} accounts, ${next.goals.length} goals and ${next.tasks.length} tasks`
+    const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+    const what = `${n(next.txns.length, 'transaction')}, ${n(next.accounts.length, 'account')}, ${n(next.goals.length, 'goal')} and ${n(next.tasks.length, 'task')}`
     if (!window.confirm(`Restore this backup? It has ${what}. Everything in Orby now is replaced, on every device.`)) return
     restore(next)
     setNote({ ok: true, text: `Restored ${what}.` })

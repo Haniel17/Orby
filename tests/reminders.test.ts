@@ -86,3 +86,15 @@ describe('reminder emails', () => {
     expect(readState(JSON.stringify({ ...s, timezone: 'Nowhere/Else' })).recovered).toBe(true)
   })
 })
+
+describe('spending alert emails', () => {
+  it('sends each alert once it is morning, keyed so it goes out once', () => {
+    const s = person({
+      budgets: { food: 10_000_00 },
+      txns: [{ id: 'x', date: '2026-12-10', amount: 9_000_00, type: 'expense', accountId: 'a', category: 'food' }],
+    })
+    expect(keys(s, ist('06:30'))).not.toContain('alert:budget:food:2026-12:80')
+    expect(keys(s, ist('08:00'))).toContain('alert:budget:food:2026-12:80')
+    expect(keys({ ...s, emailReminders: false }, ist('08:00'))).toEqual([])
+  })
+})

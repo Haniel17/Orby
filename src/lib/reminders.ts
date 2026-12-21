@@ -1,3 +1,4 @@
+import { spendingAlerts } from './alerts'
 import { formatINR } from './money'
 import { itemsOn } from './planner'
 import { moduleOn, type OrbyState } from './sample-data'
@@ -67,6 +68,15 @@ export function dueMails(state: OrbyState, at: Date, site: string): Mail[] {
   }
 
   if (clock < MORNING) return mails
+
+  // Spending alerts, the same ones the bell shows, each emailed once (its key).
+  for (const a of spendingAlerts(state, today)) {
+    mails.push({
+      key: `alert:${a.key}`,
+      subject: oneLine(a.title),
+      text: `${a.title}\n${a.detail}\n\nSee it in Orby: ${site}${a.href}${footer}`,
+    })
+  }
 
   for (const r of subscriptionReminders(state, today)) {
     mails.push({

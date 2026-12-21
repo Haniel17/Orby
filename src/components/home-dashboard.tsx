@@ -13,8 +13,10 @@ import {
   Landmark,
   PiggyBank,
   Puzzle,
+  ReceiptText,
   Repeat,
   ShieldCheck,
+  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { Avatar, flyFrom } from '@/components/avatar'
@@ -26,6 +28,7 @@ import { MarketClock } from '@/components/market-clock'
 import { changeOver, goalProgress, streak, weighsSince } from '@/lib/fitness'
 import { Amount } from '@/components/money'
 import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
+import { spendingAlerts } from '@/lib/alerts'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStart, safeToSpend } from '@/lib/money'
 import { isoOf } from '@/lib/planner'
@@ -479,8 +482,8 @@ function FitnessCard({ today }: { today: string }) {
 
 type Notice = { id: string; href: string; title: string; detail: string; Icon: LucideIcon }
 
-// What wants attention now: task reminders that have gone off, open tasks due today or late, and subscriptions about to
-// bill. The bell opens them in a small panel; each one goes to where it can be dealt with.
+// What wants attention now: spending alerts (budgets nearly used or over, bills due, a big spend; lib/alerts.ts), task
+// reminders that have gone off, open tasks due today or late, and subscriptions about to bill. The bell opens them in a small panel; each one goes to where it can be dealt with.
 function notices(state: OrbyState, now: Date, tasksOn: boolean): Notice[] {
   const at = localNow(now)
   const today = at.slice(0, 10)
@@ -502,7 +505,14 @@ function notices(state: OrbyState, now: Date, tasksOn: boolean): Notice[] {
     detail: `Bills ${billsWhen(r.daysLeft)} · ${formatINR(r.amount)}`,
     Icon: Repeat,
   }))
-  return [...tasks, ...subs]
+  const alerts = spendingAlerts(state, localToday()).map(a => ({
+    id: a.key,
+    href: a.href,
+    title: a.title,
+    detail: a.detail,
+    Icon: a.kind === 'budget' ? PiggyBank : a.kind === 'bill' ? ReceiptText : Zap,
+  }))
+  return [...alerts, ...tasks, ...subs]
 }
 
 // The bell, and its notifications dropped out of it like the phone menu fans out of its button (globals.css .bell-*):
