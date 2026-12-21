@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newerRate, readFx } from '@/lib/fx'
+import { rateChanged, readFx } from '@/lib/fx'
 import { orbyReducer } from '@/lib/store'
 import { sampleState } from '@/lib/sample-data'
 
@@ -11,13 +11,14 @@ describe('daily USD rate', () => {
     expect(readFx({ date: 'yesterday', rates: { INR: 92 } })).toBeNull()
     expect(readFx(null)).toBeNull()
   })
-  it('only moves forward', () => {
-    expect(newerRate({ rate: 84.25, date: '2026-12-01' }, { rate: 92.31, date: '2026-12-18' })).toBe(true)
-    expect(newerRate({ rate: 92.31, date: '2026-12-18' }, { rate: 92.31, date: '2026-12-18' })).toBe(false)
-    expect(newerRate({ rate: 92.31, date: '2026-12-18' }, { rate: 90, date: '2026-12-10' })).toBe(false)
+  it('takes the fetched rate whenever it differs', () => {
+    expect(rateChanged({ rate: 84.25, date: '2026-12-01' }, { rate: 92.31, date: '2026-12-18' })).toBe(true)
+    // a new account's built-in rate is stamped with its creation day, after the bank's last working day
+    expect(rateChanged({ rate: 84.25, date: '2026-12-21' }, { rate: 92.31, date: '2026-12-18' })).toBe(true)
+    expect(rateChanged({ rate: 92.31, date: '2026-12-18' }, { rate: 92.31, date: '2026-12-18' })).toBe(false)
   })
   it('updates the saved rate in the store', () => {
-    const s = { ...sampleState(new Date(2026, 11, 1)), usdInr: { rate: 84.25, date: '2026-12-01' } }
+    const s = { ...sampleState(new Date(2026, 11, 21)), usdInr: { rate: 84.25, date: '2026-12-21' } }
     expect(orbyReducer(s, { type: 'setUsdInr', rate: 92.31, date: '2026-12-18' }).usdInr).toEqual({ rate: 92.31, date: '2026-12-18' })
     expect(orbyReducer(s, { type: 'setUsdInr', rate: 9999, date: '2026-12-18' })).toBe(s)
   })

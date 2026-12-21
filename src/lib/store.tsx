@@ -47,7 +47,7 @@ import { checkSubscription, toSubscription, type SubscriptionInput } from './sub
 import { NOTE_MAX, type StatementRow } from './statement'
 import { balances, checkBill, checkFriend, emptyBook, isUpi, toBill, type BillInput } from './split'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories'
-import { newerRate, readFx } from './fx'
+import { rateChanged, readFx } from './fx'
 
 export { sampleState }
 export type { OrbyState }
@@ -165,7 +165,7 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return isTimeZone(action.timezone) ? { ...state, timezone: action.timezone } : state
     case 'setUsdInr': {
       const fx = readFx({ date: action.date, rates: { INR: action.rate } })
-      return fx && newerRate(state.usdInr, fx) ? { ...state, usdInr: fx } : state
+      return fx && rateChanged(state.usdInr, fx) ? { ...state, usdInr: fx } : state
     }
     case 'setEmailReminders': {
       const next = { ...state }

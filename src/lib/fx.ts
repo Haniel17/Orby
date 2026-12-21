@@ -14,5 +14,6 @@ export function readFx(body: unknown): UsdInr | null {
   return { rate, date }
 }
 
-// The newer of the saved rate and a fetched one (same date: the fetched one, in case it was corrected).
-export const newerRate = (saved: UsdInr, fetched: UsdInr): boolean => fetched.date >= saved.date && fetched.rate !== saved.rate
+// The fetched rate is the source of truth whenever it differs. Not compared by date: a new account's built-in rate
+// carries the day it was made, which can be later than the bank's last working day.
+export const rateChanged = (saved: UsdInr, fetched: UsdInr): boolean => fetched.rate !== saved.rate || fetched.date !== saved.date
