@@ -649,10 +649,11 @@ const REST: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: '/play', label: 'Trail', Icon: Puzzle },
 ]
 function More() {
+  const trail = moduleOn(useOrby().state.modules, 'trail')
   return (
     <Middle href="/orbit" title="More in Orbit">
       <ul className="grid w-4/5 grid-cols-3">
-        {REST.map(({ href, label, Icon }) => (
+        {REST.filter(r => trail || r.href !== '/play').map(({ href, label, Icon }) => (
           <li key={href}>
             <Link
               href={href}

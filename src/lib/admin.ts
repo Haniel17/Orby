@@ -109,6 +109,10 @@ const MODULE_LABEL: Record<string, string> = {
   tasks: 'Tasks',
   planner: 'Planner',
   goals: 'Savings goals',
+  fitness: 'Fitness',
+  wishlist: 'Wishlist',
+  orbit: 'Orbit',
+  trail: 'Trail',
 }
 
 const PROVIDER_LABEL: Record<string, string> = { credential: 'Email and password', google: 'Google', apple: 'Apple', github: 'GitHub' }

@@ -34,7 +34,8 @@ function patternFrom(d: Draft): SchedulePattern {
   return { kind: 'rotation', on: Number(d.on), off: Number(d.off), anchor: d.anchor, start: d.start, end: d.end }
 }
 
-export function ScheduleEditor() {
+// In the first setup (setup.tsx) the step's own Continue button submits the form, by its id.
+export function ScheduleEditor({ formId, onSaved }: { formId?: string; onSaved?: () => void }) {
   const { state, setSchedule } = useOrby()
   const [draft, setDraft] = useState<Draft>(() => draftFrom(state.schedule))
   const [error, setError] = useState<string | null>(null)
@@ -59,6 +60,7 @@ export function ScheduleEditor() {
     }
     setSchedule(pattern)
     setSaved(true)
+    onSaved?.()
   }
 
   const fieldClass =
@@ -69,7 +71,7 @@ export function ScheduleEditor() {
 
   return (
     <div className="flex flex-col gap-6">
-      <form noValidate onSubmit={save} className="flex flex-col gap-5">
+      <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-5">
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">Pattern</legend>
           <div className="grid grid-cols-2 gap-1 rounded-pill bg-surface-2 p-1">
@@ -172,7 +174,7 @@ export function ScheduleEditor() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 min-[360px]:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="shift-start" className="text-sm font-medium">
               Starts
@@ -206,7 +208,7 @@ export function ScheduleEditor() {
             {error}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className={formId ? 'hidden' : 'flex flex-wrap items-center gap-3'}>
           <button
             type="submit"
             className="min-h-11 w-full rounded-pill sm:w-auto bg-accent px-6 text-sm font-semibold text-on-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

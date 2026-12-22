@@ -25,9 +25,9 @@ import type {
 export { THEMES, type Theme } from './themes'
 
 // Parts of the app a person can switch off. The newer ones are optional: missing means on, so older saves load unchanged.
-export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit'
+export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit' | 'trail'
 export type Modules = { debts: boolean; investments: boolean } & Partial<
-  Record<'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit', boolean>
+  Record<'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit' | 'trail', boolean>
 >
 export const moduleOn = (modules: Modules, key: ModuleKey) => modules[key] !== false
 
@@ -76,6 +76,8 @@ export interface OrbyState {
   schedule: SchedulePattern
   modules: Modules
   lastAccountByCategory: Partial<Record<Category, string>>
+  // Set while the first setup is still to be finished ('new'), or was opened again from Settings (setup.tsx).
+  setup?: 'new' | 'again'
   theme?: Theme
   language?: Language // missing = English
 }

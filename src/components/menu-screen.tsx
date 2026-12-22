@@ -15,8 +15,10 @@ import {
   HandCoins,
   LineChart,
   Orbit,
+  Puzzle,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkle,
   Target,
   type LucideIcon,
@@ -132,6 +134,7 @@ export function MenuScreen() {
           </Group>
           <Group id="account" title="Security and account">
             <AppLockRow Tile={Tile} />
+            <SetupAgainRow />
             <AdminRow />
             <StartFreshRow />
             <DeleteAccountRow Tile={Tile} />
@@ -179,7 +182,7 @@ function AdminRow() {
 }
 
 // Reminder emails (api/reminders) go only to a confirmed address; until then this row offers the confirmation link.
-function EmailRemindersRow() {
+export function EmailRemindersRow() {
   const { state, setEmailReminders } = useOrby()
   const { data } = authClient.useSession()
   const [link, setLink] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
@@ -239,7 +242,7 @@ function EmailRemindersRow() {
 
 // Every look as a small preview of itself, plus the phone's own light or dark; saved with the account (ThemeSync
 // applies it).
-function AppearanceRow() {
+export function AppearanceRow() {
   const { state, setTheme } = useOrby()
   const current = state.theme ?? 'light'
   return (
@@ -284,7 +287,7 @@ function AppearanceRow() {
 }
 
 // English, or Orby's main words in another language (LanguageSync shows them).
-function LanguageRow() {
+export function LanguageRow() {
   const { state, setLanguage } = useOrby()
   return (
     <div className="flex flex-col gap-2 p-3">
@@ -298,6 +301,27 @@ function LanguageRow() {
       <p className="px-1 text-sm text-muted">
         Changes the main words, like pages, buttons and categories. The rest stays in English for now.
       </p>
+    </div>
+  )
+}
+
+// The steps a new account starts with (setup.tsx), with the current choices filled in. Also where payday is changed.
+function SetupAgainRow() {
+  const { setSetup } = useOrby()
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+      <Tile Icon={SlidersHorizontal} tone="bg-pastel-3" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">Set up Orby</span>
+        <span className="block text-sm text-muted">Features, look, payday and lock, step by step</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => setSetup('again')}
+        className={`inline-flex min-h-10 shrink-0 items-center rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
+      >
+        Open
+      </button>
     </div>
   )
 }
@@ -331,19 +355,20 @@ function StartFreshRow() {
   )
 }
 
-const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; tone: string }[] = [
-  { key: 'work', label: 'Work shifts', hint: 'Shows your shifts in the planner', Icon: Briefcase, tone: 'bg-pastel-3' },
-  { key: 'planner', label: 'Planner', hint: 'Shows the Planner tab and what’s next on Home', Icon: CalendarDays, tone: 'bg-pastel-4' },
-  { key: 'tasks', label: 'Tasks', hint: 'Shows Tasks, the checklist and task progress', Icon: ListChecks, tone: 'bg-pastel-2' },
-  { key: 'goals', label: 'Savings goals', hint: 'Goals and shared goals in Finance', Icon: Target, tone: 'bg-pastel-1' },
-  { key: 'fitness', label: 'Fitness', hint: 'Your weight, its graph and your goal', Icon: Activity, tone: 'bg-pastel-3' },
-  { key: 'wishlist', label: 'Wishlist', hint: 'Things you want to buy, on Home and its own page', Icon: Gift, tone: 'bg-pastel-1' },
-  { key: 'orbit', label: 'Orbit', hint: 'The dial and map on Home, and the Orbit page', Icon: Orbit, tone: 'bg-pastel-2' },
-  { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
+export const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; tone: string }[] = [
+  { key: 'work', label: 'Work shifts', hint: 'Your shifts, in the planner', Icon: Briefcase, tone: 'bg-pastel-3' },
+  { key: 'planner', label: 'Planner', hint: 'Your calendar and what’s next', Icon: CalendarDays, tone: 'bg-pastel-4' },
+  { key: 'tasks', label: 'Tasks', hint: 'To-dos and a daily checklist', Icon: ListChecks, tone: 'bg-pastel-2' },
+  { key: 'goals', label: 'Savings goals', hint: 'Save for things, alone or together', Icon: Target, tone: 'bg-pastel-1' },
+  { key: 'fitness', label: 'Fitness', hint: 'Your weight and your goal', Icon: Activity, tone: 'bg-pastel-3' },
+  { key: 'wishlist', label: 'Wishlist', hint: 'Things you want to buy', Icon: Gift, tone: 'bg-pastel-1' },
+  { key: 'orbit', label: 'Orbit', hint: 'Water, habits, sleep and more, on a dial', Icon: Orbit, tone: 'bg-pastel-2' },
+  { key: 'trail', label: 'Trail', hint: 'A new puzzle every day', Icon: Puzzle, tone: 'bg-pastel-4' },
+  { key: 'debts', label: 'Debts', hint: 'What you owe, in your net worth', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',
     label: 'Investments',
-    hint: 'Shows the Invest tab and counts holdings',
+    hint: 'Stocks, funds and deposits',
     Icon: LineChart,
     tone: 'bg-pastel-2',
   },

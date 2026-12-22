@@ -72,6 +72,12 @@ export async function GET(request: Request) {
   if (!session) return error
   const id = session.user.id
   await ensureTable()
+  // ?mine: only whether this person has started or solved today's, for the card on Home.
+  if (new URL(request.url).searchParams.has('mine')) {
+    const day = trailDay(Date.now())
+    const { rows } = await db.query(`select "ms" from "orby_trail" where "userId" = $1 and "day" = $2`, [id, day])
+    return Response.json({ day, started: Boolean(rows[0]), ms: rows[0]?.ms ?? null }, { headers: NO_STORE })
+  }
   return Response.json(await payload(id, trailDay(Date.now())), { headers: NO_STORE })
 }
 

@@ -17,6 +17,7 @@ import {
   ListChecks,
   Orbit,
   Menu,
+  Puzzle,
   Receipt,
   Repeat,
   Settings,
@@ -48,6 +49,7 @@ const MORE: Item[] = [
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
   { href: '/fitness', label: 'Fitness', Icon: Activity, module: 'fitness' },
   { href: '/wishlist', label: 'Wishlist', Icon: Gift, module: 'wishlist' },
+  { href: '/play', label: 'Trail', Icon: Puzzle, module: 'trail' },
   { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
@@ -364,6 +366,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     { href: '/finance?add=income', label: 'Add income', Icon: ArrowDownLeft },
     { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
     ...(on('orbit') ? [{ href: '/orbit', label: 'Orbit', Icon: Orbit, detail: 'Your day' }] : []),
+    ...(on('trail') ? [{ href: '/play', label: 'Trail', Icon: Puzzle, detail: 'Daily puzzle' }] : []),
     { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
     ...(on('tasks')
       ? [

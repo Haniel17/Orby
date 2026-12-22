@@ -59,6 +59,8 @@ export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
   | { type: 'reset'; today: Date }
   | { type: 'setTheme'; theme: Theme }
+  | { type: 'setSetup'; setup: OrbyState['setup'] }
+  | { type: 'setPay'; payday: number; setAside: number }
   | { type: 'setLanguage'; language: Language | null }
   | { type: 'setTimezone'; timezone: string }
   | { type: 'setUsdInr'; rate: number; date: string }
@@ -168,6 +170,12 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return { ...emptyState(action.today, state.profile), theme: state.theme, language: state.language }
     case 'setTheme':
       return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
+    case 'setSetup':
+      return { ...state, setup: action.setup }
+    case 'setPay':
+      if (!Number.isInteger(action.payday) || action.payday < 1 || action.payday > 31) return state
+      if (!Number.isSafeInteger(action.setAside) || action.setAside < 0) return state
+      return { ...state, payday: action.payday, savings: { mode: 'amount', value: action.setAside } }
     case 'setLanguage': // English is no language set
       return action.language && !isLanguage(action.language) ? state : { ...state, language: action.language ?? undefined }
     case 'setTimezone':
@@ -617,6 +625,8 @@ export interface OrbyApi {
   // Turns the app lock on, changes it, or (null) turns it off, on every device.
   setLock(lock: AccountLock | null): void
   setTheme(theme: Theme): void
+  setSetup(setup: OrbyState['setup']): void // undefined: finished
+  setPay(payday: number, setAside: number): void // paise kept out of safe to spend each month
   setLanguage(language: Language | null): void
   setEmailReminders(on: boolean): void
   addTask(i: TaskInput): string // the new task's id
@@ -942,7 +952,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     // could be someone else's money. The device copy is kept in the backup slots.
     if (account.kind === 'empty') {
       if (mine !== null) backupUnreadable(mine)
-      return startTransition(() => dispatch({ type: 'hydrate', state: emptyState(localToday(), { name: account.name }) }))
+      return startTransition(() =>
+        dispatch({ type: 'hydrate', state: { ...emptyState(localToday(), { name: account.name }), setup: 'new' } }),
+      )
     }
     // A change made here that never reached the account (made offline, or the page closed mid-save) is newer than the
     // account's copy, as long as the account has not moved on since: keep it and send it up.
@@ -1110,6 +1122,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             restore: next => dispatch({ type: 'hydrate', state: next }),
             setLock: lock => dispatch({ type: 'setLock', lock }),
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
+            setSetup: setup => dispatch({ type: 'setSetup', setup }),
+            setPay: (payday, setAside) => dispatch({ type: 'setPay', payday, setAside }),
             setLanguage: language => dispatch({ type: 'setLanguage', language }),
             setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
             addTask: i => {

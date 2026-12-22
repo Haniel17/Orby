@@ -7,6 +7,7 @@ import { focusRing, Group, LinkRow, Tile } from '@/components/menu-screen'
 import { PhotoCropSheet } from '@/components/photo-crop-sheet'
 import { authClient } from '@/lib/auth-client'
 import { photoProblem } from '@/lib/photo'
+import { moduleOn } from '@/lib/sample-data'
 import { forgetThisDevice } from '@/lib/saved-state'
 import { useOrby } from '@/lib/store'
 
@@ -14,6 +15,7 @@ const NAME_MAX = 60
 
 // Who you are in Orby: picture, name, points and signing out. How the app behaves is in Settings (menu-screen.tsx).
 export function ProfileScreen() {
+  const { state } = useOrby()
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">Profile</h1>
@@ -21,7 +23,9 @@ export function ProfileScreen() {
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Group id="play" title="Play">
           <LinkRow href="/leaderboard" Icon={Trophy} tone="bg-pastel-3" label="Leaderboard" detail="Points, streaks and badges" />
-          <LinkRow href="/play" Icon={Puzzle} tone="bg-pastel-2" label="Trail" detail="Today’s puzzle, 15 points a day" />
+          {moduleOn(state.modules, 'trail') && (
+            <LinkRow href="/play" Icon={Puzzle} tone="bg-pastel-2" label="Trail" detail="Today’s puzzle, 15 points a day" />
+          )}
         </Group>
         <Group id="account" title="Account">
           <AccountRow />

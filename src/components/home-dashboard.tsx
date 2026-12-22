@@ -25,6 +25,7 @@ import { useUndoToast } from '@/components/undo-toast'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
 import { Amount } from '@/components/money'
+import { TrailCard } from '@/components/trail-card'
 import { WishNote } from '@/components/wishlist-screen'
 import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
 import { spendingAlerts } from '@/lib/alerts'
@@ -187,6 +188,8 @@ export function HomeDashboard() {
             danger={kept < 0}
           />
         </ul>
+
+        {on('trail') && <TrailCard now={now} />}
 
         {(orbit || on('wishlist')) && (
           <div

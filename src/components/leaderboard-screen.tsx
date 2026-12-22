@@ -345,7 +345,7 @@ function MyCard({
   )
 }
 
-function JoinCard({
+export function JoinCard({
   data,
   onDone,
   onCancel,

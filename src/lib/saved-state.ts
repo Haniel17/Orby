@@ -214,7 +214,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     isObj(x.modules) &&
     isBool(x.modules.debts) &&
     isBool(x.modules.investments) &&
-    (['work', 'tasks', 'planner', 'goals', 'fitness', 'wishlist', 'orbit'] as const).every(
+    (['work', 'tasks', 'planner', 'goals', 'fitness', 'wishlist', 'orbit', 'trail'] as const).every(
       k => (x.modules as Obj)[k] === undefined || isBool((x.modules as Obj)[k]),
     ) &&
     isObj(x.lastAccountByCategory) &&
@@ -240,6 +240,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     (x.split === undefined || isBook(x.split)) &&
     (x.timezone === undefined || isTimeZone(x.timezone)) &&
     (x.emailReminders === undefined || x.emailReminders === false) &&
+    (x.setup === undefined || isOneOf(x.setup, ['new', 'again'])) &&
     (x.lock === undefined || isLock(x.lock)) &&
     (x.growwPrices === undefined ||
       (isObj(x.growwPrices) &&

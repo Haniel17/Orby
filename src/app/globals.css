@@ -336,12 +336,14 @@ body {
     transform 760ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
 }
 body:has(.splash[data-splash='show']) [data-shell-main],
-body:has(.lock-screen[data-lock='show']) [data-shell-main] {
+body:has(.lock-screen[data-lock='show']) [data-shell-main],
+body:has(.setup[data-setup='show']) [data-shell-main] {
   opacity: 0;
   transform: scale(0.97);
 }
 body:has(.splash[data-splash='show']) [data-shell-nav],
-body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
+body:has(.lock-screen[data-lock='show']) [data-shell-nav],
+body:has(.setup[data-setup='show']) [data-shell-nav] {
   opacity: 0;
 }
 
@@ -462,6 +464,53 @@ body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
 /* Trail (components/trail-screen.tsx): the line's end breathes while drawing and the next number to reach is ringed;
    a finished board gives one happy bounce while its line brightens, then the result and leaderboard rise in, row by
    row. */
+/* While playing, the page is a still board: it can't scroll, bounce or be pulled, and the board takes only the height
+   that is left (heading, counter, buttons and the phone's bar are about 19rem). A screen too short for that scrolls. */
+.trail-game {
+  max-width: min(30rem, max(15rem, 100dvh - 19rem));
+}
+@media (max-width: 47.99rem) {
+  .trail-game {
+    margin-inline: auto;
+  }
+}
+@media (min-height: 34rem) {
+  html:has([data-trail-play]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-trail-play] {
+    min-height: calc(100dvh - 8.5rem);
+    align-content: start;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+/* The little line on Home's Trail card draws itself, rests, and draws again. */
+.trail-draw {
+  stroke-dasharray: 1;
+  animation: trail-draw 5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes trail-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  90% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trail-draw {
+    animation: none;
+  }
+}
 .trail-head {
   transform-box: fill-box;
   transform-origin: center;
@@ -862,6 +911,32 @@ body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
   text-shadow:
     0 1px 0 rgb(255 255 255 / 0.45),
     0 -1px 0 rgb(0 0 0 / 0.12);
+}
+
+/* The first setup (components/setup.tsx): its first step waits for the opening animation, cards rise in one after
+   another, and at the end it opens out of the way like the lock does (560ms, LEAVE_MS). */
+.setup-card {
+  animation: page-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) calc(60ms + var(--i) * 35ms) backwards;
+}
+body:has(.splash[data-splash='show']) .setup :is(.page-in, .setup-card) {
+  animation-play-state: paused;
+}
+.setup[data-setup='leave'] {
+  pointer-events: none;
+  animation: splash-lift 420ms cubic-bezier(0.4, 0, 0.2, 1) 140ms forwards;
+}
+.setup[data-setup='leave'] > * {
+  animation: lock-open 240ms cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-card,
+  .setup[data-setup='leave'] > * {
+    animation: none;
+  }
+  .setup[data-setup='leave'] {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 /* App lock: a wrong PIN shakes the dots. */

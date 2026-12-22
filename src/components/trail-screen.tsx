@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import Link from 'next/link'
 import { Play, RotateCcw, Trophy, Undo2 } from 'lucide-react'
 import { initials } from '@/components/avatar'
-import { canStep, clock, lastClue, neighbours, solves, type Puzzle } from '@/lib/trail'
+import { canStep, clock, lastClue, neighbours, solves, TRAIL_DONE_KEY, type Puzzle } from '@/lib/trail'
 
 // Trail, the daily puzzle (lib/trail.ts): draw one line from 1 through every square, passing the numbers in order.
 // Drag on a phone or with a mouse; tap a square on the line to go back to it; arrow keys work too. The server keeps the
@@ -63,6 +63,7 @@ export function TrailScreen() {
   function take(p: Payload) {
     setSince(Date.now() - p.elapsed)
     setData(p)
+    if (p.ms !== null) localStorage.setItem(TRAIL_DONE_KEY, p.day)
   }
   function fresh(p: Payload) {
     take(p)
@@ -115,9 +116,17 @@ export function TrailScreen() {
   const solvedMs = data?.ms ?? null
   const view = !data ? 'loading' : !data.started || !data.puzzle ? 'intro' : solvedMs === null || celebrating ? 'play' : 'done'
   const tone = toneFor(day || '2026-01-01')
+  // The game starts from the top and the page stays put until it ends (globals.css, [data-trail-play]).
+  const playing = view === 'play'
+  useEffect(() => {
+    if (playing) window.scrollTo(0, 0)
+  }, [playing])
 
   return (
     <div
+      // The app's swipe between tabs keeps off (nav.tsx): every drag here is the line's.
+      data-own-touch={playing || undefined}
+      data-trail-play={playing || undefined}
       style={{ '--trail': tone, '--trail-soft': `var(${toneOf(day || '2026-01-01')})` } as CSSProperties}
       className={
         view === 'done'
@@ -165,7 +174,7 @@ export function TrailScreen() {
       {(view === 'intro' || view === 'loading') && <Leaderboard board={data?.board ?? null} />}
       {/* While playing, the board has the phone to itself; a laptop keeps the leaderboard alongside. */}
       {view === 'play' && (
-        <div className="hidden lg:block">
+        <div className="hidden max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-card lg:block">
           <Leaderboard board={data?.board ?? null} />
         </div>
       )}
@@ -253,7 +262,7 @@ function Game({
   const last = lastClue(puzzle)
   const button = `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-40 sm:flex-none ${focusRing}`
   return (
-    <div className="flex w-full max-w-[30rem] flex-col gap-3">
+    <div className="trail-game flex w-full flex-col gap-3">
       <div className="flex items-center gap-3">
         <p className="inline-flex items-center gap-2 text-sm font-medium text-muted">
           {solved ? (

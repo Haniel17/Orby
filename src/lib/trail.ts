@@ -2,6 +2,9 @@
 // from 1 to the last. Everyone gets the same puzzle each day (Indian date). The puzzle is made from a secret seed on the
 // server, so it cannot be worked out ahead of the Start button; the checker is shared and only needs the clues.
 
+// The last day this device saw solved, so Home knows at once (trail-card.tsx). Signing out clears it, by its prefix.
+export const TRAIL_DONE_KEY = 'orby:trail:done'
+
 export const SIZE = 6 // the size before VARIETY_FROM
 const CLUES_BETWEEN = 8 // numbered squares between the first and the last, before VARIETY_FROM
 // From this day each puzzle varies: its size follows the week (Monday gentlest, the weekend biggest), the count of
