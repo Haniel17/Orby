@@ -17,6 +17,8 @@ export const KEY = 'orby:v1'
 export const BACKUP_KEY = 'orby:v1.backup'
 // Set while this device holds a change the account has not confirmed: the account revision the change was made on.
 export const UNSENT_KEY = 'orby:v1.unsent'
+// The account revision this device's copy came from, so changes made offline can be sent when nothing newer exists.
+export const REVISION_KEY = 'orby:v1.revision'
 export const LOCK_KEY = 'orby:lock' // the app lock as first made, on one device only; moved into the account on opening
 export const LOCK_CRED_KEY = 'orby:lock-cred' // this device's Face ID / fingerprint credential for the app lock
 
@@ -24,7 +26,8 @@ export const LOCK_CRED_KEY = 'orby:lock-cred' // this device's Face ID / fingerp
 export function forgetThisDevice() {
   try {
     for (const k of Object.keys(localStorage)) {
-      if (k === KEY || k === UNSENT_KEY || k === LOCK_KEY || k === LOCK_CRED_KEY || k.startsWith('orby:trail:')) localStorage.removeItem(k)
+      if (k === KEY || k === UNSENT_KEY || k === REVISION_KEY || k === LOCK_KEY || k === LOCK_CRED_KEY || k.startsWith('orby:trail:'))
+        localStorage.removeItem(k)
     }
   } catch {
     // Storage refused: the account still signs out, and the copy is replaced by the next account's data.

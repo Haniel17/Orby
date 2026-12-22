@@ -242,8 +242,8 @@ function WeekInNumbers({ state, monday }: { state: OrbyState; monday: Date }) {
         <h2 id="week-numbers" className="text-lg font-semibold text-text">
           The week in numbers
         </h2>
-        <Link href="/home" className={`rounded-pill text-sm font-medium text-muted hover:text-text ${focusRing}`}>
-          Open your day
+        <Link href="/orbit" className={`rounded-pill text-sm font-medium text-muted hover:text-text ${focusRing}`}>
+          Open Orbit
         </Link>
       </div>
       <dl className="mt-4 grid grid-cols-3 gap-x-3 gap-y-5 md:grid-cols-6">

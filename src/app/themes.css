@@ -83,6 +83,12 @@
 
 /* The other looks (lib/themes.ts), each over the light or the dark set above. The dark ones also darken the tiles, so
    their ink turns light. Kept before theme-market, so Investments keeps its own look in every one. */
+/* The day card (Home, Orbit) runs between two of the look's own tiles. */
+:root[class*='look-'] {
+  --header-from: var(--pastel-3);
+  --header-to: var(--pastel-1);
+  --on-header: var(--on-pastel);
+}
 :root.look-mint {
   --bg: #e9f2ea;
   --surface: #f8fcf8;

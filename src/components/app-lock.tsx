@@ -200,7 +200,7 @@ function LockScreen({ settings, leaving, onUnlock }: { settings: LockSettings; l
       aria-labelledby="lock-title"
       data-lock={leaving ? 'leave' : 'show'}
       inert={leaving}
-      className="lock-screen fixed inset-0 z-[90] flex flex-col items-center justify-center gap-8 overflow-y-auto bg-bg px-6 py-10 text-text"
+      className="lock-screen fixed inset-0 z-[90] flex flex-col items-center justify-center-safe gap-[min(2rem,3dvh)] overflow-y-auto bg-bg px-6 py-6 text-text"
     >
       <div className="flex flex-col items-center gap-3 text-center">
         <Mark size={56} />
@@ -277,9 +277,10 @@ function PinPad({
     return () => removeEventListener('keydown', onKey)
   }, [press])
 
-  const key = `grid size-[4.5rem] place-items-center rounded-full text-2xl font-medium tabular-nums transition-[background-color,scale] active:scale-90 disabled:opacity-40 ${focusRing}`
+  // Sized by the screen's height too, so the whole pad fits a small phone without scrolling.
+  const key = `grid size-[min(4.5rem,10dvh)] place-items-center rounded-full text-2xl font-medium tabular-nums transition-[background-color,scale] active:scale-90 disabled:opacity-40 ${focusRing}`
   return (
-    <div className="flex flex-col items-center gap-8">
+    <div className="flex flex-col items-center gap-[min(2rem,3dvh)]">
       <div
         key={shake}
         role="img"
@@ -293,7 +294,7 @@ function PinPad({
           />
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-x-6 gap-y-4">
+      <div className="grid grid-cols-3 gap-x-6 gap-y-[min(1rem,1.6dvh)]">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(d => (
           <button key={d} type="button" disabled={disabled} onClick={() => press(d)} className={`${key} bg-surface hover:bg-surface-2`}>
             {d}

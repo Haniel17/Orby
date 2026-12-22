@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
 
-// The tile set Home and Tasks share: a dark progress hero and a titled row of progress tiles.
+// The dark progress hero on Tasks.
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const pctOf = (done: number, total: number) => (total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0)
@@ -59,81 +58,5 @@ export function HeroTile({
         <span className="block h-full rounded-pill bg-on-hero" style={{ width: `${pct}%` }} />
       </span>
     </Link>
-  )
-}
-
-// A section title with an optional "See all" link on the right.
-export function TileSection({ id, title, href, children }: { id: string; title: string; href?: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={id} className="text-lg font-semibold text-text">
-          {title}
-        </h2>
-        {href && (
-          <Link
-            href={href}
-            className={`inline-flex min-h-9 items-center gap-1 rounded-pill px-2 text-sm font-medium text-muted hover:text-text ${focusRing}`}
-          >
-            See all
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-// Tiles that scroll sideways on phones and sit in a grid from 768px.
-export function TileRow({ children }: { children: ReactNode }) {
-  return (
-    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 xl:grid-cols-4">
-      {children}
-    </ul>
-  )
-}
-
-// One tile in a TileRow: a status chip, a title, a line under it and a progress bar.
-export function ProgressTile({
-  href,
-  chip,
-  chipTone,
-  title,
-  sub,
-  done,
-  total,
-}: {
-  href: string
-  chip: string
-  chipTone: string
-  title: string
-  sub: string
-  done: number
-  total: number
-}) {
-  const pct = pctOf(done, total)
-  return (
-    <li className="w-[11.5rem] shrink-0 snap-start md:w-auto">
-      <Link
-        href={href}
-        className={`flex h-full min-w-0 flex-col gap-3 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 ${focusRing}`}
-      >
-        <span className="inline-flex items-center gap-1.5 self-start rounded-pill bg-surface-2 px-2.5 py-1 text-xs font-medium text-text">
-          <span aria-hidden="true" className={`size-1.5 rounded-full ${chipTone}`} />
-          {chip}
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold text-text">{title}</span>
-          <span className="truncate text-xs text-muted">{sub}</span>
-        </span>
-        <span className="mt-auto flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-text tabular-nums">{pct}%</span>
-          <span aria-hidden="true" className="h-1 overflow-hidden rounded-pill bg-surface-2">
-            <span className="block h-full rounded-pill bg-text" style={{ width: `${pct}%` }} />
-          </span>
-        </span>
-      </Link>
-    </li>
   )
 }

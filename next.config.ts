@@ -21,8 +21,6 @@ const nextConfig: NextConfig = {
     },
   ],
   poweredByHeader: false,
-  // Orbit is part of Home now; saved links still open.
-  redirects: () => [{ source: '/orbit', destination: '/home', permanent: false }],
   // OrbyProvider renders an empty shell until stored data loads, so segment validation cannot see
   // the pages. Validate only segments that export `instant`; the dev overlay would otherwise flag every page.
   experimental: {

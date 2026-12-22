@@ -16,7 +16,7 @@ const remindLabel = (d: number) => (d === 0 ? 'On the billing day' : `${d} ${d =
 const ordinal = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
 
-// Subscriptions billing soon and not yet paid. Shown on Home, Finance and Subscriptions; nothing when none are due.
+// Subscriptions billing soon and not yet paid. Shown on Finance and Subscriptions; nothing when none are due.
 export function SubscriptionReminders({ link = true }: { link?: boolean }) {
   const { state } = useOrby()
   const due = subscriptionReminders(state, localToday())

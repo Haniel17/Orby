@@ -75,6 +75,8 @@ export function OrbitMap({ notify }: { notify: Notify }) {
     const dx = next.x - was.x
     const dy = next.y - was.y
     if (!moved.current && Math.hypot(dx, dy) < 6) return
+    // One finger going up or down scrolls the page (touch-pan-y); the map takes sideways drags and pinches.
+    if (!moved.current && e.pointerType === 'touch' && fingers.current.size === 1 && Math.abs(dy) > Math.abs(dx)) return
     if (!moved.current) {
       moved.current = true
       setHeld(true)
@@ -111,7 +113,7 @@ export function OrbitMap({ notify }: { notify: Notify }) {
 
   const tool = `grid size-11 place-items-center rounded-full bg-surface text-text ${focusRing}`
   return (
-    <div className="dash-in flex min-w-0 flex-col gap-4">
+    <section aria-label="Your map" className="flex min-w-0 flex-col overflow-hidden rounded-card bg-surface">
       <div
         ref={stage}
         data-own-touch=""
@@ -124,7 +126,7 @@ export function OrbitMap({ notify }: { notify: Notify }) {
           e.stopPropagation()
           e.preventDefault()
         }}
-        className="relative h-[min(30rem,56dvh)] touch-none overflow-hidden rounded-card bg-surface-2 bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.5px)] bg-size-[22px_22px] select-none md:h-[36rem]"
+        className="relative h-[min(27rem,56dvh)] touch-pan-y overflow-hidden bg-surface-2 bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.5px)] bg-size-[22px_22px] select-none md:h-[27rem]"
         style={{ cursor: held ? 'grabbing' : 'grab' }}
       >
         {size.w > 0 && (
@@ -258,7 +260,7 @@ export function OrbitMap({ notify }: { notify: Notify }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-card bg-surface p-5 text-text md:flex-row md:items-center">
+      <div className="flex flex-col gap-3 p-4 text-text md:flex-row md:px-5 md:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Field
             label={open ? 'Name of this idea' : 'Name of the middle'}
@@ -289,7 +291,6 @@ export function OrbitMap({ notify }: { notify: Notify }) {
           <p className="flex-1 text-sm text-muted">Eight ideas is a full map. Tap one to go deeper.</p>
         )}
       </div>
-      <p className="text-center text-xs text-muted">Tap a bubble to open it. Drag to look around, pinch to zoom.</p>
-    </div>
+    </section>
   )
 }

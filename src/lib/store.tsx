@@ -41,7 +41,7 @@ import { emptyState, sampleState, THEMES, type AccountLock, type ModuleKey, type
 import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
-import { isDate, isLock, KEY, keepUnreadableBackup, PHOTO, readState, UNSENT_KEY, validMoney } from './saved-state'
+import { isDate, isLock, KEY, keepUnreadableBackup, PHOTO, readState, REVISION_KEY, UNSENT_KEY, validMoney } from './saved-state'
 import type { Category, Holding, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
@@ -769,10 +769,12 @@ function readAccountCopy(body: { state?: unknown; revision?: unknown; name?: unk
   return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state, revision: Number(body.revision) || 0 }
 }
 
-// shortcut: offline on load means this visit stays on the device only, until the next reload reaches the account.
+// A phone's connection can hang without failing, so an answer that takes too long counts as none (connect asks again).
+const ANSWER_MS = 8000
+const RETRY_MS = 10_000
 async function fetchAccountState(): Promise<AccountState> {
   try {
-    const res = await fetch('/api/state', { cache: 'no-store' })
+    const res = await fetch('/api/state', { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MS) })
     if (res.status === 401) return { kind: 'signed-out' }
     if (!res.ok) return { kind: 'offline' }
     return readAccountCopy(await res.json())
@@ -790,9 +792,16 @@ function markUnsent(rev: number | null) {
     // Storage refused: the change still goes up; it just cannot be recovered after a closed page.
   }
 }
-function readUnsent(): number | null {
+function rememberRevision(rev: number) {
   try {
-    const v = localStorage.getItem(UNSENT_KEY)
+    localStorage.setItem(REVISION_KEY, String(rev))
+  } catch {
+    // Storage refused: a change made offline later is then only kept as a backup copy.
+  }
+}
+function readNumber(key: string): number | null {
+  try {
+    const v = localStorage.getItem(key)
     return v === null ? null : Number(v)
   } catch {
     return null
@@ -814,7 +823,12 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
 
   // Set on startup when unreadable data could not be backed up; cleared by the first save that is skipped.
   const holdFirstSave = useRef(false)
-  // True once the account answered, so changes are copied to it; false when it could not be reached on load.
+  // This device's copy as last shown (null until something is), the account revision it was based on when the account
+  // could not be reached, and whether it has been changed since.
+  const latest = useRef<string | null>(null)
+  const base = useRef<number | null>(null)
+  const edited = useRef(false)
+  // True once the account answered, so changes are copied to it; false until then.
   const synced = useRef(false)
   // The account revision this device's data is based on; a save is refused if the account has moved on since.
   const revision = useRef(0)
@@ -829,6 +843,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   // Shows the account's copy without echoing it back as a save.
   const adopt = useCallback((account: { state: OrbyState; revision: number }) => {
     revision.current = account.revision
+    rememberRevision(account.revision)
     skipPush.current = true
     dispatch({ type: 'hydrate', state: account.state })
   }, [])
@@ -850,6 +865,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
         })
         if (res.ok) {
           revision.current = Number((await res.json()).revision) || revision.current
+          rememberRevision(revision.current)
           if (pending.current === null) markUnsent(null)
           else markUnsent(revision.current)
           return setSyncError(false)
@@ -895,44 +911,61 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     fetchGroww(false).then(feed => startTransition(() => setGroww(feed)))
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    const raw = readStored()
+  // Asks for the account's copy, on opening and again every few seconds until it answers. Without an answer the device's
+  // own copy is shown; what changes meanwhile goes up once the account is back, unless another device saved first.
+  const connect = useCallback(async () => {
+    const raw = latest.current ?? readStored()
     const r = recoverSavedData(raw, backupUnreadable)
-    fetchAccountState().then(account => {
-      if (cancelled) return
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
-      if (account.kind === 'signed-out') return window.location.assign('/sign-in')
-      synced.current = account.kind !== 'offline'
-      // The first render of the whole app is a transition, so React builds it in small slices and the opening orb
-      // keeps turning smoothly while it does.
-      // A change made here that never reached the account (the page closed mid-save) is newer than the account's
-      // copy, as long as the account has not moved on since: keep it and send it up.
-      if (account.kind === 'saved' && raw !== null && !r.recovered && readUnsent() === account.revision) {
-        revision.current = account.revision
-        return startTransition(() => dispatch({ type: 'hydrate', state: r.state }))
-      }
-      if (account.kind === 'saved') {
-        // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
-        if (raw !== null && raw !== JSON.stringify(account.state)) backupUnreadable(raw)
-        return startTransition(() => adopt(account))
-      }
-      // A new account starts empty with its own name, never from what this device holds: on a shared device that
-      // could be someone else's money. The device copy is kept in the backup slots.
-      if (account.kind === 'empty') {
-        if (raw !== null) backupUnreadable(raw)
-        return startTransition(() => dispatch({ type: 'hydrate', state: emptyState(localToday(), { name: account.name }) }))
-      }
+    const account = await fetchAccountState()
+    if (synced.current) return
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely; there is no data to show
+    if (account.kind === 'signed-out') return window.location.assign('/sign-in')
+    // The first render of the whole app is a transition, so React builds it in small slices and the opening orb
+    // keeps turning smoothly while it does.
+    if (account.kind === 'offline') {
+      // With nothing on this device either, the opening screen keeps waiting rather than showing an empty account.
+      if (latest.current !== null || raw === null) return
+      base.current = readNumber(UNSENT_KEY) ?? readNumber(REVISION_KEY)
       holdFirstSave.current = r.holdFirstSave
-      startTransition(() => {
+      skipPush.current = !r.holdFirstSave
+      latest.current = raw
+      return startTransition(() => {
         setRecovery({ recovered: r.recovered, copyKept: r.copyKept })
         dispatch({ type: 'hydrate', state: r.state })
       })
-    })
-    return () => {
-      cancelled = true
     }
+    // Read again: the person may have changed something while the answer was on its way.
+    const mine = latest.current ?? raw
+    const own = mine === null ? null : readState(mine)
+    synced.current = true
+    // A new account starts empty with its own name, never from what this device holds: on a shared device that
+    // could be someone else's money. The device copy is kept in the backup slots.
+    if (account.kind === 'empty') {
+      if (mine !== null) backupUnreadable(mine)
+      return startTransition(() => dispatch({ type: 'hydrate', state: emptyState(localToday(), { name: account.name }) }))
+    }
+    // A change made here that never reached the account (made offline, or the page closed mid-save) is newer than the
+    // account's copy, as long as the account has not moved on since: keep it and send it up.
+    if (own && !own.recovered && readNumber(UNSENT_KEY) === account.revision) {
+      revision.current = account.revision
+      return startTransition(() => dispatch({ type: 'hydrate', state: own.state }))
+    }
+    // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
+    if (mine !== null && mine !== JSON.stringify(account.state)) backupUnreadable(mine)
+    markUnsent(null)
+    if (edited.current) setReplaced(true)
+    startTransition(() => adopt(account))
   }, [adopt])
+  useEffect(() => {
+    const retry = () => void (synced.current || connect())
+    retry()
+    const id = setInterval(retry, RETRY_MS)
+    addEventListener('online', retry)
+    return () => {
+      clearInterval(id)
+      removeEventListener('online', retry)
+    }
+  }, [connect])
 
   // Reminder emails go out at this person's own clock time, so the account keeps the zone of the device last used.
   const loaded = state !== null
@@ -959,7 +992,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   // Leaving the tab sends any waiting save at once; coming back picks up changes made on other devices meanwhile.
   useEffect(() => {
     const onVisibility = (e: Event) => {
-      if (!synced.current) return
+      if (!synced.current) return void (document.visibilityState === 'visible' && connect())
       // Leaving the page: keepalive lets the save finish after the page is gone.
       if (e.type === 'pagehide' || document.visibilityState === 'hidden') return void push(true)
       if (pending.current !== null) return void push()
@@ -973,7 +1006,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onVisibility)
     }
-  }, [push, adopt])
+  }, [push, adopt, connect])
 
   useEffect(() => {
     if (state === null) return
@@ -982,6 +1015,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       return
     }
     const text = JSON.stringify(state)
+    latest.current = text
     try {
       localStorage.setItem(KEY, text)
       setSaveFailed(false)
@@ -993,7 +1027,10 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       skipPush.current = false
       return
     }
-    if (!synced.current) return
+    if (!synced.current) {
+      edited.current = true
+      return markUnsent(base.current)
+    }
     // Quick runs of changes (typing, toggles) go up as one save.
     pending.current = text
     markUnsent(revision.current)

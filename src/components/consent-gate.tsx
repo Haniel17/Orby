@@ -66,14 +66,14 @@ export function ConsentGate() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="consent-title"
-      className="fixed inset-0 z-[80] flex animate-[fade-in_300ms_ease-out] items-center justify-center overflow-y-auto bg-bg/95 px-5 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex animate-[fade-in_300ms_ease-out] items-center justify-center bg-bg/95 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      <div className="flex w-full max-w-md animate-[page-rise_500ms_cubic-bezier(0.22,1,0.36,1)] flex-col gap-6 rounded-card bg-surface p-6 text-text shadow-xl md:p-8">
-        <Mark size={44} />
+      <div className="flex max-h-full w-full max-w-md animate-[page-rise_500ms_cubic-bezier(0.22,1,0.36,1)] flex-col gap-4 rounded-card bg-surface p-6 text-text shadow-xl md:p-8">
         {ask.kind === 'deleting' ? (
           <>
             <div>
-              <h1 id="consent-title" className="text-2xl font-semibold tracking-tight">
+              <Mark size={44} />
+              <h1 id="consent-title" className="mt-4 text-2xl font-semibold tracking-tight">
                 Your account is set to be deleted
               </h1>
               <p className="mt-2 text-muted">
@@ -86,34 +86,38 @@ export function ConsentGate() {
           </>
         ) : (
           <>
-            <div>
-              <h1 id="consent-title" className="text-2xl font-semibold tracking-tight">
-                Before you carry on
-              </h1>
-              <p className="mt-2 text-muted">How Orby looks after your data, in short:</p>
+            {/* The words scroll and the buttons below stay put, so Agree is in view on the smallest phone. */}
+            <div tabIndex={0} className="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain">
+              <div>
+                <Mark size={44} />
+                <h1 id="consent-title" className="mt-4 text-2xl font-semibold tracking-tight">
+                  Before you carry on
+                </h1>
+                <p className="mt-2 text-muted">How Orby looks after your data, in short:</p>
+              </div>
+              <ul className="flex flex-col gap-3">
+                {CONSENT_POINTS.map(p => (
+                  <li key={p} className="flex gap-3 text-sm">
+                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-pastel-3 text-on-pastel">
+                      <Check aria-hidden="true" className="size-3" strokeWidth={3} />
+                    </span>
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted">
+                Read the full{' '}
+                <Link href="/privacy" className="font-semibold text-text underline">
+                  Privacy Policy
+                </Link>{' '}
+                and{' '}
+                <Link href="/terms" className="font-semibold text-text underline">
+                  Terms of Use
+                </Link>
+                . By tapping Agree you consent to Orby processing your data for these purposes. You can withdraw any time by deleting your
+                account in Settings.
+              </p>
             </div>
-            <ul className="flex flex-col gap-3">
-              {CONSENT_POINTS.map(p => (
-                <li key={p} className="flex gap-3 text-sm">
-                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-pastel-3 text-on-pastel">
-                    <Check aria-hidden="true" className="size-3" strokeWidth={3} />
-                  </span>
-                  {p}
-                </li>
-              ))}
-            </ul>
-            <p className="text-sm text-muted">
-              Read the full{' '}
-              <Link href="/privacy" className="font-semibold text-text underline">
-                Privacy Policy
-              </Link>{' '}
-              and{' '}
-              <Link href="/terms" className="font-semibold text-text underline">
-                Terms of Use
-              </Link>
-              . By tapping Agree you consent to Orby processing your data for these purposes. You can withdraw any time by deleting your
-              account in Settings.
-            </p>
             <Actions busy={busy} error={error} primary="Agree and continue" onPrimary={agree} />
           </>
         )}
@@ -124,7 +128,7 @@ export function ConsentGate() {
 
 function Actions({ busy, error, primary, onPrimary }: { busy: boolean; error: string; primary: string; onPrimary: () => void }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex shrink-0 flex-col gap-2">
       {error && (
         <p role="alert" className="text-sm font-medium text-danger">
           {error}

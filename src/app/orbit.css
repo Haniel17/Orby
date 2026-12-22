@@ -206,7 +206,7 @@
 .edge-dash {
   stroke-dasharray: 5 7;
   animation:
-    edge-flow 1.6s linear infinite,
+    edge-flow 1.6s linear 5,
     fade-in 500ms ease-out 200ms both;
 }
 @keyframes edge-flow {
@@ -368,6 +368,9 @@
 /* The garden (orbit-garden.tsx). A painted scene, so its colours are its own in every theme; the hour picks the set and
    everything glides from one to the next. */
 .garden {
+  /* Off screen it neither paints nor animates. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22rem;
   --garden-ink: #17233a;
   --garden-paper: #ffffff;
   --garden-chip: rgb(255 255 255 / 0.62);

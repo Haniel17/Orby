@@ -78,7 +78,7 @@ function useDay(today: Date, notify: Notify): Day {
 
 const column = 'flex min-w-0 flex-col gap-4 md:gap-5'
 
-// Home's daily part: the garden and everything that changes from one day to the next.
+// Orbit's daily part: the garden and everything that changes from one day to the next.
 export function DayTiles({ now, today, notify }: { now: Date; today: Date; notify: Notify }) {
   const { state } = useOrby()
   const day = useDay(today, notify)
@@ -107,7 +107,7 @@ export function DayTiles({ now, today, notify }: { now: Date; today: Date; notif
   )
 }
 
-// Home's Life tab: the slower things, kept off Today so it stays short.
+// Orbit's Life view: the slower things, kept off Today so it stays short.
 export function LifeTiles({ now, today, notify }: { now: Date; today: Date; notify: Notify }) {
   const day = useDay(today, notify)
   return (
