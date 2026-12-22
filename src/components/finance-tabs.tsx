@@ -52,7 +52,7 @@ const count = (n: number, one: string, many: string) => (n === 0 ? `No ${many} y
 // Each section keeps one pastel for its icon, cycling through the four, as Home's tiles do.
 const TONES = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
 
-const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string }> = {
+export const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string }> = {
   '/finance/transactions': { Icon: ArrowLeftRight, line: s => count(s.txns.length, 'entry', 'entries') },
   '/finance/accounts': {
     Icon: Wallet,

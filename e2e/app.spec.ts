@@ -76,8 +76,48 @@ test('a theme is picked from the sheet in Settings and kept', async ({ page, con
   await expect.poll(async () => (await account(context)).state.theme).toBe('sky')
 })
 
+test('the side rail has four tabs and Menu, which leads to every module', async ({ page, context }) => {
+  test.skip(test.info().project.name !== 'laptop', 'phones have the bottom bar')
+  await signUp(context)
+  await open(page, '/home')
+  const rail = page.getByRole('navigation', { name: 'Main' })
+  await expect(rail.getByRole('listitem')).toHaveText(['Home', 'Finance', 'Planner', 'Investments', 'Menu'])
+  const menu = rail.getByRole('link', { name: 'Menu' })
+  for (const [label, path] of [
+    ['Orbit', '/orbit'],
+    ['Tasks', '/tasks'],
+    ['Fitness', '/fitness'],
+    ['Wishlist', '/wishlist'],
+    ['Trail', '/play'],
+    ['Leaderboard', '/leaderboard'],
+    ['Budgets', '/finance/budgets'],
+    ['Settings', '/menu'],
+  ]) {
+    await menu.click()
+    await expect(page).toHaveURL(/\/modules$/)
+    await expect(menu).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('main').getByRole('link', { name: label }).first().click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    if (!path.startsWith('/finance')) await expect(menu).toHaveAttribute('aria-current', 'true')
+  }
+})
+
 const PAGES = [
-  ...['home', 'orbit', 'planner', 'tasks', 'fitness', 'wishlist', 'investments', 'leaderboard', 'play', 'profile', 'menu', 'finance'],
+  ...[
+    'home',
+    'orbit',
+    'planner',
+    'tasks',
+    'fitness',
+    'wishlist',
+    'investments',
+    'leaderboard',
+    'play',
+    'profile',
+    'menu',
+    'modules',
+    'finance',
+  ],
   ...['transactions', 'analytics', 'accounts', 'bills', 'budgets', 'debts', 'deposits', 'goals', 'split', 'subscriptions'].map(
     p => `finance/${p}`,
   ),

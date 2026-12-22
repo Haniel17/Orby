@@ -14,6 +14,7 @@ import {
   Gauge,
   Gift,
   House,
+  LayoutGrid,
   ListChecks,
   Orbit,
   Menu,
@@ -43,7 +44,7 @@ const MAIN: Item[] = [
   { href: '/home', label: 'Home', Icon: House },
   { href: '/investments', label: 'Invest', full: 'Investments', Icon: ChartLine, module: 'investments' },
 ]
-// On phones these live in the pull-out menu; from 768px they sit in the side menu.
+// On phones these live in the pull-out menu; from 768px they are on the page behind the rail's Menu button.
 const MORE: Item[] = [
   { href: '/orbit', label: 'Orbit', Icon: Orbit, module: 'orbit' },
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
@@ -53,6 +54,8 @@ const MORE: Item[] = [
   { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
+// The rail's last button (modules-screen.tsx). It stays lit on every page reached from there.
+const RAIL_MENU: Item = { href: '/modules', label: 'Menu', Icon: LayoutGrid }
 
 // A touch on a field, an open sheet or a strip that scrolls sideways (the account cards) belongs to that, not to swiping pages.
 function sideways(el: Element | null): boolean {
@@ -113,8 +116,8 @@ export function AppNav() {
   const current = tapped?.from === pathname ? tapped.href : pathname
   const activeIndex = main.findIndex(i => isActive(current, i.href))
   // A tab to the right of the open one slides its page in from the right, one to the left from the left
-  // (page-transition.tsx); the order is the bar's, then the rail's extras.
-  const order = [...main, ...more].map(i => i.href)
+  // (page-transition.tsx); the order is the bar's, then the Menu page and those behind it.
+  const order = [...main, RAIL_MENU, ...more].map(i => i.href)
   const go = (href: string) => {
     const here = order.findIndex(h => isActive(pathname, h))
     const to = order.indexOf(href)
@@ -197,12 +200,13 @@ export function AppNav() {
   }, [router])
 
   const link = ({ href, label, full, Icon }: Item) => {
-    const active = isActive(current, href)
+    const behind = href === RAIL_MENU.href && [...MORE.map(i => i.href), '/profile'].some(h => isActive(current, h))
+    const active = isActive(current, href) || behind
     return (
       <Link
         href={href}
         onClick={e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && go(href)}
-        aria-current={isActive(pathname, href) ? 'page' : undefined}
+        aria-current={isActive(pathname, href) ? 'page' : behind ? 'true' : undefined}
         className={`${itemClass} ${active ? 'text-text md:bg-text md:text-bg' : 'text-muted hover:text-text md:bg-surface md:hover:bg-surface-2'}`}
       >
         <ItemBody Icon={Icon} label={label} full={full} active={active} />
@@ -276,14 +280,7 @@ export function AppNav() {
 
       <ul className="hidden md:my-auto md:flex md:flex-col md:gap-3">
         {/* The rail leads with Home; the phone bar keeps it in the middle, under the thumb. */}
-        {[...main, ...more.filter(i => i.href !== '/menu')]
-          .sort((a, b) => Number(b.href === '/home') - Number(a.href === '/home'))
-          .map(item => (
-            <li key={item.href}>{link(item)}</li>
-          ))}
-      </ul>
-      <ul className="hidden border-t border-border pt-5 md:block">
-        {MORE.filter(i => i.href === '/menu').map(item => (
+        {[...[...main].sort((a, b) => Number(b.href === '/home') - Number(a.href === '/home')), RAIL_MENU].map(item => (
           <li key={item.href}>{link(item)}</li>
         ))}
       </ul>
@@ -442,13 +439,13 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
-const weighDetail = (ws: { date: string; kg: number }[] | undefined) => {
+export const weighDetail = (ws: { date: string; kg: number }[] | undefined) => {
   if (!ws) return undefined
   const last = ws[ws.length - 1]
   return last?.date === localToday().toISOString().slice(0, 10) ? `${last.kg.toFixed(1)} kg` : 'Log today'
 }
 
-const wishDetail = (ws: { bought?: true }[] | undefined) => {
+export const wishDetail = (ws: { bought?: true }[] | undefined) => {
   const open = ws?.filter(w => !w.bought).length
   return open ? `${open} to buy` : undefined
 }

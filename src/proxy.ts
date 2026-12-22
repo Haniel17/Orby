@@ -22,6 +22,7 @@ export const config = {
     '/wishlist/:path*',
     '/orbit/:path*',
     '/menu/:path*',
+    '/modules/:path*',
     '/profile/:path*',
     '/leaderboard/:path*',
     '/play/:path*',
