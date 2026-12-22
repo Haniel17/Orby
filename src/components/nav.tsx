@@ -16,6 +16,7 @@ import {
   Gift,
   House,
   ListChecks,
+  Orbit,
   Menu,
   Receipt,
   Repeat,
@@ -43,6 +44,7 @@ const MAIN: Item[] = [
 ]
 // On phones these live in the pull-out menu; from 768px they sit in the side menu.
 const MORE: Item[] = [
+  { href: '/orbit', label: 'Orbit', Icon: Orbit, module: 'orbit' },
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
   { href: '/fitness', label: 'Fitness', Icon: Activity, module: 'fitness' },
   { href: '/wishlist', label: 'Wishlist', Icon: Gift, module: 'wishlist' },
@@ -51,7 +53,7 @@ const MORE: Item[] = [
 
 // A touch on a field, an open sheet or a strip that scrolls sideways (the account cards) belongs to that, not to swiping pages.
 function sideways(el: Element | null): boolean {
-  if (el?.closest('input, textarea, select, [role=slider], dialog, [role=dialog], [aria-modal=true]')) return true
+  if (el?.closest('input, textarea, select, [role=slider], dialog, [role=dialog], [aria-modal=true], [data-own-touch]')) return true
   for (; el && el !== document.body; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
   }
@@ -360,6 +362,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     { href: '/finance?add=expense', label: 'Add expense', Icon: ArrowUpRight },
     { href: '/finance?add=income', label: 'Add income', Icon: ArrowDownLeft },
     { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
+    ...(on('orbit') ? [{ href: '/orbit', label: 'Orbit', Icon: Orbit, detail: 'Your day' }] : []),
     ...(on('tasks')
       ? [
           {

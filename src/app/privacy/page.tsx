@@ -20,6 +20,12 @@ export default function PrivacyPage() {
             <strong>What you enter:</strong> accounts, transactions, budgets, bills, goals, tasks, plans, workouts and wishes.
           </li>
           <li>
+            <strong>Orbit:</strong> the water, sleep, movement, reading, mood, energy, habits, ideas and daily lines you choose to log. They
+            are only there to show you your own days; nobody else sees them, and you can switch Orbit off in Settings. If you use its
+            microphone button, your browser&apos;s own speech service (Google&apos;s in Chrome, Apple&apos;s in Safari) turns your voice
+            into text; Orby never receives the sound.
+          </li>
+          <li>
             <strong>Card and bank numbers are never stored.</strong> Only a nickname and the last 4 digits. Imported statements are masked
             on your device before anything is saved.
           </li>

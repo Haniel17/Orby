@@ -48,6 +48,7 @@ import { checkSubscription, toSubscription, type SubscriptionInput } from './sub
 import { NOTE_MAX, type StatementRow } from './statement'
 import { balances, checkBill, checkFriend, emptyBook, isUpi, toBill, type BillInput } from './split'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories'
+import { EMPTY_ORBIT, isOrbit, type Orbit } from './orbit'
 import { rateChanged, readFx, type UsdInr } from './fx'
 
 export { sampleState }
@@ -105,6 +106,8 @@ export type OrbyAction =
   | { type: 'addPlannerEntry'; id: string; entry: PlannerInput }
   | { type: 'updatePlannerEntry'; id: string; entry: PlannerInput }
   | { type: 'removePlannerEntry'; id: string }
+  | { type: 'togglePlannerEntry'; id: string }
+  | { type: 'orbit'; change: (o: Orbit) => Orbit }
   | { type: 'setSchedule'; schedule: SchedulePattern }
   | { type: 'setName'; name: string }
   | { type: 'addTask'; id: string; today: string; entry: TaskInput }
@@ -308,6 +311,13 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
         // Replaces the whole entry so a removed time really goes; done and other untouched fields are kept.
         planner: state.planner.map(e => (e.id === action.id ? { ...e, ...toPlannerEntry(action.id, action.entry) } : e)),
       }
+    case 'togglePlannerEntry':
+      return { ...state, planner: state.planner.map(e => (e.id === action.id ? { ...e, done: !e.done } : e)) }
+    // A change that would not load again (too long, out of range) is refused here, never saved.
+    case 'orbit': {
+      const next = action.change(state.orbit ?? EMPTY_ORBIT)
+      return isOrbit(next) ? { ...state, orbit: next } : state
+    }
     case 'removePlannerEntry':
       if (!state.planner.some(e => e.id === action.id)) return state
       return { ...state, planner: state.planner.filter(e => e.id !== action.id) }
@@ -589,7 +599,9 @@ export interface OrbyApi {
   confirmPaid(commitmentId: string, accountId: string, month: string): void
   setPhoto(dataUrl?: string): void
   setModule(k: ModuleKey, on: boolean): void
-  addPlannerEntry(i: PlannerInput): void
+  addPlannerEntry(i: PlannerInput): string // the new entry's id
+  togglePlannerEntry(id: string): void
+  changeOrbit(change: (o: Orbit) => Orbit): void
   updatePlannerEntry(id: string, i: PlannerInput): void
   removePlannerEntry(id: string): void
   setSchedule(s: SchedulePattern): void
@@ -604,7 +616,7 @@ export interface OrbyApi {
   setTheme(theme: Theme): void
   setLanguage(language: Language | null): void
   setEmailReminders(on: boolean): void
-  addTask(i: TaskInput): void
+  addTask(i: TaskInput): string // the new task's id
   updateTask(id: string, i: TaskInput): void
   toggleTask(id: string): void
   removeTask(id: string): void
@@ -1042,7 +1054,13 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             dismissRecovered: () => setRecovery(NO_RECOVERY),
             setPhoto: dataUrl => dispatch({ type: 'setPhoto', dataUrl }),
             setModule: (key, on) => dispatch({ type: 'setModule', key, on }),
-            addPlannerEntry: i => dispatch({ type: 'addPlannerEntry', id: newId(), entry: i }),
+            addPlannerEntry: i => {
+              const id = newId()
+              dispatch({ type: 'addPlannerEntry', id, entry: i })
+              return id
+            },
+            togglePlannerEntry: id => dispatch({ type: 'togglePlannerEntry', id }),
+            changeOrbit: change => dispatch({ type: 'orbit', change }),
             updatePlannerEntry: (id, i) => dispatch({ type: 'updatePlannerEntry', id, entry: i }),
             removePlannerEntry: id => dispatch({ type: 'removePlannerEntry', id }),
             setSchedule: schedule => dispatch({ type: 'setSchedule', schedule }),
@@ -1054,7 +1072,11 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
             setLanguage: language => dispatch({ type: 'setLanguage', language }),
             setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
-            addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
+            addTask: i => {
+              const id = newId()
+              dispatch({ type: 'addTask', id, today: todayISO(), entry: i })
+              return id
+            },
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
             toggleTask: id => dispatch({ type: 'toggleTask', id }),
             removeTask: id => dispatch({ type: 'removeTask', id }),

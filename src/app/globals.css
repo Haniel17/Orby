@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './themes.css';
+@import './orbit.css';
 
 /* dark: utilities follow the chosen look (themes.css), not only the device setting. */
 @custom-variant dark {

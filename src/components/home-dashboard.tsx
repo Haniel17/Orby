@@ -16,6 +16,7 @@ import {
   ReceiptText,
   Repeat,
   ShieldCheck,
+  Wallet,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
@@ -513,7 +514,7 @@ function notices(state: OrbyState, now: Date, tasksOn: boolean): Notice[] {
     href: a.href,
     title: a.title,
     detail: a.detail,
-    Icon: a.kind === 'budget' ? PiggyBank : a.kind === 'bill' ? ReceiptText : Zap,
+    Icon: a.kind === 'low' ? Wallet : a.kind === 'budget' ? PiggyBank : a.kind === 'bill' ? ReceiptText : Zap,
   }))
   return [...alerts, ...tasks, ...subs]
 }

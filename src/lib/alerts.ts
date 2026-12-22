@@ -1,14 +1,15 @@
 import { CATEGORY_LABEL } from './categories'
 import { budgetLines } from './goals'
-import { formatINR } from './money'
+import { accountBalance, formatINR } from './money'
 import type { OrbyState } from './sample-data'
+import type { Account, Transaction } from './types'
 import { upcomingDues } from './upcoming'
 
 // Spending alerts: the same list shows in the bell on Home and goes out by email (reminders.ts), so both always agree.
 // Each has a key that is fixed for what it is about, so an email goes out once per alert.
 export interface Alert {
   key: string
-  kind: 'budget' | 'bill' | 'big'
+  kind: 'low' | 'budget' | 'bill' | 'big'
   title: string
   detail: string
   href: string
@@ -22,12 +23,37 @@ const DAY_MS = 86_400_000
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
+// The entry that took an account below its minimum, so climbing back and falling again is a new alert while staying low
+// is not. Empty when it has been below since before its first entry.
+function fellAt(a: Account, txns: Transaction[]): string {
+  let balance = a.openingBalance
+  let at = ''
+  for (const x of [...txns].sort((p, q) => (p.date < q.date ? -1 : p.date > q.date ? 1 : 0))) {
+    const after = balance + accountBalance({ ...a, openingBalance: 0 }, [x])
+    if (balance >= (a.minBalance ?? 0) && after < (a.minBalance ?? 0)) at = x.id
+    balance = after
+  }
+  return at
+}
+
 // `today` is UTC midnight for the person's own day (localToday on the device, zonedMinute on the server).
 export function spendingAlerts(state: OrbyState, today: Date): Alert[] {
   const t = today.getTime()
   const day = iso(t)
   const txns = state.txns.filter(x => !x.reversed)
   const out: Alert[] = []
+
+  for (const a of state.accounts) {
+    const balance = accountBalance(a, txns)
+    if (!a.minBalance || balance >= a.minBalance) continue
+    out.push({
+      key: `low:${a.id}:${a.minBalance}:${fellAt(a, txns)}`,
+      kind: 'low',
+      title: `${a.nickname || a.name} is below its minimum`,
+      detail: `${formatINR(balance)} left · ${formatINR(a.minBalance - balance)} under your ${formatINR(a.minBalance)} minimum`,
+      href: '/finance/accounts',
+    })
+  }
 
   for (const b of budgetLines(state.budgets, txns, day)) {
     if (b.ratio < 0.8) continue

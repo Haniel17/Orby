@@ -109,6 +109,7 @@ export interface PlanItem {
   start?: string // HH:MM
   end?: string // HH:MM
   entryId?: string // set for entries the user can edit
+  done?: boolean
 }
 
 // Everything on one day: the user's entries, the work shift (and the tail of last night's shift), and read-only dues.
@@ -116,7 +117,7 @@ export function itemsOn(state: OrbyState, date: Date): PlanItem[] {
   const iso = isoOf(date)
   const items: PlanItem[] = state.planner
     .filter(e => e.date === iso)
-    .map(e => ({ key: e.id, kind: e.kind, title: e.title, start: e.start, end: e.end, entryId: e.id }))
+    .map(e => ({ key: e.id, kind: e.kind, title: e.title, start: e.start, end: e.end, entryId: e.id, done: e.done }))
 
   // Someone who doesn't work switches shifts off; the pattern is kept for later.
   // A holiday has no shift of its own; a night shift from the day before still runs into it.

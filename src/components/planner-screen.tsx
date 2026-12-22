@@ -14,8 +14,13 @@ import {
   TreePalm,
   type LucideIcon,
 } from 'lucide-react'
+import { clockText, DropMark, PlanDrag, usePlanDrag } from '@/components/plan-drag'
+import { Roll } from '@/components/roll'
+import { SayBox } from '@/components/say-box'
+import { useUndoToast } from '@/components/undo-toast'
 import { PlannerSheet, type SheetTarget } from '@/components/planner-sheet'
 import { dayOf, localToday } from '@/lib/money'
+import { weekNumbers } from '@/lib/orbit'
 import { addDays, isoOf, itemsOn, minuteSpan, mondayOf, monthWeeks, splitClusters, type PlanItem, type Span } from '@/lib/planner'
 import { useOrby } from '@/lib/store'
 import { moduleOn, type OrbyState } from '@/lib/sample-data'
@@ -31,6 +36,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const utcFmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', { ...o, timeZone: 'UTC' })
 const monthFmt = utcFmt({ month: 'long', year: 'numeric' })
 const dayLabelFmt = utcFmt({ weekday: 'long', day: 'numeric', month: 'long' })
+const weekdayFmt = utcFmt({ weekday: 'long' })
 const rangeFmt = utcFmt({ day: 'numeric', month: 'short' })
 
 const KIND_LABEL: Record<PlanItem['kind'], string> = { task: 'Task', event: 'Event', due: 'Due', shift: 'Work' }
@@ -59,7 +65,8 @@ const focusOverlap = (id: string) => {
 }
 
 export function PlannerScreen() {
-  const { state, toggleHoliday } = useOrby()
+  const { state, toggleHoliday, updatePlannerEntry } = useOrby()
+  const { node: toast, notify } = useUndoToast()
   const [view, setView] = useState<View>('day')
   // Ticks once a minute so the now line moves and the day rolls over at midnight.
   const [now, setNow] = useState(() => new Date())
@@ -82,6 +89,17 @@ export function PlannerScreen() {
   const openItem = (item: PlanItem) => {
     const entry = state.planner.find(e => e.id === item.entryId)
     if (entry) setSheet({ mode: 'edit', entry })
+  }
+
+  // A plan dropped somewhere else keeps its length; Undo puts the old day and time back.
+  const moveItem = (item: PlanItem, iso: string, start: number) => {
+    const e = state.planner.find(x => x.id === item.entryId)
+    if (!e?.start || (e.date === iso && e.start === clockText(start))) return
+    const was = { date: e.date, title: e.title, kind: e.kind, start: e.start, end: e.end }
+    const span = minuteSpan({ start: e.start, end: e.end })
+    updatePlannerEntry(e.id, { ...was, date: iso, start: clockText(start), end: e.end && clockText(start + span.end - span.start) })
+    const day = new Date(`${iso}T00:00:00Z`)
+    notify(`Moved to ${iso === e.date ? '' : `${weekdayFmt.format(day)} at `}${clockText(start)}`, () => updatePlannerEntry(e.id, was))
   }
 
   return (
@@ -171,17 +189,24 @@ export function PlannerScreen() {
         </button>
       </div>
 
+      <div className="-mb-3 md:max-w-xl">
+        <SayBox day={selected} label="Add a plan, typed the way you would say it" notify={notify} />
+      </div>
+
       {view === 'day' ? (
-        <DayView
-          state={state}
-          selected={selected}
-          todayIso={todayIso}
-          nowMin={nowMin}
-          items={items}
-          onSelect={choose}
-          onOpen={openItem}
-          onAdd={start => setSheet({ mode: 'new', date: selectedIso, start })}
-        />
+        <PlanDrag onMove={moveItem}>
+          <DayView
+            state={state}
+            selected={selected}
+            todayIso={todayIso}
+            nowMin={nowMin}
+            items={items}
+            onSelect={choose}
+            onOpen={openItem}
+            onAdd={start => setSheet({ mode: 'new', date: selectedIso, start })}
+          />
+          {moduleOn(state.modules, 'orbit') && <WeekInNumbers state={state} monday={mondayOf(selected)} />}
+        </PlanDrag>
       ) : (
         <MonthView
           state={state}
@@ -196,7 +221,42 @@ export function PlannerScreen() {
       )}
 
       <PlannerSheet target={sheet} onClose={() => setSheet(null)} />
+      {toast}
     </div>
+  )
+}
+
+function WeekInNumbers({ state, monday }: { state: OrbyState; monday: Date }) {
+  const n = weekNumbers(state, monday)
+  const figures: [string, string][] = [
+    ['Plans done', `${n.done}/${n.planned}`],
+    ['Habits ticked', String(n.habits)],
+    ['Glasses of water', String(n.water)],
+    ['Sleep a night', n.sleep ? `${n.sleep}h` : '–'],
+    ['Minutes moved', String(n.move)],
+    ['Pages read', String(n.pages)],
+  ]
+  return (
+    <section aria-labelledby="week-numbers" className="rounded-card bg-surface p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="week-numbers" className="text-lg font-semibold text-text">
+          The week in numbers
+        </h2>
+        <Link href="/orbit" className={`rounded-pill text-sm font-medium text-muted hover:text-text ${focusRing}`}>
+          Open Orbit
+        </Link>
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-x-3 gap-y-5 md:grid-cols-6">
+        {figures.map(([label, value]) => (
+          <div key={label} className="flex min-w-0 flex-col-reverse justify-end">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="text-3xl font-bold tracking-tight text-text">
+              <Roll value={value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
@@ -265,8 +325,16 @@ function DayView({
           )}
         </section>
         <section className="rounded-card bg-surface p-4 sm:p-5">
-          <p className="mb-6 text-sm text-muted">{timed.length === 0 ? 'Nothing planned yet. ' : ''}Tap an empty hour to add something.</p>
-          <Timeline items={timed} nowMin={isoOf(selected) === todayIso ? nowMin : null} onOpen={onOpen} onAdd={onAdd} />
+          <p className="mb-6 text-sm text-muted">
+            {timed.length === 0 ? 'Nothing planned yet. ' : ''}Tap an empty hour to add something. Hold a plan to move it.
+          </p>
+          <Timeline
+            iso={isoOf(selected)}
+            items={timed}
+            nowMin={isoOf(selected) === todayIso ? nowMin : null}
+            onOpen={onOpen}
+            onAdd={onAdd}
+          />
         </section>
       </div>
 
@@ -315,6 +383,7 @@ function WeekStrip({
   onWeek(n: number): void
 }) {
   const selectedIso = isoOf(selected)
+  const { drag } = usePlanDrag()
   const arrow = `grid size-10 shrink-0 place-items-center rounded-pill bg-surface text-text hover:bg-surface-2 ${focusRing}`
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -338,11 +407,14 @@ function WeekStrip({
             <button
               key={iso}
               type="button"
+              data-day={iso}
               aria-pressed={isSelected}
               aria-current={iso === todayIso ? 'date' : undefined}
               aria-label={`${dayLabelFmt.format(d)}, ${countText(n)}`}
               onClick={() => onSelect(d)}
-              className={`flex h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl transition-colors ${focusRing} ${
+              className={`flex h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl transition-[color,background-color,scale] ${
+                drag && !drag.timed && drag.iso === iso ? 'glow scale-110' : ''
+              } ${focusRing} ${
                 isSelected ? selectedCue : 'bg-surface text-text hover:bg-surface-2'
               } ${iso === todayIso && !isSelected ? 'ring-1 ring-text ring-inset' : ''}`}
             >
@@ -360,11 +432,13 @@ function WeekStrip({
 // Phone timeline: hour labels down the left, overlapping items side by side up to three columns.
 // Busier clusters are listed in full below the hours, so no title is hidden behind a scroll.
 function Timeline({
+  iso,
   items,
   nowMin,
   onOpen,
   onAdd,
 }: {
+  iso: string
   items: PlanItem[]
   nowMin: number | null // set only when the day shown is today
   onOpen(i: PlanItem): void
@@ -380,7 +454,7 @@ function Timeline({
 
   return (
     <>
-      <div className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
+      <div data-day={iso} data-from={fromH} data-hour={HOUR_PX} className="relative ml-14" style={{ height: hours.length * HOUR_PX }}>
         {hours.map(h => (
           <div key={h} className="absolute inset-x-0 border-t border-border" style={{ top: (h - fromH) * HOUR_PX, height: HOUR_PX }}>
             <span
@@ -399,6 +473,7 @@ function Timeline({
             )}
           </div>
         ))}
+        <DropMark iso={iso} fromH={fromH} hourPx={HOUR_PX} />
         <Blocks items={items} fromH={fromH} hourPx={HOUR_PX} maxLanes={3} onOpen={onOpen} />
         {showNow && <NowLine min={nowMin} top={((nowMin - fromH * 60) / 60) * HOUR_PX} pill="-left-14" line="left-0 right-0" />}
       </div>
@@ -503,7 +578,14 @@ function WeekGrid({
               ))}
             </div>
             {cols.map((c, i) => (
-              <div key={c.iso} className={`relative min-w-0 rounded-2xl ${c.iso === selectedIso ? 'bg-surface/70' : 'bg-surface/30'}`}>
+              <div
+                key={c.iso}
+                data-day={c.iso}
+                data-from={fromH}
+                data-hour={WEEK_HOUR_PX}
+                className={`relative min-w-0 rounded-2xl ${c.iso === selectedIso ? 'bg-surface/70' : 'bg-surface/30'}`}
+              >
+                <DropMark iso={c.iso} fromH={fromH} hourPx={WEEK_HOUR_PX} />
                 <Blocks items={c.timed} fromH={fromH} hourPx={WEEK_HOUR_PX} maxLanes={2} onOpen={onOpen} />
                 {overs[i].map((group, j) => (
                   <button
@@ -668,6 +750,7 @@ function BlockCard({
   compact?: boolean
 }) {
   const Icon = KIND_ICON[item.kind]
+  const { drag, grab } = usePlanDrag()
   const body = (
     <>
       {!compact && (
@@ -679,7 +762,9 @@ function BlockCard({
         translate="no"
         className={`min-w-0 text-[0.8125rem] font-semibold break-words ${full ? 'block leading-snug' : compact ? 'line-clamp-2 leading-tight @min-[4.25rem]:line-clamp-1' : 'line-clamp-3 leading-snug'}`}
       >
-        {item.title}
+        <span className="strike" data-done={item.done}>
+          {item.title}
+        </span>
       </span>
       {/* A narrow lane has room for the start only, and a short one there for just the title. */}
       <span
@@ -702,7 +787,11 @@ function BlockCard({
     <button
       type="button"
       onClick={() => onOpen(item)}
-      className={`${cls} transition-[filter] hover:brightness-95 ${focusRing}`}
+      onPointerDown={e => !full && grab(e, item)}
+      draggable={false}
+      className={`${cls} transition-[filter,opacity] select-none [-webkit-touch-callout:none] hover:brightness-95 ${
+        full ? '' : 'md:cursor-grab'
+      } ${drag?.item.key === item.key ? 'opacity-35' : ''} ${focusRing}`}
       style={style}
     >
       {body}

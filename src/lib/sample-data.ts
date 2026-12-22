@@ -3,6 +3,7 @@ import type { Sale } from './investing'
 import type { Language } from './languages'
 import type { Theme } from './themes'
 import type { Weigh } from './fitness'
+import type { Orbit } from './orbit'
 import type { Wish } from './wishlist'
 import type { SplitBook } from './split'
 import type {
@@ -24,9 +25,9 @@ import type {
 export { THEMES, type Theme } from './themes'
 
 // Parts of the app a person can switch off. The newer ones are optional: missing means on, so older saves load unchanged.
-export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist'
+export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit'
 export type Modules = { debts: boolean; investments: boolean } & Partial<
-  Record<'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist', boolean>
+  Record<'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist' | 'orbit', boolean>
 >
 export const moduleOn = (modules: Modules, key: ModuleKey) => modules[key] !== false
 
@@ -54,6 +55,8 @@ export interface OrbyState {
   // Daily weigh-ins, oldest first, and the weight aimed for (kg); absent before fitness existed.
   weights?: Weigh[]
   weightGoal?: number
+  // The day, ideas and year kept in Orbit; absent until something is logged there.
+  orbit?: Orbit
   // Payees the person said are not subscriptions (subscriptions.ts, payeeKey), so they are not offered again.
   ignoredRepeats?: string[]
   // Costs split with friends and what is owed between them; absent before splitting existed.

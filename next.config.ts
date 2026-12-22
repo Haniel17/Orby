@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
   // The idle dev badge sits over the phone nav bar; errors and Insights still show.
   devIndicators: false,
   partialPrefetching: true,
-  // No framing (clickjacking), no type guessing, no full URLs sent to other sites, and no camera, mic or location.
+  // No framing (clickjacking), no type guessing, no full URLs sent to other sites, and no camera or location.
+  // The microphone is for Orby's own pages only (dictating in Orbit).
   headers: () => [
     {
       source: '/:path*',
@@ -15,7 +16,7 @@ const nextConfig: NextConfig = {
         { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=(), payment=()' },
       ],
     },
   ],

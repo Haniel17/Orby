@@ -16,6 +16,7 @@ import {
   Gift,
   HandCoins,
   LineChart,
+  Orbit,
   RotateCcw,
   ShieldCheck,
   Sparkle,
@@ -363,6 +364,7 @@ const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; 
   { key: 'goals', label: 'Savings goals', hint: 'Shows goals in Finance and on Home', Icon: Target, tone: 'bg-pastel-1' },
   { key: 'fitness', label: 'Fitness', hint: 'Shows the weight log and its graph on Home', Icon: Activity, tone: 'bg-pastel-3' },
   { key: 'wishlist', label: 'Wishlist', hint: 'Shows your wishlist and its note on Home', Icon: Gift, tone: 'bg-pastel-1' },
+  { key: 'orbit', label: 'Orbit', hint: 'Your day, idea map and year, and the week in numbers', Icon: Orbit, tone: 'bg-pastel-2' },
   { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',

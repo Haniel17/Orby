@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AppLock } from '@/components/app-lock'
 import { ConsentGate } from '@/components/consent-gate'
+import { LowBalance } from '@/components/low-balance'
 import { AppNav } from '@/components/nav'
 import { OpeningSplash } from '@/components/opening-splash'
 import { RecoveryNotice } from '@/components/recovery-notice'
@@ -29,6 +30,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <ThemeSync />
                 <LanguageSync />
                 {children}
+                <LowBalance />
               </OrbyGate>
             </main>
           </div>
