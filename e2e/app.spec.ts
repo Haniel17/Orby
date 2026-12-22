@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { account, newEmail, open, PASSWORD, signUp, someAddress } from './person'
+import { Client } from 'pg'
+import { DATABASE_URL } from './database'
+import { account, json, newEmail, open, PASSWORD, signUp, someAddress } from './person'
 
 test('someone new creates an account and is asked how they want Orby', async ({ page, context }) => {
   await context.setExtraHTTPHeaders({ 'x-forwarded-for': someAddress() })
@@ -74,6 +77,51 @@ test('a theme is picked from the sheet in Settings and kept', async ({ page, con
   await page.getByRole('button', { name: 'All themes' }).click()
   await page.getByRole('radio', { name: 'Sky' }).click()
   await expect.poll(async () => (await account(context)).state.theme).toBe('sky')
+})
+
+test('a forgotten password: the emailed link sets a new one, once, and signs out everywhere', async ({ page, context, browser }) => {
+  await signUp(context)
+  const { user } = await (await context.request.get('/api/auth/get-session')).json()
+  const headers = json({ 'x-forwarded-for': someAddress() })
+  const signIn = (password: string) => page.request.post('/api/auth/sign-in/email', { headers, data: { email: user.email, password } })
+
+  const fresh = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': someAddress() } })
+  const other = await fresh.newPage()
+  await other.goto('/sign-in')
+  await other.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(other).toHaveURL(/reset-password/) // the sign-in page has an Email box too
+  await other.getByLabel('Email').fill(user.email)
+  await other.getByRole('button', { name: 'Email me a link' }).click()
+  // The test server has no email set up, and says so rather than promise a link.
+  await expect(other.locator('form [role=alert]')).toContainText('can’t send emails yet')
+
+  // The link as the email carries it.
+  const code = randomUUID()
+  const db = new Client(DATABASE_URL)
+  await db.connect()
+  await db.query(`insert into "verification" ("id", "identifier", "value", "expiresAt") values ($1, $2, $3, now() + interval '1 hour')`, [
+    code,
+    `reset-password:${code}`,
+    user.id,
+  ])
+  await db.end()
+  await other.goto(`/reset-password#${code}`)
+  await expect(other.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await expect(other).toHaveURL(/\/reset-password$/)
+  await other.getByLabel('Password', { exact: true }).fill('a-new-password-2')
+  await other.getByRole('button', { name: 'Save new password' }).click()
+  await expect(other.getByRole('status')).toHaveText('Password changed. Sign in with your new one.')
+
+  const sessions = await context.request.get('/api/auth/get-session?disableCookieCache=true')
+  expect(await sessions.json()).toBeNull()
+  expect((await signIn(PASSWORD)).status()).toBe(401)
+  expect((await signIn('a-new-password-2')).status()).toBe(200)
+
+  await other.goto(`/reset-password#${code}`)
+  await other.getByLabel('Password', { exact: true }).fill('a-third-password')
+  await other.getByRole('button', { name: 'Save new password' }).click()
+  await expect(other.locator('form [role=alert]')).toContainText('expired or was already used')
+  await fresh.close()
 })
 
 test('the side rail has four tabs and Menu, which leads to every module', async ({ page, context }) => {

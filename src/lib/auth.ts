@@ -46,7 +46,23 @@ async function mayConfirm(email: string) {
 
 export const auth = betterAuth({
   database: db,
-  emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+    // One-time link, good for an hour. Not awaited, so the reply never shows whether an address has an account.
+    sendResetPassword: async ({ user, url, token }) => {
+      // The code goes after a #, so it reaches no server log or page count (components/reset-password.tsx reads it).
+      const link = `${new URL(url).origin}/reset-password#${token}`
+      const text = `Hi ${user.name.split(/\s+/)[0] || 'there'},\n\nChoose a new password for Orby:\n${link}\n\nThe link works once, for one hour. If you didn't ask for this, ignore this email: your password stays the same.`
+      waitUntil(sendMail(user.email, 'Reset your Orby password', text).catch(e => report('reset email', e)))
+    },
+    revokeSessionsOnPasswordReset: true,
+    // Someone who used up their password tries before resetting can sign in straight away.
+    onPasswordReset: async ({ user }) => {
+      await db.query('delete from "rateLimit" where "key" = $1', [emailKey('sign-in', user.email)])
+    },
+  },
   // Reminder emails go only to confirmed addresses, so nobody can sign up with someone else's email to send them mail.
   // Signing in does not wait on it. Not awaited, so the reply time never shows whether an address has an account.
   emailVerification: {
@@ -81,12 +97,16 @@ export const auth = betterAuth({
     storage: 'database',
     customRules: { '/send-verification-email': { window: 60, max: 3 }, '/sign-up/email': { window: 3600, max: 50 } },
   },
-  // Password tries are also counted per account, so guessing from many addresses at once is stopped too.
+  // Password tries and reset links are also counted per email address, whoever is asking and whether or not it has an account.
   hooks: {
     before: createAuthMiddleware(async ctx => {
-      if (ctx.path !== '/sign-in/email' || typeof ctx.body?.email !== 'string') return
-      if (await overLimit(emailKey('sign-in', ctx.body.email), 20, 900))
+      if (typeof ctx.body?.email !== 'string') return
+      if (ctx.path === '/sign-in/email' && (await overLimit(emailKey('sign-in', ctx.body.email), 20, 900)))
         throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many tries. Wait 15 minutes, then try again.' })
+      if (ctx.path !== '/request-password-reset') return
+      if (!mailReady()) throw new APIError('SERVICE_UNAVAILABLE', { message: 'Orby can’t send emails yet, so the link can’t be sent.' })
+      if (await overLimit(emailKey('reset', ctx.body.email), 5, 3600))
+        throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many links asked for. Wait an hour, then try again.' })
     }),
   },
   plugins: [nextCookies()], // must stay last

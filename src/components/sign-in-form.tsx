@@ -6,7 +6,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { CONSENT_VERSION } from '@/lib/consent'
 
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const field = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text placeholder:text-muted ${focusRing}`
 
 // Only a path on this site, so a crafted link cannot send someone elsewhere after signing in.
@@ -16,19 +16,68 @@ function safeNext(next: string | null): string {
 
 const noChange = () => () => {}
 
+export function EmailField() {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="email" className="text-sm font-medium text-text">
+        Email
+      </label>
+      <input id="email" name="email" type="email" inputMode="email" autoComplete="email" className={field} />
+    </div>
+  )
+}
+
+export function PasswordField({ isNew = false }: { isNew?: boolean }) {
+  const [showPassword, setShowPassword] = useState(false)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="password" className="text-sm font-medium text-text">
+        Password
+      </label>
+      <div className="relative">
+        <input
+          id="password"
+          name="password"
+          type={showPassword ? 'text' : 'password'}
+          autoComplete={isNew ? 'new-password' : 'current-password'}
+          maxLength={128}
+          aria-describedby={isNew ? 'password-hint' : undefined}
+          className={`${field} pr-12`}
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword(s => !s)}
+          className={`absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted ${focusRing}`}
+        >
+          {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
+          <span className="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span>
+        </button>
+      </div>
+      {isNew && (
+        <p id="password-hint" className="text-xs text-muted">
+          At least 8 characters.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function SignInForm() {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
-  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const signUp = mode === 'sign-up'
-  // Read from the address after loading (none on the server), for the account-deleted note.
-  const deleted = useSyncExternalStore(
+  // Read from the address after loading (none on the server), for the account-deleted and password-changed notes.
+  const search = useSyncExternalStore(
     noChange,
-    () => new URLSearchParams(window.location.search).has('deleted'),
-    () => false,
+    () => window.location.search,
+    () => '',
   )
-  const notice = deleted ? 'Your account will be erased in 7 days. Sign in before then if you change your mind.' : null
+  const notice = new URLSearchParams(search).has('deleted')
+    ? 'Your account will be erased in 7 days. Sign in before then if you change your mind.'
+    : new URLSearchParams(search).has('reset')
+      ? 'Password changed. Sign in with your new one.'
+      : null
 
   // Going back to this page from the app restores it from the browser's cache with the button still busy; reset it.
   useEffect(() => {
@@ -107,41 +156,16 @@ export function SignInForm() {
             <input id="name" name="name" autoComplete="name" maxLength={60} className={field} />
           </div>
         )}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="text-sm font-medium text-text">
-            Email
-          </label>
-          <input id="email" name="email" type="email" inputMode="email" autoComplete="email" className={field} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="text-sm font-medium text-text">
-            Password
-          </label>
-          <div className="relative">
-            <input
-              id="password"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete={signUp ? 'new-password' : 'current-password'}
-              maxLength={128}
-              aria-describedby={signUp ? 'password-hint' : undefined}
-              className={`${field} pr-12`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(s => !s)}
-              className={`absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted ${focusRing}`}
-            >
-              {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
-              <span className="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span>
-            </button>
-          </div>
-          {signUp && (
-            <p id="password-hint" className="text-xs text-muted">
-              At least 8 characters.
-            </p>
-          )}
-        </div>
+        <EmailField />
+        <PasswordField isNew={signUp} />
+        {!signUp && (
+          <Link
+            href="/reset-password"
+            className={`-my-2 flex min-h-11 items-center self-start rounded-pill text-sm font-semibold text-muted hover:text-text ${focusRing}`}
+          >
+            Forgot password?
+          </Link>
+        )}
         {signUp && (
           <label className="flex items-start gap-3 text-sm text-muted">
             <input name="consent" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--text)]" />

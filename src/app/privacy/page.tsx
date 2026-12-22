@@ -95,7 +95,8 @@ export default function PrivacyPage() {
             <strong>Neon</strong> stores your account and data in a database.
           </li>
           <li>
-            <strong>{viaResend() ? 'Resend (United States)' : 'Google (Gmail)'}</strong> sends the reminder emails you turn on.
+            <strong>{viaResend() ? 'Resend (United States)' : 'Google (Gmail)'}</strong> sends Orby&apos;s emails: confirming your address,
+            resetting your password and the reminders you turn on.
           </li>
           <li>
             <strong>Sentry</strong> receives error reports, as described above.
