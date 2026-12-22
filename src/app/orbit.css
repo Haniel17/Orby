@@ -72,7 +72,10 @@
 
 /* The glass: the level rises on a spring, two waves drift across it, and a jug tips in to pour each glass. */
 .water-level {
-  transition: transform 900ms var(--spring);
+  transition: transform 900ms var(--spring) var(--pour-wait, 0ms);
+}
+.water[data-pour='first'] {
+  --pour-wait: 340ms; /* the stream lands before the level rises */
 }
 .water-wave {
   animation: water-wave 5s linear infinite;
@@ -82,46 +85,35 @@
     transform: translateX(-60px);
   }
 }
+/* Transitions rather than keyframes, so tapping again keeps the jug pouring instead of starting it over. */
 .water-jug {
   transform-origin: 62px -44px;
-  animation: water-jug 1300ms ease-in-out both;
+  opacity: 0;
+  transform: translate(14px, -10px);
+  transition:
+    opacity 260ms ease-out,
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-@keyframes water-jug {
-  0% {
-    opacity: 0;
-    transform: translate(14px, -10px);
-  }
-  20%,
-  72% {
-    opacity: 1;
-    transform: rotate(-52deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(14px, -10px);
-  }
+.water[data-pour] .water-jug {
+  opacity: 1;
+  transform: rotate(-52deg);
 }
 .water-pour {
-  transform-origin: 60px -20px;
+  transform-origin: 60px -45px;
   opacity: 0;
-  animation: water-pour 1300ms ease-in-out both;
+  transform: scaleY(0);
+  transition:
+    opacity 200ms ease-out,
+    transform 0s 200ms,
+    height 900ms var(--spring) var(--pour-wait, 0ms);
 }
-@keyframes water-pour {
-  0%,
-  20% {
-    opacity: 0.55;
-    transform: scaleY(0);
-  }
-  36%,
-  66% {
-    opacity: 0.55;
-    transform: scaleY(1);
-  }
-  80%,
-  100% {
-    opacity: 0;
-    transform: scaleY(1);
-  }
+.water[data-pour] .water-pour {
+  opacity: 0.55;
+  transform: none;
+  transition:
+    opacity 0s 200ms,
+    transform 180ms ease-in 200ms,
+    height 900ms var(--spring) var(--pour-wait, 0ms);
 }
 .grow-bar {
   transition:

@@ -20,11 +20,13 @@ import {
 } from 'lucide-react'
 import { Avatar, flyFrom } from '@/components/avatar'
 import { OrbitMap } from '@/components/orbit-map'
-import { OrbitStrip } from '@/components/orbit-strip'
+import { useDay } from '@/components/orbit-parts'
+import { Water } from '@/components/orbit-water'
 import { useUndoToast } from '@/components/undo-toast'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
 import { Amount } from '@/components/money'
+import { WishNote } from '@/components/wishlist-screen'
 import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
 import { spendingAlerts } from '@/lib/alerts'
 import { CATEGORY_LABEL } from '@/lib/categories'
@@ -67,8 +69,8 @@ function greeting(hour: number): string {
   return 'Good evening'
 }
 
-// The overview, top to bottom: the money in four tiles, the day in a row that scrolls sideways, the idea map, then the
-// checklist and what is due. Everything else has its own page. With Orbit off in Settings the day comes from the planner.
+// The overview, top to bottom: the money in four tiles, water beside the wishlist, the idea map, then the checklist
+// and what is due. Everything else has its own page. With Orbit off in Settings the day comes from the planner.
 export function HomeDashboard() {
   const { state } = useOrby()
   const { node, notify } = useUndoToast()
@@ -94,6 +96,7 @@ export function HomeDashboard() {
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
   const on = (k: ModuleKey) => moduleOn(state.modules, k)
   const orbit = on('orbit')
+  const { d, log } = useDay(today, notify)
 
   // This pay period's spending and its biggest category, and this month's income against spending.
   const from = isoOf(new Date(periodStart(today, state.payday)))
@@ -117,7 +120,7 @@ export function HomeDashboard() {
 
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="dash-in flex min-w-0 flex-col gap-5">
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
@@ -187,7 +190,12 @@ export function HomeDashboard() {
           />
         </ul>
 
-        {orbit && <OrbitStrip now={now} today={today} notify={notify} />}
+        {(orbit || on('wishlist')) && (
+          <div className="grid grid-cols-1 gap-4 md:auto-cols-[minmax(0,1fr)] md:grid-flow-col md:grid-cols-none md:gap-5 [&>*:only-child_a]:rotate-0">
+            {orbit && <Water d={d} log={log} />}
+            {on('wishlist') && <WishNote />}
+          </div>
+        )}
         {orbit && <OrbitMap notify={notify} />}
 
         <div className="grid gap-4 md:grid-cols-2 md:gap-5 md:max-lg:[&>*:first-child:nth-last-child(3)]:col-span-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">

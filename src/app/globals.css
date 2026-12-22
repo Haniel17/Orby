@@ -161,24 +161,28 @@ body {
 
 /* Home's sections settle in one after another when it opens (home-dashboard.tsx). */
 .dash-in > * {
-  animation: dash-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: dash-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .dash-in > :nth-child(2) {
-  animation-delay: 30ms;
-}
-.dash-in > :nth-child(3) {
   animation-delay: 60ms;
 }
+.dash-in > :nth-child(3) {
+  animation-delay: 120ms;
+}
 .dash-in > :nth-child(4) {
-  animation-delay: 90ms;
+  animation-delay: 180ms;
 }
 .dash-in > :nth-child(n + 5) {
-  animation-delay: 120ms;
+  animation-delay: 240ms;
+}
+/* Home is built behind the opening animation and the PIN screen; its entrance waits until it can be seen. */
+:is(body:has(.splash[data-splash='show']), [data-locked]) :is(.dash-in > *, .tile-reveal, .tile-bar, .tile-grow-x, .tile-pop) {
+  animation-play-state: paused;
 }
 @keyframes dash-rise {
   from {
     opacity: 0;
-    translate: 0 8px;
+    translate: 0 14px;
   }
 }
 
@@ -862,15 +866,28 @@ body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
 
 /* App lock: a wrong PIN shakes the dots. */
 @keyframes pin-shake {
-  0%, 100% { translate: 0; }
-  20%, 60% { translate: -10px; }
-  40%, 80% { translate: 10px; }
+  0%,
+  100% {
+    translate: 0;
+  }
+  20%,
+  60% {
+    translate: -10px;
+  }
+  40%,
+  80% {
+    translate: 10px;
+  }
 }
-.pin-shake { animation: pin-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+.pin-shake {
+  animation: pin-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
 /* Order on opening: the Orby intro plays over the lock (it sits just under the splash), then as the splash opens out
    the lock's mark, PIN dots and keypad rise into place. Unlocking opens the lock out the same way the splash does
    (560ms, LOCK_LEAVE_MS) while the app rises in underneath (the shell rules above). */
-.lock-screen { animation: fade-in 0.2s ease-out; }
+.lock-screen {
+  animation: fade-in 0.2s ease-out;
+}
 .lock-screen > * {
   transition:
     opacity 440ms cubic-bezier(0.4, 0, 0.2, 1) 200ms,
@@ -894,6 +911,13 @@ body:has(.splash[data-splash='show']) .lock-screen > * {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pin-shake, .lock-screen, .lock-screen > * { animation: none; transition: none; }
-  .lock-screen[data-lock='leave'] { opacity: 0; }
+  .pin-shake,
+  .lock-screen,
+  .lock-screen > * {
+    animation: none;
+    transition: none;
+  }
+  .lock-screen[data-lock='leave'] {
+    opacity: 0;
+  }
 }

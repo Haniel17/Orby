@@ -124,7 +124,7 @@ export function AppLock({ children }: { children: ReactNode }) {
     <>
       {shown && settings && <LockScreen settings={settings} leaving={!locked} onUnlock={() => setOpen(true)} />}
       {/* Invisible rather than removed, so the page keeps its place (and scroll) for when it unlocks. */}
-      <div inert={locked} aria-hidden={locked || undefined} className={locked ? 'invisible' : undefined}>
+      <div inert={locked} data-locked={locked || undefined} aria-hidden={locked || undefined} className={locked ? 'invisible' : undefined}>
         {children}
       </div>
     </>

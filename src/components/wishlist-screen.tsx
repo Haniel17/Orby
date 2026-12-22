@@ -1,8 +1,9 @@
 'use client'
 
 import { useId, useState, type FormEvent } from 'react'
+import Link from 'next/link'
 import { Reveal } from '@/components/reveal'
-import { Check, ExternalLink, Gift, Pencil, Plus, RotateCcw, X } from 'lucide-react'
+import { ArrowRight, Check, ExternalLink, Gift, Pencil, Plus, RotateCcw, X } from 'lucide-react'
 import { PageTitle } from '@/components/finance-pages'
 import { formatINR, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
@@ -368,5 +369,78 @@ function WishForm({ editing, onDone }: { editing: Wish | null; onDone(): void })
         )}
       </p>
     </form>
+  )
+}
+
+const NOTE_ITEMS = 4
+
+// Home's sticky note: the most wanted things still to buy on a yellow note with a strip of tape, tilted a little,
+// straightening when pointed at. The whole note opens the wishlist.
+export function WishNote() {
+  const { state } = useOrby()
+  const list = state.wishlist ?? []
+  const open = openWishes(list)
+  const top = open.slice(0, NOTE_ITEMS)
+  const total = wishTotal(list)
+  return (
+    <section aria-labelledby="wish-note-heading" className="relative h-full pt-3">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-1/2 z-10 h-6 w-24 -translate-x-1/2 -rotate-2 rounded-[3px] bg-surface/70 shadow-[0_1px_2px_rgb(0_0_0/0.08)] backdrop-blur-sm"
+      />
+      <Link
+        href="/wishlist"
+        // Straight on phones, where it sits in a single column of straight cards; tilted where cards sit side by side.
+        className={`group relative flex h-full flex-col gap-3 overflow-hidden rounded-[10px_10px_28px_10px] bg-pastel-3 p-5 pt-6 text-on-pastel shadow-[0_22px_34px_-24px_rgb(0_0_0/0.55)] transition-[rotate,translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_26px_38px_-22px_rgb(0_0_0/0.5)] md:-rotate-[1.2deg] md:p-6 md:pt-7 md:hover:rotate-0 ${top.length > 0 ? 'min-h-56' : ''} ${focusRing}`}
+      >
+        <span className="flex items-center justify-between gap-3">
+          <h2 id="wish-note-heading" className="text-lg font-semibold">
+            Wishlist
+          </h2>
+          <span className="rounded-pill bg-on-pastel/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums">
+            {open.length === 0 ? 'Empty' : `${open.length} to buy`}
+          </span>
+        </span>
+        {top.length === 0 ? (
+          <span className="flex flex-1 flex-col items-start justify-center gap-3">
+            <span className="text-sm opacity-80">Jot down what you’re saving for, most wanted first.</span>
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-dashed border-on-pastel/40 px-3 py-1.5 text-sm font-semibold">
+              <Plus aria-hidden="true" className="size-4" />
+              Add your first wish
+            </span>
+          </span>
+        ) : (
+          <ol className="flex flex-1 flex-col">
+            {top.map(w => (
+              <li key={w.id} className="flex items-center gap-2.5 border-b border-dashed border-on-pastel/20 py-2 last:border-b-0">
+                <span
+                  aria-hidden="true"
+                  className={`size-2.5 shrink-0 rounded-full ring-2 ring-on-pastel/25 ${PRIORITY_FILL[w.priority]}`}
+                />
+                <span translate="no" className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {w.name}
+                </span>
+                <span className="sr-only">, {PRIORITY_LABEL[w.priority].toLowerCase()}</span>
+                {w.price !== undefined && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatINR(w.price)}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+        <span className={`items-center justify-between gap-3 text-xs font-semibold ${top.length > 0 ? 'flex' : 'hidden'}`}>
+          <span className="opacity-75">
+            {total > 0 ? `${formatINR(total)} in all` : open.length > NOTE_ITEMS ? `+${open.length - NOTE_ITEMS} more` : ''}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            {open.length > NOTE_ITEMS ? `See all ${open.length}` : 'Open'}
+            <ArrowRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </span>
+        {/* The folded corner. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 bottom-0 size-7 rounded-tl-lg bg-[linear-gradient(135deg,rgb(0_0_0/0.10)_0%,rgb(0_0_0/0.04)_50%,transparent_50%)]"
+        />
+      </Link>
+    </section>
   )
 }
