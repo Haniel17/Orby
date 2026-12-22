@@ -609,6 +609,15 @@
 .garden-balloon {
   transform: translate(745px, 118px);
 }
+/* On a phone the sky is narrow: the sun and the balloon keep clear of the words and the two counts. */
+@media (max-width: 47.99rem) {
+  [data-sky='day'] > svg .garden-sun {
+    transform: translate(640px, 106px);
+  }
+  .garden-balloon {
+    transform: translate(738px, 160px) scale(0.85);
+  }
+}
 .garden:not([data-sky='day']) .garden-balloon {
   transform: translate(790px, 30px) scale(0.7);
   opacity: 0;

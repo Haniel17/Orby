@@ -42,7 +42,7 @@ function Bar({ ratio, tone, label }: { ratio: number; tone: string; label: strin
       className="h-2.5 overflow-hidden rounded-pill bg-surface-2"
     >
       <div
-        className={`h-full rounded-pill transition-[translate] duration-500 ease-out ${tone}`}
+        className={`tile-grow-x h-full rounded-pill transition-[translate] duration-500 ease-out ${tone}`}
         style={{ translate: `${(Math.min(ratio, 1) - 1) * 100}% 0` }}
       />
     </div>

@@ -580,6 +580,9 @@ function MinBalance({ id, amount }: { id: string; amount: number }) {
 const withNextSlot = (occurrences: Occurrence[]): (Occurrence | undefined)[] => (occurrences.length > 0 ? occurrences : [undefined])
 
 // The fixed payments of the given groups for this pay period, each confirmed with one tap.
+// A wide screen sets what is due side by side, as many as fit.
+const SIDE_BY_SIDE = 'lg:grid lg:grid-cols-[repeat(auto-fit,minmax(22rem,1fr))] lg:gap-x-12'
+
 export function CommitmentsCard({ id, title, groups }: { id: string; title: string; groups: FixedCommitment['group'][] }) {
   const { state } = useOrby()
   const today = localToday()
@@ -588,7 +591,7 @@ export function CommitmentsCard({ id, title, groups }: { id: string; title: stri
   return (
     <Card id={id} title={title}>
       {none && <p className="mt-3 text-sm text-muted">Nothing here yet.</p>}
-      <div className="mt-4 flex flex-col gap-5 empty:hidden">
+      <div className={`mt-4 flex flex-col gap-5 empty:hidden ${shown.length > 1 ? SIDE_BY_SIDE : ''}`}>
         {shown.map(({ group, label }) => {
           const items = state.commitments.filter(c => c.group === group)
           if (items.length === 0) return null
@@ -864,7 +867,7 @@ export function DebtsCard() {
       {state.debts.length === 0 ? (
         <p className="mt-3 text-sm text-muted">No debts added.</p>
       ) : (
-        <ul className="mt-3 flex flex-col divide-y divide-border">
+        <ul className={`mt-3 flex flex-col divide-y divide-border lg:divide-y-0 ${SIDE_BY_SIDE}`}>
           {state.debts.flatMap(d =>
             withNextSlot(periodOccurrences(d.dueDay, today, state.payday)).map(o => (
               <DebtRow key={`${d.id}-${o?.month ?? 'next'}`} d={d} occurrence={o} today={today} />
@@ -1148,7 +1151,7 @@ export function TransactionsScreen() {
             <Amount paise={received} className="font-semibold text-success" />
           </p>
         </div>
-        <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center max-sm:[&>*]:px-3 max-[389px]:[&_svg]:hidden">
+        <div className="flex gap-2 [&>*]:whitespace-nowrap max-sm:w-full max-sm:flex-wrap max-sm:[&>*]:flex-auto max-sm:[&>*]:justify-center max-sm:[&>*]:px-3 max-sm:[&>*]:text-[0.8125rem] max-[389px]:[&_svg]:hidden">
           <Link href="/finance/transactions?add=expense" scroll={false} className={`${pillButton} bg-text text-bg`}>
             <ArrowUpRight aria-hidden="true" className="size-4" />
             Add expense

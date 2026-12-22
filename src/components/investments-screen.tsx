@@ -585,7 +585,7 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
       >
         <Monogram text={h.symbol} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-text" title={h.name}>
+          <span className="line-clamp-2 text-sm font-semibold text-pretty text-text" title={h.name}>
             {h.name}
           </span>
           <span className="block truncate text-xs text-muted tabular-nums">

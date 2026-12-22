@@ -37,7 +37,7 @@ export function FitnessScreen() {
   const moved = days === null ? (all.length > 1 ? roundKg(latest.kg - all[0].kg) : undefined) : changeOver(all, today, days)
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5 [&>*:first-child]:mb-0">
       <PageTitle title="Fitness" sub="Weigh in each day and watch the line move." />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-stretch">
@@ -147,7 +147,7 @@ export function QuickLog({ compact = false }: { compact?: boolean }) {
         Weight in kilograms
       </label>
       <div
-        className={`relative flex min-w-0 flex-1 items-baseline justify-center rounded-2xl bg-surface-2 ${compact ? 'h-12' : 'h-20 lg:h-auto lg:min-h-20 lg:self-stretch'}`}
+        className={`relative flex min-w-0 flex-1 items-baseline justify-center rounded-2xl bg-surface-2 ${compact ? 'h-12' : 'h-20 lg:h-28'}`}
       >
         <input
           id={`${id}-kg`}

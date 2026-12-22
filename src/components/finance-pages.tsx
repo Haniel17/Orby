@@ -137,9 +137,7 @@ export function BillsScreen() {
           </Figure>
         }
       />
-      <div className="max-w-3xl">
-        <CommitmentsCard id="bills" title="This pay period" groups={['rent', 'travel']} />
-      </div>
+      <CommitmentsCard id="bills" title="This pay period" groups={['rent', 'travel']} />
     </>
   )
 }
@@ -195,9 +193,7 @@ export function DebtsScreen() {
           </div>
         }
       />
-      <div className="max-w-3xl">
-        <DebtsCard />
-      </div>
+      <DebtsCard />
     </>
   )
 }

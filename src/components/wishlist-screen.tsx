@@ -45,7 +45,7 @@ export function WishlistScreen() {
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5 [&>*:first-child]:mb-0">
       <PageTitle
         title="Wishlist"
         sub="What you want to buy, most wanted first."

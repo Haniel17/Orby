@@ -139,7 +139,7 @@ export function SplitScreen() {
                   <li key={a.id} className="flex min-w-0 items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-text">{title}</p>
-                      <p className="truncate text-xs text-muted">
+                      <p className="text-xs text-pretty text-muted">
                         {short(a.date)} · {line}
                       </p>
                     </div>

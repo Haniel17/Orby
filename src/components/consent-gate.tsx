@@ -87,7 +87,7 @@ export function ConsentGate() {
         ) : (
           <>
             {/* The words scroll and the buttons below stay put, so Agree is in view on the smallest phone. */}
-            <div tabIndex={0} className="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain">
+            <div tabIndex={0} className="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
               <div>
                 <Mark size={44} />
                 <h1 id="consent-title" className="mt-4 text-2xl font-semibold tracking-tight">

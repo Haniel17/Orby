@@ -100,7 +100,7 @@ export function AccountCarousel({
         role="region"
         aria-label="Bank accounts"
         tabIndex={0}
-        className="relative -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[10%] py-2 md:mx-0 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
+        className="relative -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[10%] pt-2 pb-10 -mb-8 md:mx-0 md:[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
       >
         {accounts.map((a, i) => {
           const active = i === index

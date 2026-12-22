@@ -93,7 +93,7 @@ export function Garden({ now, today }: { now: Date; today: Date }) {
             [720, 62, 0.8],
             [860, 118, 1.1],
           ].map(([x, y, k], i) => (
-            <g key={i} transform={`translate(${x} ${y}) scale(${k})`}>
+            <g key={i} transform={`translate(${x} ${y}) scale(${k})`} className={i === 1 ? 'max-md:hidden' : ''}>
               <path
                 className="garden-cloud"
                 style={{ '--i': i } as CSSProperties}
@@ -163,8 +163,10 @@ export function Garden({ now, today }: { now: Date; today: Date }) {
         <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row-reverse">
           <Link href="/leaderboard" className={`${chip} ${focusRing}`}>
             <Sparkles aria-hidden="true" className="size-4" />
-            <Roll value={points} />
-            <span>{points === 1 ? 'point' : 'points'} today</span>
+            <span className="flex items-center gap-1">
+              <Roll value={points} />
+              {points === 1 ? 'point' : 'points'} today
+            </span>
           </Link>
           {board?.me && board.me.streak > 0 && (
             <span className={chip}>

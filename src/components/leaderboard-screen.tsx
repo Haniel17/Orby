@@ -320,7 +320,7 @@ function MyCard({
           className="mt-2 h-2.5 overflow-hidden rounded-pill bg-white/15"
         >
           <span
-            className="block h-full rounded-pill bg-on-hero"
+            className="tile-grow-x block h-full rounded-pill bg-on-hero"
             style={{ width: `${((row.all - level.from) / (level.to - level.from)) * 100}%` }}
           />
         </div>

@@ -55,7 +55,7 @@ export function HeroTile({
         aria-valuemax={100}
         className="relative h-1.5 overflow-hidden rounded-pill bg-white/20"
       >
-        <span className="block h-full rounded-pill bg-on-hero" style={{ width: `${pct}%` }} />
+        <span className="tile-grow-x block h-full rounded-pill bg-on-hero" style={{ width: `${pct}%` }} />
       </span>
     </Link>
   )

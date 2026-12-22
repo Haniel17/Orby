@@ -74,7 +74,7 @@ const DETAIL: Record<string, { Icon: LucideIcon; line: (s: OrbyState) => string 
   '/finance/bills': { Icon: ReceiptText, line: s => monthly(s, ['rent', 'travel']) },
   '/finance/debts': { Icon: CreditCard, line: s => `${formatINR(sum(s.debts.map(d => d.owed)))} owed` },
   '/finance/deposits': { Icon: Landmark, line: s => `${formatINR(sum(s.fds.map(f => f.principal)))} deposited` },
-  '/finance/analytics': { Icon: ChartPie, line: () => 'Where the money goes' },
+  '/finance/analytics': { Icon: ChartPie, line: () => 'Where it all goes' },
 }
 
 // The Finance overview's way into every section: one button each, with a live figure.

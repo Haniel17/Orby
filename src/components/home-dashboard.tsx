@@ -617,13 +617,13 @@ export function CashFlowCard({ today }: { today: Date }) {
       </p>
 
       <dl className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-        <FlowStat label="Income" tone="bg-pastel-2">
+        <FlowStat label="Income" tone="bg-pastel-2" paise={current.income}>
           <Amount paise={current.income} />
         </FlowStat>
-        <FlowStat label="Spent" tone="bg-text">
+        <FlowStat label="Spent" tone="bg-text" paise={current.spent}>
           <Amount paise={current.spent} />
         </FlowStat>
-        <FlowStat label={rate === null ? 'Kept' : `Kept · ${rate}%`} tone="bg-pastel-3">
+        <FlowStat label={rate === null ? 'Kept' : `Kept · ${rate}%`} tone="bg-pastel-3" paise={kept}>
           <span className={kept < 0 ? 'text-danger' : undefined}>
             {kept < 0 ? '−' : ''}
             <Amount paise={Math.abs(kept)} />
@@ -679,14 +679,20 @@ export function CashFlowCard({ today }: { today: Date }) {
   )
 }
 
-function FlowStat({ label, tone, children }: { label: string; tone: string; children: ReactNode }) {
+// The amount shrinks to fit its box rather than being cut.
+function FlowStat({ label, tone, paise, children }: { label: string; tone: string; paise: number; children: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-bg p-3">
+    <div className="@container min-w-0 rounded-2xl bg-bg p-3">
       <dt className="flex items-center gap-1.5 text-xs text-muted">
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} />
         <span className="truncate">{label}</span>
       </dt>
-      <dd className="mt-1 truncate text-sm font-semibold text-text tabular-nums sm:text-base">{children}</dd>
+      <dd
+        className="mt-1 text-[min(0.875rem,var(--fit))] leading-6 font-semibold whitespace-nowrap text-text tabular-nums sm:text-[min(1rem,var(--fit))]"
+        style={{ '--fit': `${100 / (formatINR(paise).length * 0.6)}cqi` } as CSSProperties}
+      >
+        {children}
+      </dd>
     </div>
   )
 }
