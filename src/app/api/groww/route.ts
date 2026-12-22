@@ -1,4 +1,5 @@
 import { signedInSession } from '@/lib/passkey'
+import { report } from '@/lib/report'
 import { GrowwError, growwConfig, growwSnapshot, type GrowwSnapshot } from '@/lib/groww'
 
 // The Groww keys are the owner's own, so only the signed-in account with the owner's email sees these holdings.
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     return Response.json({ status: 'ok', ...last }, { headers })
   } catch (e) {
     const message = e instanceof GrowwError ? e.message : 'Could not reach Groww. Try again in a minute.'
-    if (!(e instanceof GrowwError)) console.error('groww', e instanceof Error ? e.message : 'unknown error')
+    if (!(e instanceof GrowwError)) report('groww', e)
     return Response.json({ status: 'error', message }, { headers })
   }
 }

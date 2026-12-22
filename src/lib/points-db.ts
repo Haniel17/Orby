@@ -1,5 +1,6 @@
 import { db } from '@/lib/auth'
 import { CAPS, earned, STREAKS, streaks, type Award } from '@/lib/points'
+import { report } from '@/lib/report'
 import type { OrbyState } from '@/lib/sample-data'
 import { trailDay } from '@/lib/trail'
 import type { Goal, Task } from '@/lib/types'
@@ -32,7 +33,7 @@ export function ensurePointsTables() {
 }
 
 // Points never get in the way of saving or opening: a failure is logged and the request carries on.
-const quietly = <T>(work: Promise<T>) => work.catch(e => (console.error('points', e instanceof Error ? e.message : 'failed'), null))
+const quietly = <T>(work: Promise<T>) => work.catch(e => (report('points', e), null))
 
 // The tasks and goals a save is about to replace; null for anyone who has not joined, who earns nothing.
 export const beforeSave = (userId: string) =>

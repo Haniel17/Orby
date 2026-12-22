@@ -3,6 +3,7 @@ import { db } from '@/lib/auth'
 import { mailReady, sendMail } from '@/lib/mailer'
 import { purgeDeletedAccounts } from '@/lib/privacy'
 import { dueMails } from '@/lib/reminders'
+import { report } from '@/lib/report'
 import { readState } from '@/lib/saved-state'
 
 // Called every 15 minutes by the Vercel schedule in vercel.json, with the CRON_SECRET; anyone else gets 401.
@@ -39,7 +40,7 @@ function fromSchedule(request: Request) {
 export async function GET(request: Request) {
   if (!fromSchedule(request)) return Response.json({ error: 'Unauthorized.' }, { status: 401, headers: NO_STORE })
   // Erasing accounts whose 7 days are up runs whether or not email is set up.
-  const erased = await purgeDeletedAccounts().catch(e => (console.error('purge', e instanceof Error ? e.message : 'failed'), 0))
+  const erased = await purgeDeletedAccounts().catch(e => (report('purge', e), 0))
   if (!mailReady()) return Response.json({ status: 'off', reason: 'Gmail is not set up.', erased }, { headers: NO_STORE })
   await ensureTable()
   const site = process.env.BETTER_AUTH_URL ?? new URL(request.url).origin
@@ -73,7 +74,7 @@ export async function GET(request: Request) {
         // Give the claim back so the next run tries again.
         await db.query(`delete from "orby_email_sent" where "userId" = $1 and "key" = $2`, [row.userId, mail.key])
         failed++
-        console.error('reminder email', e instanceof Error ? e.message : 'failed')
+        report('reminder email', e)
       }
     }
   }

@@ -15,6 +15,12 @@ Each person's data is saved to their account (Neon Postgres) and kept on the dev
   machine: `docker run --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orby postgres:17`
 - `npx tsc --noEmit` type-checks the project
 
+## Error alerts
+
+Errors go to Sentry when `NEXT_PUBLIC_SENTRY_DSN` is set; without it nothing is sent. `SENTRY_ORG`, `SENTRY_PROJECT` and
+`SENTRY_AUTH_TOKEN` (build only) let Sentry show the original code. `src/lib/errors.ts` decides what a report may contain:
+never who someone is or what they entered.
+
 ## Stack
 
 Next.js (App Router) with React and TypeScript, styled with Tailwind CSS v4, tested with Vitest and

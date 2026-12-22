@@ -1,8 +1,10 @@
 import { betterAuth } from 'better-auth'
+import { isAPIError } from 'better-auth/api'
 import { nextCookies } from 'better-auth/next-js'
 import { Pool } from 'pg'
 import { attachDatabasePool } from '@vercel/functions'
 import { mailReady, sendMail } from './mailer'
+import { report } from './report'
 
 // One pool per server instance; Neon's pooled address does the real connection sharing.
 // A query or connection that hangs fails in seconds, so the app can try again rather than wait on it.
@@ -32,7 +34,13 @@ export const auth = betterAuth({
         user.email,
         'Confirm your email for Orby',
         `Hi ${user.name.split(/\s+/)[0] || 'there'},\n\nConfirm this address to get Orby reminders by email:\n${url}\n\nThe link works for 24 hours. If you didn't sign up for Orby, ignore this email.`,
-      ).catch(e => console.error('verify email', e instanceof Error ? e.message : 'failed'))
+      ).catch(e => report('verify email', e))
+    },
+  },
+  // Better Auth answers its own failures, so they never reach Next's error hook. A wrong password is not one of them.
+  onAPIError: {
+    onError: e => {
+      if (!isAPIError(e) || e.statusCode >= 500) report('sign-in', e)
     },
   },
   session: {

@@ -77,6 +77,14 @@ export default function PrivacyPage() {
           records amounts, names, emails or anything you type. It only tells us which parts of Orby people use, so we know what to improve.
         </p>
       </Section>
+      <Section title="Error reports">
+        <p>
+          When something in Orby breaks, a report goes to Sentry so we can fix it: the kind of error, the page and the piece of code it
+          happened in, the time, and your browser and device type. It leaves out who you are and what you entered: no name, email, account
+          ID, amounts or notes, and no recording of your screen. Your browser sends it straight to Sentry, which is told not to keep your IP
+          address.
+        </p>
+      </Section>
       <Section title="Who helps run Orby">
         <ul>
           <li>
@@ -87,6 +95,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google (Gmail)</strong> sends the reminder emails you turn on.
+          </li>
+          <li>
+            <strong>Sentry</strong> receives error reports, as described above.
           </li>
         </ul>
         <p>They process data only to provide these services to Orby. Your data may be stored outside India, as the Act allows.</p>

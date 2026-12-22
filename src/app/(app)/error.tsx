@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect } from 'react'
+import * as Sentry from '@sentry/nextjs'
 
 // Error boundary for the app shell: a render error shows this instead of a blank screen, and the nav stays usable.
 // Uses `retry`, which re-renders the segment (the docs for this Next version recommend it over `reset`).
 export default function AppError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error)
+    Sentry.captureException(error)
   }, [error])
 
   return (

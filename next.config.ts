@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import { withSentryConfig } from '@sentry/nextjs/config'
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -39,4 +40,19 @@ const nextConfig: NextConfig = {
   },
 }
 
-export default nextConfig
+// Error alerts (src/lib/errors.ts). Vercel's Sentry integration sets these; with no token the build sends Sentry nothing.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  release: { inject: false }, // the version goes in a header, so returning visitors keep their saved files
+  silent: true,
+  telemetry: false,
+  // Errors only: none of the speed tracking.
+  autoInstrument: false,
+  buildTimeInstrumentation: false,
+  routeManifestInjection: false,
+  suppressOnRouterTransitionStartWarning: true,
+  bundleSizeOptimizations: { excludeDebugStatements: true, excludeTracing: true },
+})
