@@ -63,7 +63,7 @@ export function SignInForm() {
       setBusy(false)
       return setError(
         error.status === 429
-          ? 'Too many tries. Wait a minute, then try again.'
+          ? 'Too many tries. Wait a few minutes, then try again.'
           : (error.message ?? 'That did not work. Check your details and try again.'),
       )
     }

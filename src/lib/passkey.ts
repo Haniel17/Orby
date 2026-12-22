@@ -4,7 +4,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server'
-import { auth, db } from '@/lib/auth'
+import { auth, db, overLimit } from '@/lib/auth'
 import { sign, verify } from '@/lib/admin'
 
 // Server only. Face ID / Touch ID / the device passcode (a passkey on the device, user verification required), for the
@@ -141,9 +141,20 @@ export async function passkeyStep(
   }
 }
 
-// For every API that hands out or changes someone's data: a signed-in session.
+// Far above real use (the app saves at most about once a second), so only a runaway script ever meets it. The app keeps an
+// unsent change and tries again by itself.
+const PER_MINUTE = 240
+
+// For every API that hands out or changes someone's data: a signed-in session, within the limit for one person.
 export async function signedInSession(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return { error: Response.json({ error: 'Sign in first.' }, { status: 401, headers: NO_STORE }) }
+  if (await overLimit(`api:${session.user.id}`, PER_MINUTE, 60))
+    return {
+      error: Response.json(
+        { error: 'Too many requests. Wait a minute, then try again.' },
+        { status: 429, headers: { ...NO_STORE, 'Retry-After': '60' } },
+      ),
+    }
   return { session }
 }

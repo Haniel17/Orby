@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { betterAuth } from 'better-auth'
-import { isAPIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
 import { nextCookies } from 'better-auth/next-js'
 import { Pool } from 'pg'
-import { attachDatabasePool } from '@vercel/functions'
+import { attachDatabasePool, waitUntil } from '@vercel/functions'
 import { mailReady, sendMail } from './mailer'
 import { report } from './report'
 
@@ -19,6 +20,30 @@ export const db = new Pool({
 db.on('error', e => console.error('db', e.message))
 attachDatabasePool(db) // closes resting connections before Vercel pauses the server
 
+// Counts one more use of `key` and says whether that is over `max` in this window. Shares Better Auth's table, which
+// clears rows older than its longest window (an hour, for sign-ups below), so keep `seconds` within that.
+export async function overLimit(key: string, max: number, seconds: number) {
+  const now = Date.now()
+  const { rows } = await db.query(
+    `insert into "rateLimit" as r ("id", "key", "count", "lastRequest") values ($1, $1, 1, $2)
+     on conflict ("key") do update set
+       "count" = case when r."lastRequest" <= $3 then 1 else r."count" + 1 end,
+       "lastRequest" = case when r."lastRequest" <= $3 then $2 else r."lastRequest" end
+     returning "count"`,
+    [key, now, now - seconds * 1000],
+  )
+  return rows[0].count > max
+}
+const emailKey = (what: string, email: string) => `${what}:${createHash('sha256').update(email.trim().toLowerCase()).digest('hex')}`
+
+// At most 5 confirmation emails an hour to one address, and none past 300 sign-ups in a day, so nobody can use Orby to
+// flood an inbox or use up the day's sending allowance.
+async function mayConfirm(email: string) {
+  if (await overLimit(emailKey('confirm', email), 5, 3600)) return false
+  const { rows } = await db.query(`select count(*)::int as "today" from "user" where "createdAt" > now() - interval '1 day'`)
+  return rows[0].today <= 300
+}
+
 export const auth = betterAuth({
   database: db,
   emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
@@ -30,11 +55,13 @@ export const auth = betterAuth({
     expiresIn: 24 * 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
       if (!mailReady()) return
-      void sendMail(
-        user.email,
-        'Confirm your email for Orby',
-        `Hi ${user.name.split(/\s+/)[0] || 'there'},\n\nConfirm this address to get Orby reminders by email:\n${url}\n\nThe link works for 24 hours. If you didn't sign up for Orby, ignore this email.`,
-      ).catch(e => report('verify email', e))
+      const text = `Hi ${user.name.split(/\s+/)[0] || 'there'},\n\nConfirm this address to get Orby reminders by email:\n${url}\n\nThe link works for 24 hours. If you didn't sign up for Orby, ignore this email.`
+      // waitUntil: the reply does not wait, but Vercel keeps the server awake until the email has gone.
+      waitUntil(
+        mayConfirm(user.email)
+          .then(ok => (ok ? sendMail(user.email, 'Confirm your email for Orby', text) : undefined))
+          .catch(e => report('verify email', e)),
+      )
     },
   },
   // Better Auth answers its own failures, so they never reach Next's error hook. A wrong password is not one of them.
@@ -48,6 +75,19 @@ export const auth = betterAuth({
     cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
   // Counted in the database so every server instance shares the limit against password guessing.
-  rateLimit: { enabled: true, storage: 'database', customRules: { '/send-verification-email': { window: 60, max: 3 } } },
+  // These are per internet address, which a whole college or phone network can share, so sign-ups get room.
+  rateLimit: {
+    enabled: true,
+    storage: 'database',
+    customRules: { '/send-verification-email': { window: 60, max: 3 }, '/sign-up/email': { window: 3600, max: 50 } },
+  },
+  // Password tries are also counted per account, so guessing from many addresses at once is stopped too.
+  hooks: {
+    before: createAuthMiddleware(async ctx => {
+      if (ctx.path !== '/sign-in/email' || typeof ctx.body?.email !== 'string') return
+      if (await overLimit(emailKey('sign-in', ctx.body.email), 20, 900))
+        throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many tries. Wait 15 minutes, then try again.' })
+    }),
+  },
   plugins: [nextCookies()], // must stay last
 })

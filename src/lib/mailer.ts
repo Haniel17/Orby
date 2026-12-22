@@ -1,23 +1,30 @@
 import nodemailer, { type Transporter } from 'nodemailer'
 
-// Server only. Sends through the owner's Gmail with an app password (Google Account → Security → App passwords), both
-// set only in Vercel: GMAIL_USER and GMAIL_APP_PASSWORD. Without them nothing is sent and callers carry on.
-// shortcut: Gmail allows about 500 emails a day and may file them as spam for others; move to a sending service with
-// its own domain before that limit is near.
+// Server only. Sends through Resend when RESEND_API_KEY (added by its Vercel integration) and MAIL_FROM (an address on a
+// domain verified there) are both set. Otherwise through the owner's Gmail with an app password (Google Account →
+// Security → App passwords): GMAIL_USER and GMAIL_APP_PASSWORD, about 500 emails a day. All are set only in Vercel.
+// With neither, nothing is sent and callers carry on.
 
 let transport: Transporter | null = null
 
-export const mailReady = () => Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
+export const viaResend = () => Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM)
+export const mailReady = () => viaResend() || Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
 
 export async function sendMail(to: string, subject: string, text: string) {
   if (!mailReady()) throw new Error('Email is not set up.')
   transport ??= nodemailer.createTransport({
-    service: 'gmail',
+    ...(viaResend()
+      ? { host: 'smtp.resend.com', port: 465, secure: true, auth: { user: 'resend', pass: process.env.RESEND_API_KEY } }
+      : { service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } }),
     pool: true,
-    auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
     // Plain text messages only: nothing here may read files or fetch URLs.
     disableFileAccess: true,
     disableUrlAccess: true,
   })
-  await transport.sendMail({ from: { name: 'Orby', address: process.env.GMAIL_USER! }, to, subject, text })
+  await transport.sendMail({
+    from: { name: 'Orby', address: (viaResend() ? process.env.MAIL_FROM : process.env.GMAIL_USER)! },
+    to,
+    subject,
+    text,
+  })
 }

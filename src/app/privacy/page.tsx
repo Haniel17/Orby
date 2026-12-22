@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { LegalPage, Section } from '@/components/legal-page'
 import { grievanceEmail } from '@/lib/consent'
+import { viaResend } from '@/lib/mailer'
 
 export const metadata: Metadata = { title: 'Privacy Policy · Orby' }
 
@@ -94,7 +95,7 @@ export default function PrivacyPage() {
             <strong>Neon</strong> stores your account and data in a database.
           </li>
           <li>
-            <strong>Google (Gmail)</strong> sends the reminder emails you turn on.
+            <strong>{viaResend() ? 'Resend (United States)' : 'Google (Gmail)'}</strong> sends the reminder emails you turn on.
           </li>
           <li>
             <strong>Sentry</strong> receives error reports, as described above.

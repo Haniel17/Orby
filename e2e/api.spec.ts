@@ -3,7 +3,7 @@ import { Client } from 'pg'
 import { sampleState, type OrbyState } from '../src/lib/sample-data'
 import { makePatch } from '../src/lib/state-patch'
 import { DATABASE_URL } from './database'
-import { account, json, signUp } from './person'
+import { account, json, newEmail, PASSWORD, signUp, someAddress } from './person'
 
 // The server's promises, with no page involved, so one browser is enough.
 test.skip(({ browserName }) => browserName !== 'chromium')
@@ -132,4 +132,31 @@ test('an account saved before, or by an older release, stays whole and moves ove
   expect((await sendChange(context, old, next, 5, 'n')).status()).toBe(200)
   expect((await account(context)).state).toEqual(next)
   expect(await kept(id)).toEqual({ whole: false, inline: false, txns: old.txns.length, photos: 1 })
+})
+
+test('one account is limited to 240 requests a minute, and nobody else is slowed', async ({ context, browser }) => {
+  await signUp(context)
+  const codes: number[] = []
+  for (let i = 0; i < 25; i++)
+    codes.push(...(await Promise.all(Array.from({ length: 10 }, async () => (await context.request.get('/api/account')).status()))))
+  // Signing up already used a few.
+  expect(codes.filter(c => c === 200).length).toBeGreaterThan(230)
+  expect(new Set(codes)).toEqual(new Set([200, 429]))
+  const refused = await context.request.put('/api/state', { headers: json({ 'X-Orby-Revision': '1' }), data: '{}' })
+  expect([refused.status(), refused.headers()['retry-after']]).toEqual([429, '60'])
+  const other = await browser.newContext()
+  await signUp(other)
+  await other.close()
+})
+
+test('guessing one password from many addresses is stopped', async ({ request }) => {
+  const email = newEmail()
+  const post = (path: string, data: object) =>
+    request.post(`/api/auth/${path}`, { headers: json({ 'x-forwarded-for': someAddress() }), data })
+  expect((await post('sign-up/email', { email, password: PASSWORD, name: 'Asha Rao' })).status()).toBe(200)
+  const tries = await Promise.all(Array.from({ length: 20 }, () => post('sign-in/email', { email, password: 'not-the-password' })))
+  expect(tries.map(r => r.status())).toEqual(Array(20).fill(401))
+  // Written another way it is still the same account, and even the right password now waits.
+  expect((await post('sign-in/email', { email: email.toUpperCase(), password: PASSWORD })).status()).toBe(429)
+  expect((await post('sign-in/email', { email: newEmail(), password: PASSWORD })).status()).toBe(401)
 })

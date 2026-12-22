@@ -10,7 +10,7 @@ import { TXNS, wholeState } from '@/lib/state-db'
 // Called every 15 minutes by the Vercel schedule in vercel.json, with the CRON_SECRET; anyone else gets 401.
 // Sends each verified person the reminder emails due for them (lib/reminders.ts), each one once.
 
-const DAILY_CAP = 20 // per person, so one long list cannot use up the Gmail allowance for everyone
+const DAILY_CAP = 20 // per person, so one long list cannot use up the day's sending allowance for everyone
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
 function fromSchedule(request: Request) {
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   if (!fromSchedule(request)) return Response.json({ error: 'Unauthorized.' }, { status: 401, headers: NO_STORE })
   // Erasing accounts whose 7 days are up runs whether or not email is set up.
   const erased = await purgeDeletedAccounts().catch(e => (report('purge', e), 0))
-  if (!mailReady()) return Response.json({ status: 'off', reason: 'Gmail is not set up.', erased }, { headers: NO_STORE })
+  if (!mailReady()) return Response.json({ status: 'off', reason: 'Email is not set up.', erased }, { headers: NO_STORE })
   const site = process.env.BETTER_AUTH_URL ?? new URL(request.url).origin
   const now = new Date()
 
