@@ -21,6 +21,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Avatar, flyFrom } from '@/components/avatar'
+import { OrbitMap } from '@/components/orbit-map'
+import { DayHero, DayTiles, LifeTiles } from '@/components/orbit-today'
+import { OrbitYear } from '@/components/orbit-year'
+import { useUndoToast } from '@/components/undo-toast'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
 import { changeText, kgText, QuickLog, WeightChart } from '@/components/fitness-screen'
@@ -73,9 +77,21 @@ function greeting(hour: number): string {
   return 'Good evening'
 }
 
+const VIEWS = ['Today', 'Life', 'Map', 'Year'] as const
+type View = (typeof VIEWS)[number]
+
+// Home and Orbit in one page: Today joins the day (ring, garden, habits, plan) with the money, and the other tabs hold
+// the slower things. With Orbit off in Settings it is the money dashboard alone, with its own Today and Checklist cards.
 export function HomeDashboard() {
   const { state } = useOrby()
-  const now = new Date()
+  const [picked, setView] = useState<View>('Today')
+  const { node, notify } = useUndoToast()
+  // Ticks once a minute so the day rolls over at midnight and "next up" keeps up.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
   const today = localToday(now)
   const firstName = state.profile.name.trim().split(/\s+/)[0] || 'there'
   const nw = netWorth({ accounts: state.accounts, txns: state.txns, ...netWorthInputs(state), usdInr: state.usdInr.rate })
@@ -91,6 +107,13 @@ export function HomeDashboard() {
   })
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
   const on = (k: ModuleKey) => moduleOn(state.modules, k)
+  const orbit = on('orbit')
+  const view = orbit ? picked : 'Today'
+  // Reading lives on Life, so its planet opens that tab first and then goes to it.
+  const goTo = (key: string) => {
+    if (key === 'read') setView('Life')
+    requestAnimationFrame(() => document.getElementById(`orbit-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   const week = weekProgress(state.tasks, localNow(now).slice(0, 10))
 
   // This pay period's spending and its biggest category, and this month's income against spending.
@@ -114,154 +137,192 @@ export function HomeDashboard() {
   const perDay = safe > 0 ? Math.floor(safe / daysLeft / 100) * 100 : 0
 
   return (
-    <div className="dash-in flex min-w-0 flex-col gap-5">
-      <header className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
-          <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
-        </div>
-        <HeaderIcons now={now} tasksOn={on('tasks')} />
-      </header>
+    <>
+      <div className="flex min-w-0 flex-col gap-5">
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-muted">{greeting(now.getHours())}</p>
+            <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
+          </div>
+          <HeaderIcons now={now} tasksOn={on('tasks')} />
+        </header>
 
-      <div className="grid gap-5 empty:hidden lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        {on('tasks') && (
-          <HeroTile
-            label={week.label}
-            done={week.done}
-            total={week.total}
-            unit="tasks done"
-            href="/tasks"
-            action={week.total === 0 ? 'Add a task' : 'Keep going'}
-          />
+        {orbit && (
+          <div role="group" aria-label="View" className="relative isolate grid w-full grid-cols-4 rounded-pill bg-surface p-1 sm:max-w-md">
+            <span
+              aria-hidden="true"
+              className="glow absolute inset-y-1 left-1 rounded-pill bg-pastel-3 transition-[translate] duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+              style={{ width: 'calc((100% - 0.5rem) / 4)', translate: `${VIEWS.indexOf(view) * 100}% 0` }}
+            />
+            {VIEWS.map(v => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`relative z-10 grid h-11 place-items-center rounded-pill text-sm font-semibold transition-colors ${focusRing} ${
+                  view === v ? 'text-on-pastel' : 'text-muted hover:text-text'
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
         )}
-        {on('goals') && state.goals.length > 0 && (
-          <TileSection id="goals-heading" title="Savings goals" href="/finance/goals">
-            <TileRow>
-              {state.goals.slice(0, GOALS_SHOWN).map(g => (
-                <ProgressTile
-                  key={g.id}
-                  href="/finance/goals"
-                  chip={g.saved >= g.target ? 'Reached' : 'Saving'}
-                  chipTone={g.saved >= g.target ? 'bg-success' : 'bg-pastel-1'}
-                  title={g.name}
-                  sub={`${formatINR(g.saved)} of ${formatINR(g.target)}`}
-                  done={g.saved}
-                  total={g.target}
+        {view === 'Life' && <LifeTiles now={now} today={today} notify={notify} />}
+        {view === 'Map' && <OrbitMap notify={notify} />}
+        {view === 'Year' && <OrbitYear today={today} />}
+        {view === 'Today' && (
+          <div className="dash-in flex min-w-0 flex-col gap-5">
+            {orbit && <DayHero now={now} today={today} onPart={goTo} />}
+
+            <div className="grid gap-5 empty:hidden lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+              {on('tasks') && (
+                <HeroTile
+                  label={week.label}
+                  done={week.done}
+                  total={week.total}
+                  unit="tasks done"
+                  href="/tasks"
+                  action={week.total === 0 ? 'Add a task' : 'Keep going'}
                 />
-              ))}
-            </TileRow>
-          </TileSection>
-        )}
-      </div>
+              )}
+              {on('goals') && state.goals.length > 0 && (
+                <TileSection id="goals-heading" title="Savings goals" href="/finance/goals">
+                  <TileRow>
+                    {state.goals.slice(0, GOALS_SHOWN).map(g => (
+                      <ProgressTile
+                        key={g.id}
+                        href="/finance/goals"
+                        chip={g.saved >= g.target ? 'Reached' : 'Saving'}
+                        chipTone={g.saved >= g.target ? 'bg-success' : 'bg-pastel-1'}
+                        title={g.name}
+                        sub={`${formatINR(g.saved)} of ${formatINR(g.target)}`}
+                        done={g.saved}
+                        total={g.target}
+                      />
+                    ))}
+                  </TileRow>
+                </TileSection>
+              )}
+            </div>
 
-      <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
-        <Tile
-          href="/finance"
-          label="Net worth"
-          tone="bg-pastel-3"
-          Icon={Landmark}
-          sub={
-            moved === 0
-              ? 'All you own, less debts'
-              : `${moved > 0 ? 'Up' : 'Down'} ${formatINR(Math.round(Math.abs(moved) / 100) * 100)} in 30 days`
-          }
-          graph={<Trend values={trend} />}
-        >
-          <Amount paise={whole(nw.total)} />
-        </Tile>
-        <Tile
-          href="/finance/budgets"
-          label="Safe to spend"
-          tone="bg-pastel-2"
-          Icon={ShieldCheck}
-          sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
-          graph={<PeriodTrack total={periodDays} day={daily.length} />}
-        >
-          <Amount paise={whole(safe)} />
-        </Tile>
-        <Tile
-          href="/finance/analytics"
-          label="Spent since payday"
-          tone="bg-pastel-1"
-          Icon={ArrowUpRight}
-          sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
-          graph={<DayBars values={daily} />}
-        >
-          <Amount paise={whole(spent)} />
-        </Tile>
-        <Tile
-          href="/finance/analytics"
-          label="Kept this month"
-          tone="bg-pastel-4"
-          Icon={PiggyBank}
-          sub={`${formatINR(month.income)} came in`}
-          graph={<InAndOut months={months} />}
-        >
-          <span className={kept < 0 ? 'text-danger' : undefined}>
-            {kept < 0 ? '−' : ''}
-            <Amount paise={whole(Math.abs(kept))} />
-          </span>
-        </Tile>
-      </ul>
+            <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
+              <Tile
+                href="/finance"
+                label="Net worth"
+                tone="bg-pastel-3"
+                Icon={Landmark}
+                sub={
+                  moved === 0
+                    ? 'All you own, less debts'
+                    : `${moved > 0 ? 'Up' : 'Down'} ${formatINR(Math.round(Math.abs(moved) / 100) * 100)} in 30 days`
+                }
+                graph={<Trend values={trend} />}
+              >
+                <Amount paise={whole(nw.total)} />
+              </Tile>
+              <Tile
+                href="/finance/budgets"
+                label="Safe to spend"
+                tone="bg-pastel-2"
+                Icon={ShieldCheck}
+                sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
+                graph={<PeriodTrack total={periodDays} day={daily.length} />}
+              >
+                <Amount paise={whole(safe)} />
+              </Tile>
+              <Tile
+                href="/finance/analytics"
+                label="Spent since payday"
+                tone="bg-pastel-1"
+                Icon={ArrowUpRight}
+                sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
+                graph={<DayBars values={daily} />}
+              >
+                <Amount paise={whole(spent)} />
+              </Tile>
+              <Tile
+                href="/finance/analytics"
+                label="Kept this month"
+                tone="bg-pastel-4"
+                Icon={PiggyBank}
+                sub={`${formatINR(month.income)} came in`}
+                graph={<InAndOut months={months} />}
+              >
+                <span className={kept < 0 ? 'text-danger' : undefined}>
+                  {kept < 0 ? '−' : ''}
+                  <Amount paise={whole(Math.abs(kept))} />
+                </span>
+              </Tile>
+            </ul>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
-        <Link
-          href="/finance?add=expense"
-          className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg ${focusRing}`}
-        >
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-          Add expense
-        </Link>
-        <Link
-          href="/finance?add=income"
-          className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-surface px-5 text-sm font-semibold text-text hover:bg-surface-2 ${focusRing}`}
-        >
-          <ArrowDownLeft aria-hidden="true" className="size-4" />
-          Add income
-        </Link>
-      </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3">
+              <Link
+                href="/finance?add=expense"
+                className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-text px-5 text-sm font-semibold text-bg ${focusRing}`}
+              >
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+                Add expense
+              </Link>
+              <Link
+                href="/finance?add=income"
+                className={`inline-flex min-h-12 items-center justify-center gap-1.5 rounded-pill bg-surface px-5 text-sm font-semibold text-text hover:bg-surface-2 ${focusRing}`}
+              >
+                <ArrowDownLeft aria-hidden="true" className="size-4" />
+                Add income
+              </Link>
+            </div>
 
-      <SubscriptionReminders />
+            <SubscriptionReminders />
 
-      <div className="grid gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-4 [&>section]:h-full">
-        {/* One "your day" card on phones; from 768px its parts are cards of their own in this grid. */}
-        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-card bg-surface empty:hidden md:contents md:divide-y-0 [&>section]:rounded-none md:[&>section]:h-full md:[&>section]:rounded-card">
-          {on('planner') && <TodayCard today={today} />}
-          {on('tasks') && <ChecklistCard now={localNow(now)} />}
-          <ComingUpCard today={today} />
-        </div>
-        {on('wishlist') && <WishNote />}
-      </div>
+            {orbit && <DayTiles now={now} today={today} notify={notify} />}
 
-      {/* Side by side from 1024px. Market timings stay on Investments for phones, where Home is kept short. */}
-      <div className="grid gap-5 empty:hidden lg:grid-cols-2 [&>*]:min-w-0">
-        {on('fitness') && <FitnessCard today={isoOf(today)} />}
-        {on('investments') && (
-          <div
-            className={`hidden md:block [&>section]:flex [&>section]:h-full [&>section]:flex-col [&>section]:justify-between ${on('fitness') ? '' : 'lg:col-span-2'}`}
-          >
-            <MarketClock />
+            <div
+              className={`grid gap-5 md:gap-6 [&>section]:h-full ${orbit ? 'md:auto-cols-fr md:grid-flow-col' : 'md:grid-cols-2 xl:grid-cols-4'}`}
+            >
+              {/* One "your day" card on phones; from 768px its parts are cards of their own in this grid. */}
+              <div className="flex flex-col divide-y divide-border overflow-hidden rounded-card bg-surface empty:hidden md:contents md:divide-y-0 [&>section]:rounded-none md:[&>section]:h-full md:[&>section]:rounded-card">
+                {on('planner') && !orbit && <TodayCard today={today} />}
+                {on('tasks') && !orbit && <ChecklistCard now={localNow(now)} />}
+                <ComingUpCard today={today} />
+              </div>
+              {on('wishlist') && <WishNote />}
+            </div>
+
+            {/* Side by side from 1024px. Market timings stay on Investments for phones, where Home is kept short. */}
+            <div className="grid gap-5 empty:hidden lg:grid-cols-2 [&>*]:min-w-0">
+              {on('fitness') && <FitnessCard today={isoOf(today)} />}
+              {on('investments') && (
+                <div
+                  className={`hidden md:block [&>section]:flex [&>section]:h-full [&>section]:flex-col [&>section]:justify-between ${on('fitness') ? '' : 'lg:col-span-2'}`}
+                >
+                  <MarketClock />
+                </div>
+              )}
+            </div>
+
+            <Link
+              href="/play"
+              className={`flex min-w-0 items-center gap-4 rounded-card bg-pastel-2 px-4 py-3.5 text-on-pastel md:p-5 transition-transform active:scale-[0.99] ${focusRing}`}
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-10 shrink-0 place-items-center rounded-xl md:size-12 md:rounded-2xl bg-on-pastel text-pastel-2"
+              >
+                <Puzzle className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold md:text-lg">Today’s Trail</span>
+                <span className="block truncate text-sm opacity-80">Daily puzzle · see who’s fastest</span>
+              </span>
+              <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+            </Link>
           </div>
         )}
       </div>
-
-      <Link
-        href="/play"
-        className={`flex min-w-0 items-center gap-4 rounded-card bg-pastel-2 px-4 py-3.5 text-on-pastel md:p-5 transition-transform active:scale-[0.99] ${focusRing}`}
-      >
-        <span
-          aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center rounded-xl md:size-12 md:rounded-2xl bg-on-pastel text-pastel-2"
-        >
-          <Puzzle className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold md:text-lg">Today’s Trail</span>
-          <span className="block truncate text-sm opacity-80">Daily puzzle · see who’s fastest</span>
-        </span>
-        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-      </Link>
-    </div>
+      {node}
+    </>
   )
 }
 

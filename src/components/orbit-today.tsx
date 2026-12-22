@@ -69,42 +69,65 @@ interface Day {
   notify: Notify
 }
 
-export function OrbitToday({ now, today, notify }: { now: Date; today: Date; notify: Notify }) {
+function useDay(today: Date, notify: Notify): Day {
   const { state, changeOrbit } = useOrby()
   const o = state.orbit ?? EMPTY_ORBIT
   const iso = isoOf(today)
-  const day: Day = { o, d: o.days[iso] ?? {}, today, iso, change: changeOrbit, log: p => changeOrbit(x => logDay(x, iso, p)), notify }
-  const column = 'flex min-w-0 flex-col gap-4 md:gap-5'
+  return { o, d: o.days[iso] ?? {}, today, iso, change: changeOrbit, log: p => changeOrbit(x => logDay(x, iso, p)), notify }
+}
+
+const column = 'flex min-w-0 flex-col gap-4 md:gap-5'
+
+// Home's daily part: the garden and everything that changes from one day to the next.
+export function DayTiles({ now, today, notify }: { now: Date; today: Date; notify: Notify }) {
+  const { state } = useOrby()
+  const day = useDay(today, notify)
   return (
-    <div className="flex min-w-0 flex-col gap-4 md:gap-5">
-      <Hero now={now} today={today} iso={iso} />
+    <div className={column}>
       <Garden now={now} today={today} />
-      <div className="dash-in grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
         <div className={column}>
           <ClearHead notify={notify} />
           <TopThree {...day} />
           {moduleOn(state.modules, 'planner') && <Plan now={now} {...day} />}
-          <OneLine {...day} />
-          <Breathe {...day} />
         </div>
         <div className={column}>
           <Water {...day} />
           <Sleep {...day} />
           <Move {...day} />
           <CheckIn {...day} />
-          <Word {...day} />
-          <Countdowns today={today} notify={notify} />
         </div>
         <div className="flex min-w-0 flex-col gap-4 md:col-span-2 md:gap-5 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:items-start xl:col-span-1">
           <Habits {...day} />
           {moduleOn(state.modules, 'tasks') && <TheList {...day} />}
-          <Tree now={now} />
-          <Since {...day} />
+          <OneLine {...day} />
         </div>
       </div>
-      <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-2">
+    </div>
+  )
+}
+
+// Home's Life tab: the slower things, kept off Today so it stays short.
+export function LifeTiles({ now, today, notify }: { now: Date; today: Date; notify: Notify }) {
+  const day = useDay(today, notify)
+  return (
+    <div className={`dash-in ${column}`}>
+      <div className="grid gap-4 md:gap-5 xl:grid-cols-2">
         <Library today={today} notify={notify} />
         <VisionBoard notify={notify} />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+        <div className={column}>
+          <Tree now={now} />
+        </div>
+        <div className={column}>
+          <Breathe {...day} />
+          <Since {...day} />
+        </div>
+        <div className={`${column} md:max-xl:col-span-2`}>
+          <Word {...day} />
+          <Countdowns today={today} notify={notify} />
+        </div>
       </div>
     </div>
   )
@@ -123,8 +146,9 @@ const PART_ICON: Record<Part['key'], LucideIcon> = {
 }
 
 // The date, what's next and how far through the year it is, beside the day ring: each part of the day is a planet on it.
-function Hero({ now, today, iso }: { now: Date; today: Date; iso: string }) {
+export function DayHero({ now, today, onPart }: { now: Date; today: Date; onPart(key: Part['key']): void }) {
   const { state } = useOrby()
+  const iso = isoOf(today)
   const parts = dayParts(state, iso)
   const score = dayScore(state, iso)
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -133,9 +157,7 @@ function Hero({ now, today, iso }: { now: Date; today: Date; iso: string }) {
   const begins = Date.UTC(year, 0, 1)
   const ends = Date.UTC(year + 1, 0, 1)
   const left = Math.round((ends - today.getTime()) / 86_400_000)
-  const first = state.profile.name.trim().split(/\s+/)[0]
-  const hour = now.getHours()
-  const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const todo = parts.find(p => p.value < 1)
 
   return (
     <section
@@ -148,11 +170,7 @@ function Hero({ now, today, iso }: { now: Date; today: Date; iso: string }) {
           <span>{monthFmt.format(today)}</span>
           <Roll value={today.getUTCDate()} />
         </p>
-        <p className="mt-3 text-lg font-medium">
-          <span>{hello}</span>
-          {first && <span translate="no">, {first}</span>}
-        </p>
-        <p className="truncate text-sm opacity-80">
+        <p className="mt-3 truncate font-medium">
           {next ? (
             <>
               Next up: <span translate="no">{next.title}</span> at {next.start}
@@ -177,6 +195,20 @@ function Hero({ now, today, iso }: { now: Date; today: Date; iso: string }) {
         <p className="mt-1 text-xs font-medium opacity-80">
           {left} {left === 1 ? 'day' : 'days'} to {year + 1}
         </p>
+        {todo ? (
+          <button
+            type="button"
+            onClick={() => onPart(todo.key)}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 self-start rounded-pill bg-on-header px-5 text-sm font-semibold text-header-from transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-header active:scale-[0.98]"
+          >
+            <span>
+              <span>Do next</span>: <span>{todo.label}</span>
+            </span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </button>
+        ) : (
+          <p className="mt-4 text-sm font-semibold">Everything done today. Enjoy your evening.</p>
+        )}
       </div>
 
       <div className="relative size-60 shrink-0">
@@ -214,7 +246,7 @@ function Hero({ now, today, iso }: { now: Date; today: Date; iso: string }) {
                   type="button"
                   aria-label={`${p.label}, ${Math.round(p.value * 100)}% done`}
                   title={p.label}
-                  onClick={() => document.getElementById(`orbit-${p.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  onClick={() => onPart(p.key)}
                   className="absolute top-[4px] left-1/2 -ml-[18px] block size-9 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-header"
                 >
                   <span
