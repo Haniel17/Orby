@@ -10,9 +10,7 @@ import {
   ListChecks,
   Check,
   ChevronRight,
-  CreditCard,
   Download,
-  Gauge,
   Gift,
   HandCoins,
   LineChart,
@@ -88,7 +86,6 @@ export function LinkRow({
 
 export function MenuScreen() {
   const { state } = useOrby()
-  const limits = Object.keys(state.budgets).length
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Settings</h1>
@@ -105,31 +102,39 @@ export function MenuScreen() {
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <Group id="money" title="Money">
-            <LinkRow
-              href="/finance/accounts"
-              Icon={CreditCard}
-              tone="bg-pastel-2"
-              label="Cards and accounts"
-              detail={`${state.accounts.length} ${state.accounts.length === 1 ? 'account' : 'accounts'}`}
-            />
-            <LinkRow
-              href="/finance/budgets"
-              Icon={Gauge}
-              tone="bg-pastel-3"
-              label="Budgets"
-              detail={limits ? `${limits} monthly ${limits === 1 ? 'limit' : 'limits'}` : 'No limits yet'}
-            />
-            <LinkRow
-              href="/finance/goals"
-              Icon={Target}
-              tone="bg-pastel-1"
-              label="Savings goals"
-              detail={state.goals.length ? `${state.goals.length} on the go` : 'None yet'}
-            />
+          <Group id="appearance" title="Appearance">
+            <AppearanceRow />
           </Group>
+          <Group id="language" title="Language">
+            <LanguageRow />
+          </Group>
+          <Group id="notifications" title="Notifications">
+            <EmailRemindersRow />
+          </Group>
+          {moduleOn(state.modules, 'work') && (
+            <Group id="work-schedule" title="Work schedule">
+              <div className="flex flex-col gap-4 p-3">
+                <div className="flex items-center gap-3">
+                  <Tile Icon={Briefcase} tone="bg-pastel-3" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-text">Your shifts</span>
+                    <span className="block text-sm text-muted">Shown in the planner</span>
+                  </span>
+                </div>
+                <ScheduleEditor />
+              </div>
+            </Group>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
           <Group id="modules" title="Modules">
             <ModuleSwitches />
+          </Group>
+          <Group id="account" title="Security and account">
+            <AppLockRow Tile={Tile} />
+            <AdminRow />
+            <StartFreshRow />
+            <DeleteAccountRow Tile={Tile} />
           </Group>
           <Group id="data" title="Your data">
             <div className="flex flex-col gap-4 p-3">
@@ -150,37 +155,6 @@ export function MenuScreen() {
             </div>
             <BackupRow Tile={Tile} />
             <LegalRow Tile={Tile} />
-          </Group>
-        </div>
-        <div className="flex min-w-0 flex-col gap-6">
-          <Group id="appearance" title="Appearance">
-            <AppearanceRow />
-          </Group>
-          <Group id="language" title="Language">
-            <LanguageRow />
-          </Group>
-          {moduleOn(state.modules, 'work') && (
-            <Group id="work-schedule" title="Work schedule">
-              <div className="flex flex-col gap-4 p-3">
-                <div className="flex items-center gap-3">
-                  <Tile Icon={Briefcase} tone="bg-pastel-3" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-text">Your shifts</span>
-                    <span className="block text-sm text-muted">Shown on Home and in the planner</span>
-                  </span>
-                </div>
-                <ScheduleEditor />
-              </div>
-            </Group>
-          )}
-          <Group id="notifications" title="Notifications">
-            <EmailRemindersRow />
-          </Group>
-          <Group id="account" title="Security and account">
-            <AppLockRow Tile={Tile} />
-            <AdminRow />
-            <StartFreshRow />
-            <DeleteAccountRow Tile={Tile} />
           </Group>
         </div>
       </div>
@@ -358,13 +332,13 @@ function StartFreshRow() {
 }
 
 const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; tone: string }[] = [
-  { key: 'work', label: 'Work shifts', hint: 'Shows your shifts on Home and in the planner', Icon: Briefcase, tone: 'bg-pastel-3' },
-  { key: 'planner', label: 'Planner', hint: 'Shows the Planner tab and Today on Home', Icon: CalendarDays, tone: 'bg-pastel-4' },
+  { key: 'work', label: 'Work shifts', hint: 'Shows your shifts in the planner', Icon: Briefcase, tone: 'bg-pastel-3' },
+  { key: 'planner', label: 'Planner', hint: 'Shows the Planner tab and what’s next on Home', Icon: CalendarDays, tone: 'bg-pastel-4' },
   { key: 'tasks', label: 'Tasks', hint: 'Shows Tasks, the checklist and task progress', Icon: ListChecks, tone: 'bg-pastel-2' },
-  { key: 'goals', label: 'Savings goals', hint: 'Shows goals in Finance and on Home', Icon: Target, tone: 'bg-pastel-1' },
-  { key: 'fitness', label: 'Fitness', hint: 'Shows the weight log and its graph on Home', Icon: Activity, tone: 'bg-pastel-3' },
-  { key: 'wishlist', label: 'Wishlist', hint: 'Shows your wishlist and its note on Home', Icon: Gift, tone: 'bg-pastel-1' },
-  { key: 'orbit', label: 'Orbit', hint: 'Your day, garden and year, and the map on Home', Icon: Orbit, tone: 'bg-pastel-2' },
+  { key: 'goals', label: 'Savings goals', hint: 'Goals and shared goals in Finance', Icon: Target, tone: 'bg-pastel-1' },
+  { key: 'fitness', label: 'Fitness', hint: 'Your weight, its graph and your goal', Icon: Activity, tone: 'bg-pastel-3' },
+  { key: 'wishlist', label: 'Wishlist', hint: 'Things you want to buy, most wanted first', Icon: Gift, tone: 'bg-pastel-1' },
+  { key: 'orbit', label: 'Orbit', hint: 'The day row and map on Home, and the Orbit page', Icon: Orbit, tone: 'bg-pastel-2' },
   { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',

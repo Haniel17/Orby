@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Garden, Tree } from '@/components/orbit-garden'
-import { AddBox, Field, RemoveButton, Tick, Tile, type Notify } from '@/components/orbit-parts'
+import { AddBox, Field, RemoveButton, Round, Tick, Tile, useDay, type Day, type Notify } from '@/components/orbit-parts'
 import { Countdowns, Library, VisionBoard } from '@/components/orbit-shelf'
 import { focusRing } from '@/components/plans-screens'
 import { Roll } from '@/components/roll'
@@ -31,19 +31,18 @@ import {
   dayParts,
   dayScore,
   daysSince,
-  EMPTY_ORBIT,
   ENERGY,
   habitStreak,
   HABITS_MAX,
   LINE_MAX,
-  logDay,
   MOODS,
   MOVE_GOAL,
   nextMark,
   SLEEP_GOAL,
+  setTop,
   slip,
+  TOP,
   WATER_GOAL,
-  type DayLog,
   type Orbit,
   type Part,
 } from '@/lib/orbit'
@@ -58,23 +57,6 @@ const weekdayFmt = fmt({ weekday: 'long' })
 const shortFmt = fmt({ weekday: 'short', day: 'numeric', month: 'short' })
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const hours = (n: number) => String(Math.round(n * 10) / 10)
-
-interface Day {
-  o: Orbit
-  d: DayLog
-  today: Date
-  iso: string
-  change(f: (o: Orbit) => Orbit): void
-  log(patch: (d: DayLog) => DayLog): void
-  notify: Notify
-}
-
-function useDay(today: Date, notify: Notify): Day {
-  const { state, changeOrbit } = useOrby()
-  const o = state.orbit ?? EMPTY_ORBIT
-  const iso = isoOf(today)
-  return { o, d: o.days[iso] ?? {}, today, iso, change: changeOrbit, log: p => changeOrbit(x => logDay(x, iso, p)), notify }
-}
 
 const column = 'flex min-w-0 flex-col gap-4 md:gap-5'
 
@@ -391,11 +373,9 @@ function ClearHead({ notify }: { notify: Notify }) {
   )
 }
 
-const TOP = ['The one thing', 'Then this', 'And this']
 function TopThree({ d, log }: Day) {
   const top = TOP.map((_, i) => d.top?.[i] ?? { text: '', done: false })
-  const set = (i: number, patch: Partial<(typeof top)[number]>) =>
-    log(x => ({ top: TOP.map((_, k) => ({ ...(x.top?.[k] ?? { text: '', done: false }), ...(k === i ? patch : {}) })) }))
+  const set = (...change: Parameters<typeof setTop>) => log(setTop(...change))
   return (
     <Tile id="top" title="Top 3" sub={`${top.filter(t => t.text && t.done).length} of 3`}>
       <ol className="flex flex-col gap-3">
@@ -467,21 +447,6 @@ function Plan({ now, today, iso, notify }: Day & { now: Date }) {
       })}
       <SayBox day={today} label="Add to today" notify={notify} />
     </Tile>
-  )
-}
-
-function Round({ label, onClick, strong = false, children }: { label: string; onClick(): void; strong?: boolean; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className={`grid place-items-center rounded-full font-semibold transition-transform active:scale-90 ${
-        strong ? 'glow size-14 bg-text text-bg' : 'size-11 bg-current/10'
-      } ${focusRing}`}
-    >
-      {children}
-    </button>
   )
 }
 

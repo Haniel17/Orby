@@ -402,14 +402,14 @@ function GoalStat() {
   )
 }
 
-// Newest first, each with its change from the weigh-in before. Fourteen show until asked for all.
+// Newest first, each with its change from the weigh-in before. A week shows until asked for all.
 function History() {
   const { state, removeWeight } = useOrby()
   const all = state.weights ?? []
   const [more, setMore] = useState(false)
   if (all.length === 0) return null
   const rows = all.map((w, i) => ({ ...w, diff: i > 0 ? roundKg(w.kg - all[i - 1].kg) : undefined })).reverse()
-  const shown = more ? rows : rows.slice(0, 14)
+  const shown = more ? rows : rows.slice(0, 7)
   return (
     <section aria-labelledby="history-heading" className="rounded-card bg-surface p-5 md:p-6">
       <h2 id="history-heading" className="text-lg font-semibold text-text">
@@ -436,7 +436,7 @@ function History() {
           </li>
         ))}
       </ul>
-      {rows.length > 14 && (
+      {rows.length > 7 && (
         <button
           type="button"
           onClick={() => setMore(m => !m)}

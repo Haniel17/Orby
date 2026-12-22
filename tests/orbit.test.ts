@@ -13,6 +13,7 @@ import {
   nextMark,
   pathTo,
   readTo,
+  setTop,
   shelfOf,
   slip,
   weekNumbers,
@@ -136,5 +137,17 @@ describe('orbit', () => {
     const ok = save(o => logDay(o, D, () => ({ mood: 4 })))
     expect(readState(JSON.stringify(ok))).toEqual({ state: ok, recovered: false })
     expect(isOrbit({ ...EMPTY_ORBIT, days: { nope: {} } })).toBe(false)
+  })
+})
+
+describe('setTop', () => {
+  it('changes one line and keeps the others in their places', () => {
+    const d = setTop(2, { text: 'Third' })({ top: [{ text: 'First', done: true }] })
+    expect(d.top).toEqual([
+      { text: 'First', done: true },
+      { text: '', done: false },
+      { text: 'Third', done: false },
+    ])
+    expect(isOrbit(logDay(EMPTY_ORBIT, D, () => d))).toBe(true)
   })
 })

@@ -3,9 +3,53 @@
 import type { ReactNode } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import { focusRing } from '@/components/plans-screens'
-import { TEXT_MAX } from '@/lib/orbit'
+import { EMPTY_ORBIT, logDay, TEXT_MAX, type DayLog, type Orbit } from '@/lib/orbit'
+import { isoOf } from '@/lib/planner'
+import { useOrby } from '@/lib/store'
 
 export type Notify = (text: string, undo?: () => void) => void
+
+export interface Day {
+  o: Orbit
+  d: DayLog
+  today: Date
+  iso: string
+  change(f: (o: Orbit) => Orbit): void
+  log(patch: (d: DayLog) => DayLog): void
+  notify: Notify
+}
+
+export function useDay(today: Date, notify: Notify): Day {
+  const { state, changeOrbit } = useOrby()
+  const o = state.orbit ?? EMPTY_ORBIT
+  const iso = isoOf(today)
+  return { o, d: o.days[iso] ?? {}, today, iso, change: changeOrbit, log: p => changeOrbit(x => logDay(x, iso, p)), notify }
+}
+
+export function Round({
+  label,
+  onClick,
+  strong = false,
+  children,
+}: {
+  label: string
+  onClick(): void
+  strong?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`grid place-items-center rounded-full font-semibold transition-transform active:scale-90 ${
+        strong ? 'glow size-14 bg-text text-bg' : 'size-11 bg-current/10'
+      } ${focusRing}`}
+    >
+      {children}
+    </button>
+  )
+}
 
 export function Tile({
   id,

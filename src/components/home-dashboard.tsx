@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Avatar, flyFrom } from '@/components/avatar'
 import { OrbitMap } from '@/components/orbit-map'
+import { OrbitStrip } from '@/components/orbit-strip'
 import { useUndoToast } from '@/components/undo-toast'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
@@ -28,8 +29,7 @@ import { dailySpending, monthlyFlow, netWorthTrend } from '@/lib/cashflow'
 import { spendingAlerts } from '@/lib/alerts'
 import { CATEGORY_LABEL } from '@/lib/categories'
 import { formatINR, localToday, netWorth, netWorthInputs, nextPayday, periodStart, safeToSpend } from '@/lib/money'
-import { dayParts, dayScore } from '@/lib/orbit'
-import { isoOf, itemsOn } from '@/lib/planner'
+import { isoOf } from '@/lib/planner'
 import { shiftsBetween } from '@/lib/schedule'
 import { useOrby } from '@/lib/store'
 import { useLinger } from '@/lib/use-linger'
@@ -42,7 +42,6 @@ import { upcomingDues } from '@/lib/upcoming'
 const PASTELS = ['bg-pastel-1', 'bg-pastel-2', 'bg-pastel-3', 'bg-pastel-4']
 const TOP_CATEGORIES = 4
 const COMING_SHOWN = 4
-const DAY_SHOWN = 3
 const CHECKLIST_SHOWN = 4
 const FLOW_MONTHS = 6
 const FLOW_BAR_PX = 176
@@ -68,8 +67,8 @@ function greeting(hour: number): string {
   return 'Good evening'
 }
 
-// The overview: the money in four tiles, the idea map, then the day, the checklist and what is due. Everything else has
-// its own page. With Orbit off in Settings the map goes and the day comes from the planner.
+// The overview, top to bottom: the money in four tiles, the day in a row that scrolls sideways, the idea map, then the
+// checklist and what is due. Everything else has its own page. With Orbit off in Settings the day comes from the planner.
 export function HomeDashboard() {
   const { state } = useOrby()
   const { node, notify } = useUndoToast()
@@ -156,9 +155,8 @@ export function HomeDashboard() {
                 : `${moved > 0 ? 'Up' : 'Down'} ${formatINR(Math.round(Math.abs(moved) / 100) * 100)} in 30 days`
             }
             graph={<Trend values={trend} />}
-          >
-            <Amount paise={whole(nw.total)} />
-          </Tile>
+            amount={whole(nw.total)}
+          />
           <Tile
             href="/finance/budgets"
             label="Safe to spend"
@@ -166,9 +164,8 @@ export function HomeDashboard() {
             Icon={ShieldCheck}
             sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
             graph={<PeriodTrack total={periodDays} day={daily.length} />}
-          >
-            <Amount paise={whole(safe)} />
-          </Tile>
+            amount={whole(safe)}
+          />
           <Tile
             href="/finance/analytics"
             label="Spent since payday"
@@ -176,9 +173,8 @@ export function HomeDashboard() {
             Icon={ArrowUpRight}
             sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
             graph={<DayBars values={daily} />}
-          >
-            <Amount paise={whole(spent)} />
-          </Tile>
+            amount={whole(spent)}
+          />
           <Tile
             href="/finance/analytics"
             label="Kept this month"
@@ -186,18 +182,16 @@ export function HomeDashboard() {
             Icon={PiggyBank}
             sub={`${formatINR(month.income)} came in`}
             graph={<InAndOut months={months} />}
-          >
-            <span className={kept < 0 ? 'text-danger' : undefined}>
-              {kept < 0 ? '−' : ''}
-              <Amount paise={whole(Math.abs(kept))} />
-            </span>
-          </Tile>
+            amount={whole(kept)}
+            danger={kept < 0}
+          />
         </ul>
 
+        {orbit && <OrbitStrip now={now} today={today} notify={notify} />}
         {orbit && <OrbitMap notify={notify} />}
 
         <div className="grid gap-4 md:grid-cols-2 md:gap-5 md:max-lg:[&>*:first-child:nth-last-child(3)]:col-span-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
-          {orbit ? <DayCard now={now} today={today} /> : on('planner') && <TodayCard today={today} />}
+          {!orbit && on('planner') && <TodayCard today={today} />}
           {on('tasks') && <ChecklistCard now={localNow(now)} />}
           <ComingUpCard today={today} />
         </div>
@@ -208,7 +202,7 @@ export function HomeDashboard() {
 }
 
 // Whole rupees, so a tile shows the full amount on a small phone; Finance has the paise.
-const whole = (paise: number) => Math.floor(paise / 100) * 100
+const whole = (paise: number) => Math.trunc(paise / 100) * 100 || 0 // never minus zero
 
 // One figure on a pastel card that opens the page behind it; it lifts a little under the pointer. The icon shows from
 // 640px, where the label has room beside it.
@@ -219,7 +213,8 @@ function Tile({
   Icon,
   sub,
   graph,
-  children,
+  amount,
+  danger = false,
 }: {
   href: string
   label: string
@@ -227,7 +222,8 @@ function Tile({
   Icon: LucideIcon
   sub: string
   graph: ReactNode
-  children: ReactNode
+  amount: number
+  danger?: boolean
 }) {
   return (
     <li className="min-w-0">
@@ -241,7 +237,15 @@ function Tile({
             <Icon className="size-3.5" />
           </span>
         </span>
-        <span className="truncate text-2xl font-bold tracking-tight tabular-nums md:text-3xl">{children}</span>
+        {/* A long amount gets smaller type rather than being cut off: a digit is about 0.62 of its height wide. */}
+        <span className="@container flex h-8 items-center md:h-9">
+          <span
+            className={`text-[min(1.5rem,var(--fit))] font-bold tracking-tight whitespace-nowrap tabular-nums md:text-[min(1.875rem,var(--fit))] ${danger ? 'text-danger' : ''}`}
+            style={{ '--fit': `${100 / (formatINR(amount).length * 0.62)}cqi` } as CSSProperties}
+          >
+            <Amount paise={amount} />
+          </span>
+        </span>
         <span aria-hidden="true" className="block h-12 md:h-14">
           {graph}
         </span>
@@ -294,8 +298,8 @@ function PeriodTrack({ total, day }: { total: number; day: number }) {
   const at = total <= 1 ? 100 : ((day - 1) / (total - 1)) * 100
   return (
     <span className="flex size-full flex-col justify-end gap-2">
-      <span className="flex justify-between text-[11px] font-semibold tabular-nums">
-        <span className="opacity-70">
+      <span className="flex justify-between gap-2 text-[11px] font-semibold whitespace-nowrap tabular-nums">
+        <span className="opacity-70 max-[359px]:hidden">
           Day {day} of {total}
         </span>
         <span>{total - day === 0 ? 'Payday tomorrow' : `${total - day + 1} days left`}</span>
@@ -354,79 +358,6 @@ function InAndOut({ months }: { months: { key: string; income: number; spent: nu
         </span>
       ))}
     </span>
-  )
-}
-
-// The day in one card: how much of it is done, the first things left and what is next on the clock. Opens Orbit.
-function DayCard({ now, today }: { now: Date; today: Date }) {
-  const { state } = useOrby()
-  const iso = isoOf(today)
-  const score = dayScore(state, iso)
-  const left = dayParts(state, iso)
-    .filter(p => p.value < 1)
-    .slice(0, DAY_SHOWN)
-  const next = moduleOn(state.modules, 'planner')
-    ? itemsOn(state, today).find(i => i.start && i.start >= localNow(now).slice(11, 16) && !i.done)
-    : undefined
-  return (
-    <Link
-      href="/orbit"
-      className={`flex min-w-0 flex-col justify-between gap-5 rounded-card bg-linear-to-br from-header-from to-header-to p-5 text-on-header transition-transform active:scale-[0.99] ${focusRing}`}
-    >
-      <span className="flex items-center justify-between gap-3">
-        <span className="min-w-0">
-          <span className="block text-lg font-semibold">Your day</span>
-          <span className="block truncate text-sm opacity-80">{dayFmt.format(today)}</span>
-        </span>
-        <span className="relative grid size-18 shrink-0 place-items-center">
-          <svg viewBox="0 0 72 72" className="absolute inset-0 -rotate-90" aria-hidden="true">
-            <circle cx="36" cy="36" r="32" fill="none" stroke="currentColor" strokeOpacity="0.16" strokeWidth="5" />
-            <circle
-              cx="36"
-              cy="36"
-              r="32"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="5"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray="100"
-              strokeDashoffset={100 - score}
-              strokeOpacity={score ? 1 : 0}
-              className="ring-fill"
-            />
-          </svg>
-          <span className="text-lg font-bold tabular-nums">{score}%</span>
-        </span>
-      </span>
-      {left.length > 0 ? (
-        <span className="flex flex-col gap-3">
-          {left.map(p => (
-            <span key={p.key} className="flex items-center gap-3 text-sm font-medium">
-              <span className="w-24 shrink-0 truncate">{p.label}</span>
-              <span className="h-2 flex-1 overflow-hidden rounded-pill bg-on-header/15">
-                <span className="tile-grow-x block h-full rounded-pill bg-on-header" style={{ width: `${p.value * 100}%` }} />
-              </span>
-              <span className="w-9 shrink-0 text-right tabular-nums opacity-80">{Math.round(p.value * 100)}%</span>
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="text-sm font-medium">Everything done today.</span>
-      )}
-      <span className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-sm font-medium">
-          {next ? (
-            <>
-              Next up: <span translate="no">{next.title}</span> at {next.start}
-            </>
-          ) : (
-            'Nothing else on the clock today.'
-          )}
-        </span>
-        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-      </span>
-    </Link>
   )
 }
 

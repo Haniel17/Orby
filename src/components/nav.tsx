@@ -11,7 +11,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   ChartLine,
-  Clock,
   Gauge,
   Gift,
   House,
@@ -22,6 +21,7 @@ import {
   Repeat,
   Settings,
   Target,
+  Trophy,
   Wallet,
   X,
   type LucideIcon,
@@ -48,6 +48,7 @@ const MORE: Item[] = [
   { href: '/tasks', label: 'Tasks', Icon: ListChecks, module: 'tasks' },
   { href: '/fitness', label: 'Fitness', Icon: Activity, module: 'fitness' },
   { href: '/wishlist', label: 'Wishlist', Icon: Gift, module: 'wishlist' },
+  { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/menu', label: 'Settings', Icon: Settings },
 ]
 
@@ -363,6 +364,7 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     { href: '/finance?add=income', label: 'Add income', Icon: ArrowDownLeft },
     { href: '/finance?add=transfer', label: 'Transfer', Icon: ArrowLeftRight },
     ...(on('orbit') ? [{ href: '/orbit', label: 'Orbit', Icon: Orbit, detail: 'Your day' }] : []),
+    { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
     ...(on('tasks')
       ? [
           {
@@ -381,7 +383,6 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       label: s.label,
       Icon: FINANCE_ICON[s.href],
     })),
-    ...(on('work') ? [{ href: '/menu#work-schedule', label: 'Work schedule', Icon: Clock }] : []),
     { href: '/menu', label: 'Settings', Icon: Settings },
   ]
 

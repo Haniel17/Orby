@@ -8,9 +8,11 @@ import { useUndoToast } from '@/components/undo-toast'
 import { localToday } from '@/lib/money'
 
 const VIEWS = ['Today', 'Life', 'Year'] as const
+// The parts that are not on Today.
+const LIFE = ['read', 'vision', 'tree', 'breathe', 'since', 'word', 'ahead']
+const YEAR = ['wheel', 'year']
 
 // The day in full: its ring, garden, habits and care, with the slower things on Life. The idea map is on Home.
-
 export function OrbitScreen() {
   const [view, setView] = useState<(typeof VIEWS)[number]>('Today')
   const { node, notify } = useUndoToast()
@@ -21,11 +23,17 @@ export function OrbitScreen() {
     return () => clearInterval(id)
   }, [])
   const today = localToday(now)
-  // Reading is on Life, so its planet opens that view first and then goes to it.
+  // Opens the view a part is on, then goes to it: from the day ring's planets, and from links such as /orbit#orbit-read.
   const goTo = (key: string) => {
-    if (key === 'read') setView('Life')
+    setView(LIFE.includes(key) ? 'Life' : YEAR.includes(key) ? 'Year' : 'Today')
     requestAnimationFrame(() => document.getElementById(`orbit-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+  useEffect(() => {
+    const key = /^#orbit-(\w+)$/.exec(location.hash)?.[1]
+    if (!key) return
+    const id = requestAnimationFrame(() => goTo(key))
+    return () => cancelAnimationFrame(id)
+  }, [])
   const tab = `relative z-10 grid h-11 place-items-center rounded-pill text-sm font-semibold transition-colors ${focusRing}`
 
   return (

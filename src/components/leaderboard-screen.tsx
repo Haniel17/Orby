@@ -454,6 +454,10 @@ function JoinCard({
 
 function Ways({ me }: { me: Me | null }) {
   const today = Object.values(me?.today ?? {}).reduce<number>((a, b) => a + (b ?? 0), 0)
+  const earnedAll = (kind: (typeof WAYS)[number]['kind']) =>
+    (me?.today[kind] ?? 0) >= POINTS[kind] * (kind in CAPS ? CAPS[kind as keyof typeof CAPS] : 1)
+  // What can still be earned today comes first.
+  const ways = [...WAYS].sort((a, b) => Number(earnedAll(a.kind)) - Number(earnedAll(b.kind)))
   return (
     <section aria-labelledby="ways-heading" className={card}>
       <div className="flex items-baseline justify-between gap-3">
@@ -463,10 +467,9 @@ function Ways({ me }: { me: Me | null }) {
         {me && <p className="text-sm text-muted">{pts(today)} today</p>}
       </div>
       <ul className="-mx-2 mt-2 flex flex-col">
-        {WAYS.map(w => {
+        {ways.map(w => {
           const Icon = ICON[w.kind]
-          const got = me?.today[w.kind] ?? 0
-          const done = got >= POINTS[w.kind] * (w.kind in CAPS ? CAPS[w.kind as keyof typeof CAPS] : 1)
+          const done = earnedAll(w.kind)
           return (
             <li key={w.kind}>
               <Link

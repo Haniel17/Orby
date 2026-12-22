@@ -53,6 +53,7 @@ export const PAGES_GOAL = 20
 export const MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great']
 export const ENERGY = ['Empty', 'Low', 'Steady', 'High', 'Buzzing']
 export const AREAS = ['Body', 'Mind', 'Work', 'Money', 'Love', 'Family', 'Fun', 'Growth']
+export const TOP = ['The one thing', 'Then this', 'And this']
 export const TEXT_MAX = 120
 export const LINE_MAX = 280
 export const HABITS_MAX = 12
@@ -156,6 +157,13 @@ export function daysToFinish(o: Orbit, book: Book, today: Date): number | null {
 
 export type Sky = 'dawn' | 'day' | 'dusk' | 'night'
 export const skyAt = (hour: number): Sky => (hour < 5 ? 'night' : hour < 8 ? 'dawn' : hour < 17 ? 'day' : hour < 20 ? 'dusk' : 'night')
+
+// Changes one line of the Top 3, keeping the other two in their places.
+export const setTop =
+  (i: number, patch: Partial<{ text: string; done: boolean }>) =>
+  (d: DayLog): DayLog => ({
+    top: TOP.map((_, k) => ({ ...(d.top?.[k] ?? { text: '', done: false }), ...(k === i ? patch : {}) })),
+  })
 
 export interface Part {
   key: 'top' | 'plan' | 'habits' | 'water' | 'sleep' | 'move' | 'read' | 'check' | 'line'
