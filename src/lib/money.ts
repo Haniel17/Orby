@@ -205,7 +205,8 @@ export function safeToSpend(i: {
   today: Date
   payday: number
 }): number {
-  const balance = sum(i.accounts.map(a => accountBalance(a, i.txns)))
+  // A card below its minimum lowers the total by the shortfall, since that has to be topped up.
+  const balance = sum(i.accounts.map(a => accountBalance(a, i.txns) - (a.minBalance ?? 0)))
   // Each unpaid occurrence in this period is reserved once; a paid one has already left an account.
   const unpaid = sum(
     i.commitments.map(c => c.amount * periodOccurrences(c.dueDay, i.today, i.payday).filter(o => c.paid[o.month] === undefined).length),

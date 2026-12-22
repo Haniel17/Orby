@@ -128,6 +128,7 @@ export type OrbyAction =
   | { type: 'addFd'; id: string; today: string; entry: FdInput }
   | { type: 'addAccount'; id: string; entry: AccountInput }
   | { type: 'removeAccount'; id: string }
+  | { type: 'setMinBalance'; id: string; amount: number }
   | { type: 'setBudget'; category: Category; amount: number }
   | { type: 'addGoal'; id: string; today: string; entry: GoalInput }
   | { type: 'moveGoalMoney'; id: string; amount: number }
@@ -418,6 +419,13 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
     case 'removeAccount':
       // Its past entries stay, so spending history and the other side of each transfer are unchanged.
       return { ...state, accounts: state.accounts.filter(a => a.id !== action.id) }
+    case 'setMinBalance':
+      // 0 clears it.
+      if (!Number.isSafeInteger(action.amount) || action.amount < 0) return state
+      return {
+        ...state,
+        accounts: state.accounts.map(a => (a.id === action.id ? { ...a, minBalance: action.amount || undefined } : a)),
+      }
     case 'setBudget': {
       // 0 clears the limit.
       if (!BUDGET_CATEGORIES.includes(action.category) || !Number.isSafeInteger(action.amount) || action.amount < 0) return state
@@ -618,6 +626,7 @@ export interface OrbyApi {
   addFd(i: FdInput): void
   addAccount(i: AccountInput): void
   removeAccount(id: string): void
+  setMinBalance(id: string, amount: number): void
   setBudget(category: Category, amount: number): void
   addGoal(i: GoalInput): void
   moveGoalMoney(id: string, amount: number): void
@@ -1066,6 +1075,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             addFd: i => dispatch({ type: 'addFd', id: newId(), today: todayISO(), entry: i }),
             addAccount: i => dispatch({ type: 'addAccount', id: newId(), entry: i }),
             removeAccount: id => dispatch({ type: 'removeAccount', id }),
+            setMinBalance: (id, amount) => dispatch({ type: 'setMinBalance', id, amount }),
             setBudget: (category, amount) => dispatch({ type: 'setBudget', category, amount }),
             addGoal: i => dispatch({ type: 'addGoal', id: newId(), today: todayISO(), entry: i }),
             moveGoalMoney: (id, amount) => dispatch({ type: 'moveGoalMoney', id, amount }),

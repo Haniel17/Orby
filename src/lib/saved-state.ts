@@ -56,7 +56,12 @@ const HOLDING_KINDS = ['in-stock', 'us-stock', 'mutual-fund']
 const DEBT_KINDS = ['loan', 'credit-card', 'emi']
 
 const isAccount = (a: unknown) =>
-  isObj(a) && isStr(a.id) && isStr(a.nickname) && isNum(a.openingBalance) && (a.bank === undefined || isStr(a.bank))
+  isObj(a) &&
+  isStr(a.id) &&
+  isStr(a.nickname) &&
+  isNum(a.openingBalance) &&
+  (a.minBalance === undefined || isPaise(a.minBalance)) &&
+  (a.bank === undefined || isStr(a.bank))
 // A stored wish passes the same checks as a typed one, and its link must already be in safe form.
 const isWish = (w: unknown) =>
   isObj(w) &&

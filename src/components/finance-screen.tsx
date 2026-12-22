@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -52,6 +52,7 @@ import {
   nextOccurrence,
   nextPayday,
   periodOccurrences,
+  parseRupees,
   periodStart,
   wouldOverdraw,
   type Occurrence,
@@ -368,7 +369,7 @@ function CardActionSheet({
   hidden,
   onClose,
 }: {
-  account: { id: string; nickname: string; last4?: string; balance: number } | null
+  account: { id: string; nickname: string; last4?: string; balance: number; minBalance?: number } | null
   hidden: boolean
   onClose: () => void
 }) {
@@ -455,6 +456,7 @@ function CardActionSheet({
               </li>
             ))}
           </ul>
+          <MinBalance key={shown.id} id={shown.id} amount={shown.minBalance ?? 0} />
           {confirming ? (
             <div role="group" aria-labelledby="remove-card-title" className="sheet-confirm rounded-2xl bg-danger/10 p-4">
               <p id="remove-card-title" className="font-semibold">
@@ -495,6 +497,82 @@ function CardActionSheet({
         </div>
       )}
     </dialog>
+  )
+}
+
+// The amount the user always keeps on a card. Safe to spend on Home leaves it out.
+function MinBalance({ id, amount }: { id: string; amount: number }) {
+  const { setMinBalance } = useOrby()
+  const [text, setText] = useState<string | null>(null) // null while not editing
+  const [error, setError] = useState('')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const p = text?.trim() ? parseRupees(text, true) : { ok: true as const, paise: 0 }
+    if (!p.ok) return setError(p.error)
+    setMinBalance(id, p.paise)
+    setText(null)
+  }
+  if (text === null)
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-4">
+        <div className="min-w-0">
+          <p className="font-semibold">Minimum balance</p>
+          <p className="text-sm text-muted">
+            {amount > 0 ? `${formatINR(amount)} kept out of Safe to spend` : 'Keep some out of Safe to spend'}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label={amount > 0 ? 'Change minimum balance' : 'Set minimum balance'}
+          onClick={() => {
+            setError('')
+            setText(amount > 0 ? String(amount / 100) : '')
+          }}
+          className={`min-h-11 shrink-0 rounded-pill bg-surface px-4 text-sm font-semibold ${cardFocus}`}
+        >
+          {amount > 0 ? 'Change' : 'Set'}
+        </button>
+      </div>
+    )
+  return (
+    <form onSubmit={submit} noValidate className="sheet-confirm flex flex-col gap-2 rounded-2xl bg-surface-2 p-4">
+      <label htmlFor="min-balance" className="font-semibold">
+        Minimum balance
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="min-balance"
+          autoFocus
+          value={text}
+          onChange={e => setText(e.target.value)}
+          inputMode="decimal"
+          placeholder="₹1,000"
+          aria-invalid={error !== ''}
+          aria-describedby={error ? 'min-balance-error' : 'min-balance-hint'}
+          className={`w-full min-w-0 rounded-2xl bg-surface px-4 py-2.5 text-base text-text placeholder:text-muted ${cardFocus}`}
+        />
+        <button type="submit" className={`min-h-11 shrink-0 rounded-pill bg-text px-4 text-sm font-semibold text-bg ${cardFocus}`}>
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={() => setText(null)}
+          aria-label="Cancel"
+          className={`grid size-11 shrink-0 place-items-center rounded-full bg-surface ${cardFocus}`}
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      {error ? (
+        <p id="min-balance-error" role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : (
+        <p id="min-balance-hint" className="text-sm text-muted">
+          Leave it empty for no minimum.
+        </p>
+      )}
+    </form>
   )
 }
 

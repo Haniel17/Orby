@@ -199,6 +199,12 @@ describe('safeToSpend', () => {
     ).toBe(366000)
   })
 
+  it('leaves out each card’s minimum balance, and the shortfall of a card below it', () => {
+    const base = { txns: [], commitments: [], debts: [], savings: { mode: 'amount' as const, value: 0 }, salary: 0, today, payday: 1 }
+    expect(safeToSpend({ ...base, accounts: [{ ...bank('a1', 500000), minBalance: 100000 }, bank('a2', 20000)] })).toBe(420000)
+    expect(safeToSpend({ ...base, accounts: [bank('a1', 500000), { ...bank('a2', 20000), minBalance: 50000 }] })).toBe(470000)
+  })
+
   it('sets aside a percentage of salary, rounded to whole paise', () => {
     // 10% of 100001 is 10000.1 paise, rounded to 10000.
     expect(

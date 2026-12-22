@@ -55,6 +55,15 @@ describe('adding a card', () => {
     expect(orbyReducer(s, { type: 'addAccount', id: 'x', entry: { ...ok, last4: '12' } })).toBe(s)
   })
 
+  it('sets, saves and clears a minimum balance on one card, and refuses a bad amount', () => {
+    const s = sampleState(FIXED)
+    const set = orbyReducer(s, { type: 'setMinBalance', id: 'acc-hdfc', amount: 1000000 })
+    expect(set.accounts.map(a => a.minBalance)).toEqual([1000000, undefined, undefined])
+    expect(readState(JSON.stringify(set)).state.accounts[0].minBalance).toBe(1000000)
+    expect(orbyReducer(set, { type: 'setMinBalance', id: 'acc-hdfc', amount: 0 }).accounts[0].minBalance).toBeUndefined()
+    expect(orbyReducer(s, { type: 'setMinBalance', id: 'acc-hdfc', amount: -1 })).toBe(s)
+  })
+
   it('removes a holding added by hand, but never a Groww one', () => {
     const s = sampleState(FIXED)
     const removed = orbyReducer(s, { type: 'removeHolding', id: 'h-aapl' })

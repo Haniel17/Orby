@@ -8,6 +8,7 @@ export interface Account {
   bank?: string // IFSC prefix from banks.ts, for the bank's logo and name
   kind: 'bank' | 'cash'
   openingBalance: number
+  minBalance?: number // paise the user keeps in it, left out of safe to spend; absent when none
 }
 
 // A savings goal: money the user has set aside towards a target, tracked here rather than moved between accounts.
