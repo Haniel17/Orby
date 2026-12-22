@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test'
-import { sampleState } from '../src/lib/sample-data'
+import { expect, test, type BrowserContext } from '@playwright/test'
+import { Client } from 'pg'
+import { sampleState, type OrbyState } from '../src/lib/sample-data'
+import { makePatch } from '../src/lib/state-patch'
+import { DATABASE_URL } from './database'
 import { account, json, signUp } from './person'
 
 // The server's promises, with no page involved, so one browser is enough.
@@ -44,4 +47,89 @@ test('one person never sees another’s account', async ({ browser }) => {
   await signUp(a, { ...sampleState(), profile: { name: 'First' } })
   await signUp(b, { ...sampleState(), profile: { name: 'Second' } })
   expect([(await account(a)).state.profile.name, (await account(b)).state.profile.name]).toEqual(['First', 'Second'])
+})
+
+const picture = (c: string) => `data:image/png;base64,${c.repeat(400)}`
+// What the app sends: only the difference between two copies.
+const sendChange = (context: BrowserContext, from: OrbyState, to: OrbyState, revision: number, save: string) =>
+  context.request.put('/api/state', {
+    headers: json({ 'X-Orby-Revision': String(revision), 'X-Orby-Save': save }),
+    data: JSON.stringify(makePatch(from, to)),
+  })
+async function query(sql: string, values: unknown[]) {
+  const db = new Client({ connectionString: DATABASE_URL })
+  await db.connect()
+  try {
+    return (await db.query(sql, values)).rows
+  } finally {
+    await db.end()
+  }
+}
+const userId = async (context: BrowserContext) => (await (await context.request.get('/api/auth/get-session')).json()).user.id as string
+const kept = async (id: string) =>
+  (
+    await query(
+      `select s."state" ? 'txns' as "whole", s."state"::text like '%data:image%' as "inline",
+         (select count(*)::int from "orby_txn" where "userId" = $1) as "txns",
+         (select count(*)::int from "orby_photo" where "userId" = $1) as "photos" from "orby_state" s where "userId" = $1`,
+      [id],
+    )
+  )[0]
+
+test('a change is saved on its own, counts once, and never hides one from another device', async ({ context }) => {
+  await signUp(context)
+  const a = (await account(context)).state
+  const b = { ...a, txns: [...a.txns.slice(1), { ...a.txns[0], id: 'mine', amount: 777 }], payday: 9 }
+  expect((await sendChange(context, a, b, 1, 'one')).status()).toBe(200)
+  expect((await account(context)).state).toEqual(b)
+  // Sent again, because the answer was lost.
+  const again = await sendChange(context, a, b, 1, 'one')
+  expect([again.status(), (await again.json()).revision]).toEqual([200, 2])
+  // The same change from another device that has not seen this one is still a clash, and gets the newer copy.
+  const other = await sendChange(context, a, b, 1, 'two')
+  expect(other.status()).toBe(409)
+  expect((await other.json()).state).toEqual(b)
+  // Nothing that breaks the data gets in as a change.
+  for (const patch of [
+    { patch: { payday: 99 }, put: [], drop: [] },
+    { patch: { accounts: null }, put: [], drop: [] },
+    { patch: {}, put: [{ id: 'x' }], drop: [] },
+  ])
+    expect((await context.request.put('/api/state', { headers: json({ 'X-Orby-Revision': '2' }), data: patch })).status()).toBe(400)
+  expect(await account(context)).toEqual({ state: b, revision: 2 })
+  expect(await (await context.request.get('/api/state?since=2')).json()).toEqual({ revision: 2 })
+})
+
+test('pictures are kept once and go when they are taken down', async ({ context }) => {
+  const start: OrbyState = { ...sampleState(), profile: { name: 'Asha', photo: picture('A') } }
+  await signUp(context, start)
+  const id = await userId(context)
+  const a = (await account(context)).state
+  expect(a.profile.photo).toBe(picture('A'))
+  const pics = [
+    { id: '1', text: 'Goa', src: picture('B') },
+    { id: '2', text: '', src: picture('A') },
+  ]
+  const b: OrbyState = { ...a, orbit: { days: {}, habits: [], since: [], ideas: [], pics } as unknown as OrbyState['orbit'] }
+  expect((await sendChange(context, a, b, 1, 'b')).status()).toBe(200)
+  expect((await account(context)).state).toEqual(b)
+  expect(await kept(id)).toEqual({ whole: false, inline: false, txns: a.txns.length, photos: 2 })
+  const c: OrbyState = { ...b, profile: { name: 'Asha' }, orbit: { ...b.orbit!, pics: [pics[0]] } }
+  expect((await sendChange(context, b, c, 2, 'c')).status()).toBe(200)
+  expect((await account(context)).state).toEqual(c)
+  expect((await kept(id)).photos).toBe(1)
+})
+
+test('an account saved before, or by an older release, stays whole and moves over on its next save', async ({ context }) => {
+  await signUp(context)
+  const id = await userId(context)
+  const old: OrbyState = { ...(await account(context)).state, profile: { name: 'Old', photo: picture('C') } }
+  old.txns = old.txns.slice(3)
+  // As an older release writes it: everything in one record, whatever the other tables hold.
+  await query(`update "orby_state" set "state" = $2, "revision" = 5 where "userId" = $1`, [id, JSON.stringify(old)])
+  expect(await account(context)).toEqual({ state: old, revision: 5 })
+  const next = { ...old, payday: 12 }
+  expect((await sendChange(context, old, next, 5, 'n')).status()).toBe(200)
+  expect((await account(context)).state).toEqual(next)
+  expect(await kept(id)).toEqual({ whole: false, inline: false, txns: old.txns.length, photos: 1 })
 })

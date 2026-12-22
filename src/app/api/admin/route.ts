@@ -27,10 +27,12 @@ const USERS = `
     (select array_agg(distinct x."userAgent") from (select s."userAgent" from "session" s where s."userId" = u."id"
       order by s."updatedAt" desc limit 10) x) as "agents",
     (select array_agg(distinct a."providerId") from "account" a where a."userId" = u."id") as "providers",
-    o."revision", o."updatedAt" as "savedAt", pg_column_size(o."state") as "bytes",
+    o."revision", o."updatedAt" as "savedAt", pg_column_size(o."state")
+      + (select coalesce(sum(pg_column_size(x."txn")), 0) from "orby_txn" x where x."userId" = u."id")
+      + (select coalesce(sum(pg_column_size(x."data")), 0) from "orby_photo" x where x."userId" = u."id") as "bytes",
     o."state"->'modules' as "modules", o."state"->>'theme' as "theme",
     jsonb_array_length(coalesce(o."state"->'accounts', '[]')) as "accounts",
-    jsonb_array_length(coalesce(o."state"->'txns', '[]')) as "txns",
+    coalesce(jsonb_array_length(o."state"->'txns'), (select count(*) from "orby_txn" x where x."userId" = u."id")) as "txns",
     jsonb_array_length(coalesce(o."state"->'commitments', '[]')) as "commitments",
     jsonb_array_length(coalesce(o."state"->'debts', '[]')) as "debts",
     jsonb_array_length(coalesce(o."state"->'holdings', '[]')) as "holdings",

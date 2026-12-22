@@ -97,8 +97,9 @@ export const rateLimit = pgTable('rateLimit', {
   lastRequest: bigint({ mode: 'number' }).notNull(),
 })
 
-// Each person's whole Orby state (the same JSON the app keeps on the device), checked by src/lib/saved-state.ts
-// before it is written. Deleting the user deletes it, and everything below.
+// Each person's Orby state (the JSON the app keeps on the device), checked by src/lib/saved-state.ts before it is
+// written. Its transactions and pictures are in the two tables after it; src/lib/state-db.ts takes it apart and puts it
+// together. `saveId` names the last save, so one sent twice counts once. Deleting the user deletes it, and everything below.
 export const orbyState = pgTable(
   'orby_state',
   {
@@ -106,9 +107,22 @@ export const orbyState = pgTable(
     state: jsonb().notNull(),
     updatedAt: made(),
     revision: bigint({ mode: 'number' }).notNull().default(1),
+    saveId: text(),
   },
   t => [foreignKey({ name: 'orby_state_userId_fkey', columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade')],
 )
+
+// `n` is the transaction's place in the person's list, from 1.
+export const orbyTxn = pgTable('orby_txn', { userId: text().notNull(), n: integer().notNull(), txn: jsonb().notNull() }, t => [
+  primaryKey({ name: 'orby_txn_pkey', columns: [t.userId, t.n] }),
+  foreignKey({ name: 'orby_txn_userId_fkey', columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
+// `id` is the SHA-256 of `data`, a small picture as a data URL (src/lib/photo.ts).
+export const orbyPhoto = pgTable('orby_photo', { userId: text().notNull(), id: text().notNull(), data: text().notNull() }, t => [
+  primaryKey({ name: 'orby_photo_pkey', columns: [t.userId, t.id] }),
+  foreignKey({ name: 'orby_photo_userId_fkey', columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
 
 // Trail, the daily puzzle (src/app/api/trail/route.ts): when each person started each day's puzzle and how long they
 // took to solve it (null until solved).

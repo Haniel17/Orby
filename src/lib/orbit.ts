@@ -63,7 +63,7 @@ const LIMITS = { water: 30, sleep: 24, move: 1440, pages: 2000, breathe: 600 }
 export const BOOKS_MAX = 300
 export const PAGES_MAX = 9999
 export const PICS_MAX = 6
-export const PIC_CHARS = 130_000 // a picture as text; every save carries the board, so it stays small
+export const PIC_CHARS = 130_000 // a picture as text; opening Orby loads the whole board, so it stays small
 
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)

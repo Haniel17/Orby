@@ -5,6 +5,7 @@ import { purgeDeletedAccounts } from '@/lib/privacy'
 import { dueMails } from '@/lib/reminders'
 import { report } from '@/lib/report'
 import { readState } from '@/lib/saved-state'
+import { TXNS, wholeState } from '@/lib/state-db'
 
 // Called every 15 minutes by the Vercel schedule in vercel.json, with the CRON_SECRET; anyone else gets 401.
 // Sends each verified person the reminder emails due for them (lib/reminders.ts), each one once.
@@ -29,14 +30,14 @@ export async function GET(request: Request) {
 
   // shortcut: reads every verified account on each run; fine for thousands, store next-due times past ~10k accounts.
   const { rows } = await db.query(
-    `select s."userId", s."state", u."email",
+    `select s."userId", s."state", ${TXNS}, u."email",
        (select count(*) from "orby_email_sent" e where e."userId" = s."userId" and e."sentAt" > now() - interval '1 day') as "today"
      from "orby_state" s join "user" u on u."id" = s."userId" where u."emailVerified"`,
   )
   let sent = 0
   let failed = 0
   for (const row of rows) {
-    const read = readState(JSON.stringify(row.state))
+    const read = readState(JSON.stringify(wholeState(row)))
     if (read.recovered) continue
     let left = DAILY_CAP - Number(row.today)
     for (const mail of dueMails(read.state, now, site)) {

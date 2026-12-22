@@ -42,6 +42,7 @@ import { scheduleError } from './schedule'
 import { checkAccountInput, toAccount, type AccountInput } from './accounts'
 import { BUDGET_CATEGORIES, checkGoalInput, moveGoalMoney, toGoal, type GoalInput } from './goals'
 import { isDate, isLock, KEY, keepUnreadableBackup, PHOTO, readState, REVISION_KEY, UNSENT_KEY, validMoney } from './saved-state'
+import { makePatch } from './state-patch'
 import type { Category, Holding, SchedulePattern, Transaction } from './types'
 import type { GrowwSnapshot } from './groww'
 import { checkSubscription, toSubscription, type SubscriptionInput } from './subscriptions'
@@ -769,23 +770,26 @@ function fetchGroww(refresh: boolean): Promise<GrowwFeed> {
 }
 
 type AccountState =
-  { kind: 'saved'; state: OrbyState; revision: number } | { kind: 'empty'; name: string } | { kind: 'signed-out' } | { kind: 'offline' }
+  | { kind: 'saved'; state: OrbyState; raw: unknown; revision: number }
+  | { kind: 'empty'; name: string }
+  | { kind: 'signed-out' }
+  | { kind: 'offline' }
 
 // The account's copy as Orby data, with the same checks and upgrades as data read from the device.
 function readAccountCopy(body: { state?: unknown; revision?: unknown; name?: unknown }): AccountState {
   if (body.state === null || body.state === undefined)
     return { kind: 'empty', name: typeof body.name === 'string' ? body.name.trim().slice(0, 60) : '' }
   const read = readState(JSON.stringify(body.state))
-  return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state, revision: Number(body.revision) || 0 }
+  return read.recovered ? { kind: 'offline' } : { kind: 'saved', state: read.state, raw: body.state, revision: Number(body.revision) || 0 }
 }
 
 // A phone's connection can hang without failing, so an answer that takes too long counts as none (connect asks again).
 const ANSWER_MS = 8000
 const RETRY_MS = 10_000
 const SAVE_MS = 20_000
-async function fetchAccountState(): Promise<AccountState> {
+async function fetchAccountState(since = 0): Promise<AccountState> {
   try {
-    const res = await fetch('/api/state', { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MS) })
+    const res = await fetch(`/api/state?since=${since}`, { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MS) })
     if (res.status === 401) return { kind: 'signed-out' }
     if (!res.ok) return { kind: 'offline' }
     return readAccountCopy(await res.json())
@@ -843,6 +847,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   const synced = useRef(false)
   // The account revision this device's data is based on; a save is refused if the account has moved on since.
   const revision = useRef(0)
+  // The account's own copy at that revision. A save sends only what differs from it; null sends everything.
+  const confirmed = useRef<unknown>(null)
   // Set when the state shown came from the account itself, so it is not sent straight back.
   const skipPush = useRef(false)
   // The save waiting for its debounce, as the exact text to send.
@@ -852,8 +858,9 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   const [replaced, setReplaced] = useReducer((_: boolean, next: boolean) => next, false)
 
   // Shows the account's copy without echoing it back as a save.
-  const adopt = useCallback((account: { state: OrbyState; revision: number }) => {
+  const adopt = useCallback((account: { state: OrbyState; raw: unknown; revision: number }) => {
     revision.current = account.revision
+    confirmed.current = account.raw
     rememberRevision(account.revision)
     skipPush.current = true
     dispatch({ type: 'hydrate', state: account.state })
@@ -864,17 +871,20 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   const queue = useRef<Promise<void>>(Promise.resolve())
   // A save that got no answer may still have arrived. It is sent again as it was before anything newer, and the account
   // recognises it, so the newer change is never mistaken for one from another device.
-  const unsure = useRef<string | null>(null)
+  const unsure = useRef<{ text: string; id: string } | null>(null)
   const send = useCallback(
     async (keepalive: boolean) => {
       while (synced.current) {
-        const body = unsure.current ?? pending.current
-        if (body === null) return
-        if (body === pending.current) pending.current = null
+        const save = unsure.current ?? (pending.current === null ? null : { text: pending.current, id: newId() })
+        if (save === null) return
+        if (save.text === pending.current) pending.current = null
+        const whole: unknown = JSON.parse(save.text)
+        const patch = makePatch(confirmed.current, whole)
+        const body = patch ? JSON.stringify(patch) : save.text
         try {
           const res = await fetch('/api/state', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'X-Orby-Revision': String(revision.current) },
+            headers: { 'Content-Type': 'application/json', 'X-Orby-Revision': String(revision.current), 'X-Orby-Save': save.id },
             body,
             keepalive: keepalive && body.length < KEEPALIVE_MAX,
             signal: AbortSignal.timeout(SAVE_MS),
@@ -887,13 +897,17 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
           unsure.current = null
           if (res.ok) {
             revision.current = Number(answer.revision) || revision.current
+            confirmed.current = whole
             rememberRevision(revision.current)
             markUnsent(pending.current === null ? null : revision.current)
             setSyncError(false)
             continue // anything that changed meanwhile goes next
           }
           const newer = res.status === 409 ? readAccountCopy(answer) : null
-          if (newer?.kind !== 'saved') return setSyncError(true)
+          if (newer?.kind !== 'saved') {
+            confirmed.current = null // refused: the next save sends everything, in case the change could not be applied
+            return setSyncError(true)
+          }
           // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
           pending.current = null
           markUnsent(null)
@@ -902,8 +916,8 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
           return setSyncError(false)
         } catch {
           // No answer: kept waiting, and tried again below until it gets through.
-          unsure.current = body
-          pending.current ??= body
+          unsure.current = save
+          pending.current ??= save.text
           return setSyncError(true)
         }
       }
@@ -981,6 +995,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     // account's copy, as long as the account has not moved on since: keep it and send it up.
     if (own && !own.recovered && readNumber(UNSENT_KEY) === account.revision) {
       revision.current = account.revision
+      confirmed.current = account.raw
       return startTransition(() => dispatch({ type: 'hydrate', state: own.state }))
     }
     // This device's own copy is about to be replaced; keep it in the backup slots so nothing is lost for good.
@@ -1029,7 +1044,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
       // Leaving the page: keepalive lets the save finish after the page is gone.
       if (e.type === 'pagehide' || document.visibilityState === 'hidden') return void push(true)
       if (pending.current !== null) return void push()
-      fetchAccountState().then(account => {
+      fetchAccountState(revision.current).then(account => {
         if (account.kind === 'saved' && account.revision > revision.current && pending.current === null) adopt(account)
       })
     }

@@ -22,11 +22,12 @@ async function payload(userId: string, day: string) {
       [userId, day],
     ),
     db.query(
-      `select r.*, case when r."rank" <= ${PHOTOS} or r."id" = $2 then s."state"->'profile'->>'photo' end as "photo"
+      `select r.*, case when r."rank" <= ${PHOTOS} or r."id" = $2 then coalesce(p."data", s."state"->'profile'->>'photo') end as "photo"
        from (select u."id", u."name", t."ms",
                (row_number() over (order by t."ms" asc nulls last, u."createdAt"))::int as "rank"
              from "user" u left join "orby_trail" t on t."userId" = u."id" and t."day" = $1) r
        left join "orby_state" s on s."userId" = r."id"
+       left join "orby_photo" p on p."userId" = s."userId" and p."id" = s."state"->'profile'->>'photo'
        where r."rank" <= ${BOARD_MAX} or r."id" = $2 order by r."rank"`,
       [day, userId],
     ),

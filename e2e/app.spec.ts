@@ -44,6 +44,30 @@ test('a change made while the server is down is saved once it is back', async ({
   expect((await account(context)).state.tasks.map(t => t.title)).toContain('During an outage')
 })
 
+test('a save whose answer is lost is not doubled, and what follows it still arrives', async ({ page, context }) => {
+  await signUp(context)
+  await open(page, '/tasks')
+  const sent: number[] = []
+  await page.route('**/api/state', async r => {
+    if (r.request().method() !== 'PUT') return r.continue()
+    sent.push(r.request().postData()!.length)
+    if (sent.length > 1) return r.continue()
+    await r.fetch() // the account gets it, this device never hears back
+    await r.abort()
+  })
+  const box = page.getByPlaceholder('Write a task…')
+  for (const title of ['First', 'Second']) {
+    await box.fill(title)
+    await box.press('Enter')
+    if (title === 'First') await expect(page.getByText('not yet in your account')).toBeVisible()
+  }
+  await expect(page.getByText('not yet in your account')).toBeHidden({ timeout: 15_000 })
+  await expect.poll(async () => (await account(context)).state.tasks.filter(t => ['First', 'Second'].includes(t.title)).length).toBe(2)
+  await expect(page.getByText('another device')).toHaveCount(0)
+  // Only what changed was sent, never the whole account.
+  expect(Math.max(...sent)).toBeLessThan(JSON.stringify((await account(context)).state).length / 2)
+})
+
 test('a theme is picked from the sheet in Settings and kept', async ({ page, context }) => {
   await signUp(context)
   await open(page, '/menu')

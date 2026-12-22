@@ -4,6 +4,7 @@ import { isPicture, shortName } from '@/lib/photo'
 import { badges, boardName, levelOf, POINTS, streaks, weekStart, type PointKind } from '@/lib/points'
 import { award, awardSave, openDays } from '@/lib/points-db'
 import { readState } from '@/lib/saved-state'
+import { loadSaved } from '@/lib/state-db'
 import { trailDay } from '@/lib/trail'
 
 // The points leaderboard (lib/points.ts). Joining is a choice: until then nothing is counted and nobody sees the
@@ -29,8 +30,9 @@ async function payload(user: { id: string; name: string }) {
            (row_number() over (order by "week" desc, "all" desc, "joinedAt"))::int as "weekRank",
            (count(*) over ())::int as "people"
          from "sums")
-       select r.*, case when r."showPhoto" then s."state"->'profile'->>'photo' end as "photo"
+       select r.*, case when r."showPhoto" then coalesce(p."data", s."state"->'profile'->>'photo') end as "photo"
        from "ranked" r left join "orby_state" s on s."userId" = r."userId"
+       left join "orby_photo" p on p."userId" = s."userId" and p."id" = s."state"->'profile'->>'photo'
        where r."allRank" <= $3 or r."weekRank" <= $3 or r."userId" = $1`,
       [user.id, monday, BOARD_MAX],
     ),
@@ -95,8 +97,8 @@ export async function POST(request: Request) {
       [id, name, body.showPhoto === true],
     )
     // What was already done today counts straight away.
-    const saved = await db.query(`select "state" from "orby_state" where "userId" = $1`, [id])
-    const read = readState(saved.rows[0] ? JSON.stringify(saved.rows[0].state) : null)
+    const saved = await loadSaved(id)
+    const read = readState(saved && JSON.stringify(saved.state))
     if (!read.recovered) await awardSave(id, read.state, read.state)
     const day = trailDay(Date.now())
     const solved = await db
