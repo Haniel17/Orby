@@ -27,8 +27,34 @@ export default function PrivacyPage() {
             <strong>Sign-in records:</strong> when and from which browser you signed in, to keep your account safe.
           </li>
           <li>
-            <strong>On this device only:</strong> your app lock PIN (scrambled, never sent anywhere) and a copy of your data so Orby opens
-            fast and works offline.
+            <strong>Your app lock:</strong> a scrambled (hashed) form of the PIN, so it works on every device. Orby cannot read the PIN
+            itself. Face ID and fingerprints never leave your device.
+          </li>
+          <li>
+            <strong>Receipts and bank messages:</strong> a receipt photo, or a message you paste, is read on your device. The photo and the
+            message are not kept or uploaded; only the entries you choose to save are. A message you share from Android&apos;s Share menu
+            passes through Orby&apos;s server on its way back to your phone and is not stored. Orby cannot open your messages itself.
+          </li>
+          <li>
+            <strong>On your device:</strong> a copy of your data, so Orby opens fast and works offline.
+          </li>
+        </ul>
+      </Section>
+      <Section title="What other people can see">
+        <p>Never your accounts, transactions, tasks, plans or email address. Only this:</p>
+        <ul>
+          <li>
+            <strong>Leaderboard:</strong> only if you join. Everyone who uses Orby can then see the name you pick, your points and level,
+            and your picture if you turn that on. Points come from using Orby, never from amounts of money. Leaving erases your name and
+            points there.
+          </li>
+          <li>
+            <strong>Shared goals:</strong> only if you start or join one. The people in a goal see your first name and last initial, and
+            what you put into that goal. Leaving takes both away.
+          </li>
+          <li>
+            <strong>Trail:</strong> the daily puzzle&apos;s board lists everyone with an account: first name and last initial, profile
+            picture if you added one, and your time if you solved it.
           </li>
         </ul>
       </Section>

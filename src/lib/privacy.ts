@@ -1,5 +1,6 @@
 import { db } from '@/lib/auth'
 import { DELETE_AFTER_DAYS } from '@/lib/consent'
+import { dropEmptySharedGoals } from '@/lib/shared-goals'
 
 export { DELETE_AFTER_DAYS }
 
@@ -32,5 +33,6 @@ export async function purgeDeletedAccounts(): Promise<number> {
        (select "userId" from "orby_deletion" where "requestedAt" < now() - make_interval(days => $1))`,
     [DELETE_AFTER_DAYS],
   )
+  if (rowCount) await dropEmptySharedGoals()
   return rowCount ?? 0
 }

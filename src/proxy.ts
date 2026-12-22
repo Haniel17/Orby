@@ -6,7 +6,7 @@ import { getSessionCookie } from 'better-auth/cookies'
 export function proxy(request: NextRequest) {
   if (getSessionCookie(request)) return NextResponse.next()
   const url = new URL('/sign-in', request.url)
-  if (request.nextUrl.pathname !== '/') url.searchParams.set('next', request.nextUrl.pathname)
+  if (request.nextUrl.pathname !== '/') url.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search)
   return NextResponse.redirect(url)
 }
 
@@ -21,6 +21,8 @@ export const config = {
     '/fitness/:path*',
     '/wishlist/:path*',
     '/menu/:path*',
+    '/profile/:path*',
+    '/leaderboard/:path*',
     '/play/:path*',
   ],
 }

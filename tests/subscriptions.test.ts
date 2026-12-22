@@ -44,7 +44,7 @@ describe('checkSubscription and toSubscription', () => {
       amount: 64900,
       dueDay: 20,
       accountId: 'a',
-      paid: {},
+      paid: { '2026-11': 'a', '2026-10': 'a' }, // the months before the first bill are never asked for
       remindDays: 3,
     })
   })

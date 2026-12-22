@@ -34,3 +34,15 @@ create table "orby_consent" ("userId" text not null primary key references "user
 -- Accounts their owners asked to delete. The 15-minute schedule (api/reminders) erases the user row, and with it all
 -- their data, 7 days after the request; signing in before then offers to keep the account.
 create table "orby_deletion" ("userId" text not null primary key references "user" ("id") on delete cascade, "requestedAt" timestamptz not null default now());
+
+-- The points leaderboard (src/lib/points-db.ts, which also creates these tables if missing): people who chose to join,
+-- under the name they picked, and each point they earned. Leaving erases both. Never any amounts of money.
+create table "orby_leader" ("userId" text not null primary key references "user" ("id") on delete cascade, "name" text not null, "showPhoto" boolean not null default false, "joinedAt" timestamptz not null default now());
+create table "orby_points" ("userId" text not null references "orby_leader" ("userId") on delete cascade, "key" text not null, "kind" text not null, "points" integer not null, "day" date not null, primary key ("userId", "key"));
+create index "orby_points_day_idx" on "orby_points" ("day");
+
+-- Goals several people save towards (src/lib/shared-goals.ts, which also creates these tables if missing). Members see
+-- each other's short name and what each has put in, in paise. The token is the invite link's secret.
+create table "orby_shared_goal" ("id" text not null primary key, "name" text not null, "target" bigint not null, "due" date, "token" text not null unique, "createdAt" timestamptz not null default now());
+create table "orby_shared_member" ("goalId" text not null references "orby_shared_goal" ("id") on delete cascade, "userId" text not null references "user" ("id") on delete cascade, "name" text not null, "saved" bigint not null default 0, "joinedAt" timestamptz not null default now(), primary key ("goalId", "userId"));
+create index "orby_shared_member_userId_idx" on "orby_shared_member" ("userId");

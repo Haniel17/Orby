@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { isLanguage, type Language } from './languages'
 import { checkPlannerInput, type PlannerInput } from './planner'
 import { checkTaskInput, toTask, type TaskInput } from './tasks'
 import { logWeight, validKg } from './fitness'
@@ -57,6 +58,7 @@ export type OrbyAction =
   | { type: 'hydrate'; state: OrbyState }
   | { type: 'reset'; today: Date }
   | { type: 'setTheme'; theme: Theme }
+  | { type: 'setLanguage'; language: Language | null }
   | { type: 'setTimezone'; timezone: string }
   | { type: 'setUsdInr'; rate: number; date: string }
   | { type: 'setLock'; lock: AccountLock | null }
@@ -159,9 +161,11 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       return action.state
     // Start fresh: every entry gone, totals at zero; only the name, photo and look stay.
     case 'reset':
-      return { ...emptyState(action.today, state.profile), theme: state.theme }
+      return { ...emptyState(action.today, state.profile), theme: state.theme, language: state.language }
     case 'setTheme':
       return THEMES.includes(action.theme) ? { ...state, theme: action.theme } : state
+    case 'setLanguage': // English is no language set
+      return action.language && !isLanguage(action.language) ? state : { ...state, language: action.language ?? undefined }
     case 'setTimezone':
       return isTimeZone(action.timezone) ? { ...state, timezone: action.timezone } : state
     case 'setLock': {
@@ -590,6 +594,7 @@ export interface OrbyApi {
   // Turns the app lock on, changes it, or (null) turns it off, on every device.
   setLock(lock: AccountLock | null): void
   setTheme(theme: Theme): void
+  setLanguage(language: Language | null): void
   setEmailReminders(on: boolean): void
   addTask(i: TaskInput): void
   updateTask(id: string, i: TaskInput): void
@@ -1038,6 +1043,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
             restore: next => dispatch({ type: 'hydrate', state: next }),
             setLock: lock => dispatch({ type: 'setLock', lock }),
             setTheme: theme => dispatch({ type: 'setTheme', theme }),
+            setLanguage: language => dispatch({ type: 'setLanguage', language }),
             setEmailReminders: on => dispatch({ type: 'setEmailReminders', on }),
             addTask: i => dispatch({ type: 'addTask', id: newId(), today: todayISO(), entry: i }),
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),

@@ -7,17 +7,26 @@ import { Card } from '@/components/finance-screen'
 import { PageTitle } from '@/components/finance-pages'
 import { Amount } from '@/components/money'
 import { CATEGORY_LABEL } from '@/lib/categories'
-import { BUDGET_CATEGORIES, budgetLines, checkGoalInput, GOAL_NAME_MAX, monthlyToReach, spentThisMonth, type BudgetLine } from '@/lib/goals'
+import {
+  BUDGET_CATEGORIES,
+  budgetLines,
+  checkGoalInput,
+  GOAL_NAME_MAX,
+  monthlyToReach,
+  spentThisMonth,
+  type BudgetLine,
+  type GoalInput,
+} from '@/lib/goals'
 import { formatINR, localToday, parseRupees } from '@/lib/money'
 import { useOrby } from '@/lib/store'
 import type { Category, Goal } from '@/lib/types'
 
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 const fieldClass = `w-full min-w-0 rounded-2xl bg-surface-2 px-4 py-3 text-base text-text placeholder:text-muted ${focusRing}`
-const smallButton = `inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill px-3.5 text-sm font-semibold transition-colors ${focusRing}`
+export const smallButton = `inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill px-3.5 text-sm font-semibold transition-colors ${focusRing}`
 const todayISO = () => localToday().toISOString().slice(0, 10)
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const TONES = ['bg-pastel-2', 'bg-pastel-1', 'bg-pastel-3', 'bg-pastel-4']
+export const TONES = ['bg-pastel-2', 'bg-pastel-1', 'bg-pastel-3', 'bg-pastel-4']
 
 // Over the limit is danger, from 80% a warning, otherwise the plain accent.
 const barTone = (ratio: number) => (ratio > 1 ? 'bg-danger' : ratio >= 0.8 ? 'bg-warning' : 'bg-accent')
@@ -237,7 +246,9 @@ export function GoalsCard() {
           {state.goals.slice(0, 3).map((g, i) => (
             <li key={g.id} className="flex min-w-0 flex-col gap-2">
               <div className="flex min-w-0 items-baseline justify-between gap-3 text-sm">
-                <span className="truncate font-semibold text-text">{g.name}</span>
+                <span translate="no" className="truncate font-semibold text-text">
+                  {g.name}
+                </span>
                 <span className="shrink-0 text-muted">{Math.min(100, Math.floor((g.saved / g.target) * 100))}%</span>
               </div>
               <Bar ratio={g.saved / g.target} tone={TONES[i % TONES.length]} label={`${g.name}: saved so far`} />
@@ -257,7 +268,7 @@ export function GoalsCard() {
 }
 
 export function GoalsScreen() {
-  const { state } = useOrby()
+  const { state, addGoal } = useOrby()
   const [adding, setAdding] = useState(false)
   const saved = state.goals.reduce((s, g) => s + g.saved, 0)
   return (
@@ -278,7 +289,13 @@ export function GoalsScreen() {
           <GoalCard key={g.id} goal={g} tone={TONES[i % TONES.length]} />
         ))}
         {adding ? (
-          <NewGoalForm onDone={() => setAdding(false)} />
+          <NewGoalForm
+            onCreate={input => {
+              addGoal(input)
+              setAdding(false)
+            }}
+            onDone={() => setAdding(false)}
+          />
         ) : (
           <button
             type="button"
@@ -304,7 +321,7 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
   return (
     <section aria-labelledby={`goal-${g.id}`} className={`flex min-w-0 flex-col gap-4 rounded-card p-5 text-on-pastel ${tone}`}>
       <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div translate="no" className="min-w-0">
           <h2 id={`goal-${g.id}`} className="truncate text-lg font-semibold">
             {g.name}
           </h2>
@@ -331,7 +348,7 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
       </div>
       <div className="h-2.5 overflow-hidden rounded-pill bg-black/10">
         <div
-          className="h-full rounded-pill bg-[#141414] transition-[translate] duration-500 ease-out"
+          className="h-full rounded-pill bg-on-pastel transition-[translate] duration-500 ease-out"
           style={{ translate: `${(Math.min(ratio, 1) - 1) * 100}% 0` }}
         />
       </div>
@@ -350,7 +367,8 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
       </p>
       {mode ? (
         <MoveForm
-          goal={g}
+          id={g.id}
+          limit={g.saved}
           mode={mode}
           onSave={amount => {
             moveGoalMoney(g.id, mode === 'add' ? amount : -amount)
@@ -363,7 +381,7 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
           <button
             type="button"
             onClick={() => setMode('add')}
-            className={`${smallButton} flex-1 justify-center bg-[#141414] text-[#f6f1e5]`}
+            className={`${smallButton} flex-1 justify-center bg-on-pastel text-pastel-4`}
           >
             <Plus aria-hidden="true" className="size-4" />
             Add money
@@ -384,26 +402,28 @@ function GoalCard({ goal: g, tone }: { goal: Goal; tone: string }) {
   )
 }
 
-function MoveForm({
-  goal,
+export function MoveForm({
+  id: goalId,
+  limit,
   mode,
   onSave,
   onCancel,
 }: {
-  goal: Goal
+  id: string
+  limit: number // the most that can be taken out, in paise
   mode: 'add' | 'take'
-  onSave: (paise: number) => void
+  onSave: (paise: number) => unknown
   onCancel: () => void
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  const id = `move-${goal.id}`
+  const id = `move-${goalId}`
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p = parseRupees(text)
     if (!p.ok) return setError(p.error)
-    if (mode === 'take' && p.paise > goal.saved) return setError(`You have ${formatINR(goal.saved)} in this goal.`)
-    onSave(p.paise)
+    if (mode === 'take' && p.paise > limit) return setError(`You have ${formatINR(limit)} in this goal.`)
+    void onSave(p.paise)
   }
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2">
@@ -420,9 +440,9 @@ function MoveForm({
           placeholder="₹1,000"
           aria-invalid={error !== ''}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`w-full min-w-0 rounded-2xl bg-white/70 px-4 py-2.5 text-base text-[#141414] placeholder:text-[#141414]/50 ${focusRing}`}
+          className={`w-full min-w-0 rounded-2xl bg-surface px-4 py-2.5 text-base text-text placeholder:text-muted ${focusRing}`}
         />
-        <button type="submit" className={`${smallButton} h-auto bg-[#141414] px-4 text-[#f6f1e5]`}>
+        <button type="submit" className={`${smallButton} h-auto bg-on-pastel px-4 text-pastel-4`}>
           Save
         </button>
         <button type="button" onClick={onCancel} aria-label="Cancel" className={`${smallButton} h-auto bg-black/10 px-3`}>
@@ -430,7 +450,7 @@ function MoveForm({
         </button>
       </div>
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm font-medium text-[#8a1c12]">
+        <p id={`${id}-error`} role="alert" className="text-sm font-medium text-on-pastel">
           {error}
         </p>
       )}
@@ -438,8 +458,17 @@ function MoveForm({
   )
 }
 
-function NewGoalForm({ onDone }: { onDone: () => void }) {
-  const { addGoal } = useOrby()
+export function NewGoalForm({
+  id = 'goal',
+  title = 'New goal',
+  onCreate,
+  onDone,
+}: {
+  id?: string
+  title?: string
+  onCreate: (input: GoalInput) => unknown // closes the form itself once saved
+  onDone: () => void
+}) {
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
   const [due, setDue] = useState('')
@@ -451,66 +480,65 @@ function NewGoalForm({ onDone }: { onDone: () => void }) {
     const input = { name, target: t.paise, due: due || undefined }
     const problem = checkGoalInput(input, todayISO())
     if (problem) return setError(problem)
-    addGoal(input)
-    onDone()
+    void onCreate(input)
   }
   const err = (f: string) =>
     error?.field === f ? (
-      <p id={`goal-${f}-error`} role="alert" className="text-sm text-danger">
+      <p id={`${id}-${f}-error`} role="alert" className="text-sm text-danger">
         {error.message}
       </p>
     ) : null
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="new-goal-title" className="flex flex-col gap-4 rounded-card bg-surface p-5">
-      <h2 id="new-goal-title" className="text-lg font-semibold text-text">
-        New goal
+    <form onSubmit={submit} noValidate aria-labelledby={`${id}-title`} className="flex flex-col gap-4 rounded-card bg-surface p-5">
+      <h2 id={`${id}-title`} className="text-lg font-semibold text-text">
+        {title}
       </h2>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="goal-name" className="text-sm font-medium text-text">
+        <label htmlFor={`${id}-name`} className="text-sm font-medium text-text">
           What for?
         </label>
         <input
-          id="goal-name"
+          id={`${id}-name`}
           autoFocus
           value={name}
           maxLength={GOAL_NAME_MAX}
           onChange={e => setName(e.target.value)}
           placeholder="Trip to Goa"
           aria-invalid={error?.field === 'name'}
-          aria-describedby={error?.field === 'name' ? 'goal-name-error' : undefined}
+          aria-describedby={error?.field === 'name' ? `${id}-name-error` : undefined}
           className={fieldClass}
         />
         {err('name')}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="goal-target" className="text-sm font-medium text-text">
+          <label htmlFor={`${id}-target`} className="text-sm font-medium text-text">
             Amount
           </label>
           <input
-            id="goal-target"
+            id={`${id}-target`}
             value={target}
             onChange={e => setTarget(e.target.value)}
             inputMode="decimal"
             placeholder="₹40,000"
             aria-invalid={error?.field === 'target'}
-            aria-describedby={error?.field === 'target' ? 'goal-target-error' : undefined}
+            aria-describedby={error?.field === 'target' ? `${id}-target-error` : undefined}
             className={fieldClass}
           />
           {err('target')}
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="goal-due" className="text-sm font-medium text-text">
+          <label htmlFor={`${id}-due`} className="text-sm font-medium text-text">
             By <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
-            id="goal-due"
+            id={`${id}-due`}
             type="date"
             value={due}
             min={todayISO()}
             onChange={e => setDue(e.target.value)}
             aria-invalid={error?.field === 'due'}
-            aria-describedby={error?.field === 'due' ? 'goal-due-error' : undefined}
+            aria-describedby={error?.field === 'due' ? `${id}-due-error` : undefined}
             className={fieldClass}
           />
           {err('due')}

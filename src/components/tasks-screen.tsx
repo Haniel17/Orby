@@ -121,7 +121,7 @@ export function TasksScreen() {
                   ? 'Nothing finished yet.'
                   : filter === 'open'
                     ? 'All clear. Nothing left to do.'
-                    : 'No tasks yet. Write one above.'}
+                    : 'No tasks yet. Write your first one.'}
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
@@ -255,7 +255,10 @@ function TaskRow({ task, now, today }: { task: Task; now: string; today: string 
       </label>
 
       <div className="min-w-0 flex-1">
-        <p className={`text-[0.9375rem] leading-snug wrap-break-word ${task.done ? 'text-muted line-through' : 'text-text'}`}>
+        <p
+          translate="no"
+          className={`text-[0.9375rem] leading-snug wrap-break-word ${task.done ? 'text-muted line-through' : 'text-text'}`}
+        >
           {task.title}
         </p>
         {(task.due !== undefined || task.remindAt !== undefined) && (

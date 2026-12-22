@@ -139,14 +139,16 @@ export function QuickLog({ compact = false }: { compact?: boolean }) {
   }
 
   const stepper = (
-    <div className="flex items-center gap-2">
+    <div className={`flex items-center gap-2 ${compact ? '' : 'lg:flex-1'}`}>
       <StepButton label="0.1 kg less" onClick={() => nudge(-0.1)} big={!compact}>
         <Minus aria-hidden="true" className="size-5" />
       </StepButton>
       <label htmlFor={`${id}-kg`} className="sr-only">
         Weight in kilograms
       </label>
-      <div className={`relative flex min-w-0 flex-1 items-baseline justify-center rounded-2xl bg-surface-2 ${compact ? 'h-12' : 'h-20'}`}>
+      <div
+        className={`relative flex min-w-0 flex-1 items-baseline justify-center rounded-2xl bg-surface-2 ${compact ? 'h-12' : 'h-20 lg:h-auto lg:min-h-20 lg:self-stretch'}`}
+      >
         <input
           id={`${id}-kg`}
           inputMode="decimal"
@@ -161,7 +163,7 @@ export function QuickLog({ compact = false }: { compact?: boolean }) {
             setError('')
           }}
           className={`h-full w-full min-w-0 rounded-2xl bg-transparent pr-10 pl-4 text-center font-bold tracking-tight text-text tabular-nums placeholder:text-muted/60 ${focusRing} ${
-            compact ? 'text-2xl' : 'text-5xl'
+            compact ? 'text-2xl' : 'text-5xl lg:text-6xl'
           }`}
         />
         <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm font-semibold text-muted">
@@ -175,7 +177,7 @@ export function QuickLog({ compact = false }: { compact?: boolean }) {
   )
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <form noValidate onSubmit={submit} className={`flex flex-col gap-3 ${compact ? '' : 'flex-1'}`}>
       {stepper}
       {!compact && (
         <div className="flex items-center justify-between gap-3">

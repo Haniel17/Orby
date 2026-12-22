@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 // The tile set Home and Tasks share: a dark progress hero and a titled row of progress tiles.
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-const pctOf = (done: number, total: number) => (total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0)
+const pctOf = (done: number, total: number) => (total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0)
 
 // "This week 3 / 5 tasks done", with a bar and a way in. Always dark, in both themes.
 export function HeroTile({
@@ -27,7 +27,7 @@ export function HeroTile({
   return (
     <Link
       href={href}
-      className={`relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-card bg-[#1c1d1a] p-5 text-[#f4f1ea] md:p-6 ${focusRing}`}
+      className={`relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-card bg-hero p-5 text-on-hero md:p-6 ${focusRing}`}
     >
       {/* Soft hills in place of a photo, so the tile keeps its depth without an image to load. */}
       <span
@@ -37,7 +37,7 @@ export function HeroTile({
       <span className="relative flex items-end justify-between gap-4">
         <span className="flex min-w-0 flex-col">
           <span className="text-sm opacity-80">{label}</span>
-          <span className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
+          <span className="mt-1 text-4xl font-semibold tracking-tight">
             {done}
             <span className="text-2xl font-normal opacity-70"> / {total}</span>
           </span>
@@ -56,7 +56,7 @@ export function HeroTile({
         aria-valuemax={100}
         className="relative h-1.5 overflow-hidden rounded-pill bg-white/20"
       >
-        <span className="block h-full rounded-pill bg-[#f4f1ea]" style={{ width: `${pct}%` }} />
+        <span className="block h-full rounded-pill bg-on-hero" style={{ width: `${pct}%` }} />
       </span>
     </Link>
   )
@@ -88,7 +88,7 @@ export function TileSection({ id, title, href, children }: { id: string; title: 
 // Tiles that scroll sideways on phones and sit in a grid from 768px.
 export function TileRow({ children }: { children: ReactNode }) {
   return (
-    <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 xl:grid-cols-4">
+    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 xl:grid-cols-4">
       {children}
     </ul>
   )

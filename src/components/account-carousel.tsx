@@ -120,7 +120,7 @@ export function AccountCarousel({
               <div className="flex min-w-0 items-center gap-3">
                 <BankBadge bank={a.bank} kind={a.kind} className="size-9" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base leading-tight font-semibold" title={a.nickname}>
+                  <p translate="no" className="truncate text-base leading-tight font-semibold" title={a.nickname}>
                     {a.nickname}
                   </p>
                   <p className="truncate text-xs font-medium opacity-75">

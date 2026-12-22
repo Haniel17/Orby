@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import Link from 'next/link'
 import { Play, RotateCcw, Trophy, Undo2 } from 'lucide-react'
 import { initials } from '@/components/avatar'
 import { canStep, clock, lastClue, neighbours, solves, type Puzzle } from '@/lib/trail'
@@ -121,18 +122,28 @@ export function TrailScreen() {
       className={
         view === 'done'
           ? 'mx-auto flex w-full max-w-2xl flex-col gap-5'
-          : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8'
+          : 'grid gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(20rem,1fr)] lg:items-start lg:gap-8'
       }
     >
       <section aria-labelledby="trail-heading" className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-muted">{data ? dayFmt.format(Date.parse(`${data.day}T00:00:00Z`)) : 'Daily puzzle'}</p>
             <h1 id="trail-heading" className="text-3xl font-semibold tracking-tight text-text md:text-4xl">
               Trail
             </h1>
+            <p className="mt-1 text-sm text-muted">{data ? dayFmt.format(Date.parse(`${data.day}T00:00:00Z`)) : 'Daily puzzle'}</p>
           </div>
-          {view === 'play' && <Timer since={since} stopped={solvedMs} />}
+          {view === 'play' ? (
+            <Timer since={since} stopped={solvedMs} />
+          ) : (
+            <Link
+              href="/leaderboard"
+              className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Trophy aria-hidden="true" className="size-4" />
+              Leaderboard
+            </Link>
+          )}
         </header>
 
         {error && (
@@ -523,7 +534,7 @@ function Leaderboard({ board, top }: { board: Entry[] | null; top?: ReactNode })
               <li
                 key={i}
                 style={{ '--i': i } as CSSProperties}
-                className={`trail-row flex min-h-13 items-center gap-3 rounded-2xl px-2 py-2 ${e.me ? 'bg-surface-2' : ''} ${e.ms === null ? 'opacity-60' : ''}`}
+                className={`trail-row flex min-h-13 items-center gap-3 rounded-2xl px-2 py-2 ${e.me ? 'bg-surface-2' : ''}`}
               >
                 <span
                   className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums ${

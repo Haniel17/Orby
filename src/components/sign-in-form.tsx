@@ -75,7 +75,7 @@ export function SignInForm() {
         body: JSON.stringify({ action: 'consent', version: CONSENT_VERSION }),
       }).catch(() => {})
     // A full load, so the app starts fresh with this account's data.
-    window.location.assign(safeNext(new URLSearchParams(window.location.search).get('next')))
+    window.location.assign(safeNext(new URLSearchParams(window.location.search).get('next')) + window.location.hash)
   }
 
   return (

@@ -1,4 +1,5 @@
 // Checks on saved Orby data, shared by the browser store and the server, which must never trust what it is sent.
+import { isLanguage } from './languages'
 import { isTask } from './tasks'
 import { CATEGORY_LABEL } from './categories'
 import { emptyState, THEMES, type AccountLock, type OrbyState } from './sample-data'
@@ -199,6 +200,7 @@ function isOrbyState(x: unknown): x is OrbyState {
     isDate(x.usdInr.date) &&
     isSchedule(x.schedule) &&
     (x.theme === undefined || isOneOf(x.theme, THEMES)) &&
+    (x.language === undefined || isLanguage(x.language)) &&
     isObj(x.modules) &&
     isBool(x.modules.debts) &&
     isBool(x.modules.investments) &&

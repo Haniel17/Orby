@@ -27,7 +27,9 @@ import {
   Wine,
   X,
   type LucideIcon,
+  Redo2,
   Trash2,
+  Undo2,
 } from 'lucide-react'
 import { AccountCarousel, Balance } from '@/components/account-carousel'
 import { accountOptions, Select } from '@/components/select'
@@ -115,7 +117,7 @@ export function FinanceScreen() {
   )
 }
 
-// The sheet is driven by the URL: any Finance page with ?add=expense, ?add=income or ?add=transfer, and optionally
+// The sheet is driven by the URL: any Finance page with ?add=expense, ?add=income, ?add=transfer or ?add=import, and optionally
 // &account=<id> to preselect the account. Closing keeps the page.
 function QuickAddSheet() {
   const router = useRouter()
@@ -123,12 +125,12 @@ function QuickAddSheet() {
   const params = useSearchParams()
   const add = params.get('add')
   const kind: EntryKind | null = add === 'expense' || add === 'income' || add === 'transfer' ? add : null
+  const close = () => router.replace(pathname, { scroll: false })
   return (
-    <AddExpenseSheet
-      kind={kind}
-      accountId={params.get('account') ?? undefined}
-      onClose={() => router.replace(pathname, { scroll: false })}
-    />
+    <>
+      <AddExpenseSheet kind={kind} accountId={params.get('account') ?? undefined} onClose={close} />
+      <ImportStatementSheet open={add === 'import'} onClose={close} />
+    </>
   )
 }
 
@@ -201,7 +203,7 @@ function NetWorthHeader() {
     // Always dark, like Home's hero: the one figure the page is about, with its breakdown and the three entries inside.
     <section
       aria-labelledby="net-worth-heading"
-      className="relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-card bg-[#1c1d1a] p-5 text-[#f4f1ea] md:p-6"
+      className="relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-card bg-hero p-5 text-on-hero md:p-6"
     >
       <span
         aria-hidden="true"
@@ -225,7 +227,7 @@ function NetWorthHeader() {
           aria-expanded={open}
           aria-controls="net-worth-breakdown"
           onClick={() => setOpen(v => !v)}
-          className="grid size-11 shrink-0 place-items-center rounded-pill bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea]"
+          className="grid size-11 shrink-0 place-items-center rounded-pill bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-hero"
         >
           <span className="sr-only">{open ? 'Hide breakdown' : 'Show breakdown'}</span>
           <ChevronDown aria-hidden="true" className={`size-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -266,9 +268,9 @@ function QuickActions() {
           key={href}
           href={href}
           scroll={false}
-          className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl bg-white/10 px-1 py-3 text-[0.8125rem] font-semibold transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4f1ea] sm:text-sm"
+          className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl bg-white/10 px-1 py-3 text-[0.8125rem] font-semibold transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-hero sm:text-sm"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f4f1ea] text-[#1c1d1a]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-on-hero text-hero">
             <Icon aria-hidden="true" className="size-4" />
           </span>
           <span className="min-w-0 truncate">
@@ -547,7 +549,7 @@ function CommitmentRow({ c, occurrence, today }: { c: FixedCommitment; occurrenc
     <li className="flex min-w-0 flex-col gap-3 py-4">
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-text" title={c.name}>
+          <p translate="no" className="truncate text-sm font-semibold text-text" title={c.name}>
             {c.name}
           </p>
           <p className="text-xs text-muted">
@@ -822,7 +824,7 @@ function DebtRow({ d, occurrence, today }: { d: Debt; occurrence?: Occurrence; t
     <li className="flex min-w-0 flex-col gap-3 py-4">
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-text" title={d.name}>
+          <p translate="no" className="truncate text-sm font-semibold text-text" title={d.name}>
             {d.name}
           </p>
           <p className="text-xs text-muted">
@@ -939,7 +941,7 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
     <div className="flex flex-col gap-3">
       {groups.map(g => (
         <div key={g.date}>
-          <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(g.date)}</h3>
+          <h3 className="text-xs font-semibold text-muted">{dayLabel(g.date)}</h3>
           <ul className="mt-1 flex flex-col">
             {g.items.map(t => {
               const isTransfer = t.type === 'transfer'
@@ -974,7 +976,7 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${t.reversed ? 'text-muted line-through' : colour}`}
+                    className={`shrink-0 font-semibold tabular-nums whitespace-nowrap max-sm:text-sm ${t.reversed ? 'text-muted line-through' : colour}`}
                   >
                     <span className="sr-only">{t.reversed ? 'Reversed: ' : spoken}</span>
                     {sign}
@@ -987,10 +989,16 @@ function TxnGroups({ txns, viewpoint, reversible = false }: { txns: Transaction[
                         if (t.reversed || window.confirm(`Reverse ${label}? It stays in the list but stops counting anywhere.`))
                           setReversed(t.id, !t.reversed)
                       }}
-                      className={`${pillButton} h-8 shrink-0 bg-surface-2 px-2.5 text-xs sm:px-3 text-text hover:bg-bg`}
+                      aria-label={`${t.reversed ? 'Undo' : 'Reverse'} ${label}`}
+                      title={t.reversed ? 'Undo' : 'Reverse'}
+                      className={`${pillButton} h-8 shrink-0 justify-center bg-surface-2 text-xs text-text hover:bg-bg max-sm:w-8 max-sm:px-0 sm:px-3`}
                     >
-                      {t.reversed ? 'Undo' : 'Reverse'}
-                      <span className="sr-only"> {label}</span>
+                      <span className="max-sm:hidden">{t.reversed ? 'Undo' : 'Reverse'}</span>
+                      {t.reversed ? (
+                        <Redo2 aria-hidden="true" className="size-4 sm:hidden" />
+                      ) : (
+                        <Undo2 aria-hidden="true" className="size-4 sm:hidden" />
+                      )}
                     </button>
                   )}
                   {reversible && (
@@ -1031,7 +1039,6 @@ export function TransactionsScreen() {
   const [kind, setKind] = useState<TxnFilter>('all')
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
-  const [importing, setImporting] = useState(false)
   const q = query.trim().toLowerCase()
   const matches = newestFirst(
     allTxns.filter(
@@ -1063,7 +1070,7 @@ export function TransactionsScreen() {
             <Amount paise={received} className="font-semibold text-success" />
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center max-sm:[&>*]:px-3 max-[389px]:[&_svg]:hidden">
           <Link href="/finance/transactions?add=expense" scroll={false} className={`${pillButton} bg-text text-bg`}>
             <ArrowUpRight aria-hidden="true" className="size-4" />
             Add expense
@@ -1072,12 +1079,11 @@ export function TransactionsScreen() {
             <ArrowDownLeft aria-hidden="true" className="size-4" />
             Add income
           </Link>
-          <button type="button" onClick={() => setImporting(true)} className={`${pillButton} bg-surface text-text hover:bg-surface-2`}>
+          <Link href="/finance/transactions?add=import" scroll={false} className={`${pillButton} bg-surface text-text hover:bg-surface-2`}>
             <FileUp aria-hidden="true" className="size-4" />
             Import
-          </button>
+          </Link>
         </div>
-        <ImportStatementSheet open={importing} onClose={() => setImporting(false)} />
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -1117,6 +1123,7 @@ export function TransactionsScreen() {
       >
         {[{ id: 'all', nickname: 'All accounts' }, ...state.accounts].map(a => (
           <button
+            translate="no"
             key={a.id}
             type="button"
             aria-pressed={accountId === a.id}
@@ -1128,7 +1135,7 @@ export function TransactionsScreen() {
         ))}
       </div>
 
-      <section aria-label="Transaction list" className="min-w-0 rounded-card bg-surface p-5 md:p-6">
+      <section aria-label="Transaction list" className="min-w-0 rounded-card bg-surface p-4 sm:p-5 md:p-6">
         {matches.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted">No transactions match.</p>
         ) : (

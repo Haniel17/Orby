@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Design tool cache (local only)
 .impeccable/
+
+# Copied from node_modules by scripts/ocr-files.mjs
+/public/ocr/

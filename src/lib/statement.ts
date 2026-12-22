@@ -70,6 +70,17 @@ export function parseDate(text: string): string | null {
   return date.toISOString().slice(0, 10)
 }
 
+// The first real date in a message or on a receipt, not after today: 05-11-26, 05Nov26, 5 Nov 2026, 2026-11-05.
+export function findDate(text: string, today: string): string | null {
+  for (const [hit] of text.matchAll(
+    /(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-/. ]?[a-z]{3,9}[-/., ]*\d{2,4})(?!\d)/gi,
+  )) {
+    const day = parseDate(hit.replace(/^(\d{1,2})([a-z]+)/i, '$1 $2').replace(/([a-z])(\d+)$/i, '$1 $2'))
+    if (day && day <= today) return day
+  }
+  return null
+}
+
 // "1,23,456.70", "₹ 500", "(250.00)", "250.00 Dr" -> paise, or null when it is not a number. The sign is read elsewhere.
 export function parseAmount(text: string): number | null {
   const t = text.replace(/inr|rs\.?|cr|dr|[₹,\s()+-]/gi, '')

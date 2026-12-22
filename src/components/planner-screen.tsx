@@ -285,7 +285,9 @@ function ItemChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
       <span className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-semibold text-on-pastel ${KIND_FILL[item.kind]}`}>
         {KIND_LABEL[item.kind]}
       </span>
-      <span className="min-w-0 text-sm font-medium break-words text-text">{item.title}</span>
+      <span translate="no" className="min-w-0 text-sm font-medium break-words text-text">
+        {item.title}
+      </span>
     </>
   )
   const cls = 'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2 text-left'
@@ -464,7 +466,7 @@ function WeekGrid({
                   isSelected ? 'bg-text text-bg' : 'bg-surface text-text hover:bg-surface-2'
                 } ${c.iso === todayIso && !isSelected ? 'ring-2 ring-accent ring-inset' : ''}`}
               >
-                <span className={`font-medium tracking-wide uppercase ${isSelected ? '' : 'text-muted'}`}>{WEEKDAYS[i]}</span>
+                <span className={`font-medium ${isSelected ? '' : 'text-muted'}`}>{WEEKDAYS[i]}</span>
                 <span className="text-base font-semibold tabular-nums">{dayMonth(c.d)}</span>
               </button>
             )
@@ -576,7 +578,10 @@ function NowLine({
       <span className="absolute -translate-y-1/2" style={today ? { left: today.left, width: today.width } : { left: 0, right: 0 }}>
         <span className="absolute inset-x-0 top-0 -translate-y-1/2 border-t-2 border-text" />
         <span className="absolute top-0 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text" />
-        <span className="absolute top-0 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-text/40" />
+        <span
+          translate="no"
+          className="absolute top-0 left-0 size-2.5 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-text/40"
+        />
       </span>
     </div>
   )
@@ -586,7 +591,7 @@ function AllDayChip({ item, onOpen }: { item: PlanItem; onOpen(): void }) {
   const cls = `block w-full min-w-0 truncate rounded-lg px-1.5 py-1 text-left text-xs font-medium text-on-pastel ${KIND_FILL[item.kind]}`
   if (item.entryId === undefined) return <div className={cls}>{item.title}</div>
   return (
-    <button type="button" onClick={onOpen} className={`${cls} ${focusRing}`}>
+    <button translate="no" type="button" onClick={onOpen} className={`${cls} ${focusRing}`}>
       {item.title}
     </button>
   )
@@ -620,7 +625,7 @@ function Blocks({
           left: `calc(${(lane.lane / lane.lanes) * 100}% + 2px)`,
           width: `calc(${100 / lane.lanes}% - 4px)`,
         }
-        return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} compact={height < 76} />
+        return <BlockCard key={s.item.key} item={s.item} onOpen={onOpen} className="absolute" style={style} compact={height < 96} />
       })}
     </>
   )
@@ -671,14 +676,21 @@ function BlockCard({
         </span>
       )}
       <span
-        className={`block min-w-0 text-[0.8125rem] leading-snug font-semibold break-words ${full ? '' : compact ? 'line-clamp-1' : 'line-clamp-3'}`}
+        translate="no"
+        className={`min-w-0 text-[0.8125rem] font-semibold break-words ${full ? 'block leading-snug' : compact ? 'line-clamp-2 leading-tight @min-[4.25rem]:line-clamp-1' : 'line-clamp-3 leading-snug'}`}
       >
         {item.title}
       </span>
-      <span className="mt-0.5 block text-[0.7rem] font-medium tabular-nums opacity-80">{timeText(item)}</span>
+      {/* A narrow lane has room for the start only, and a short one there for just the title. */}
+      <span
+        className={`text-[0.7rem] font-medium whitespace-nowrap tabular-nums opacity-80 ${compact ? 'hidden leading-none @min-[4.25rem]:block' : 'mt-0.5 block'}`}
+      >
+        <span className="@min-[4.25rem]:hidden">{item.start ?? timeText(item)}</span>
+        <span className="hidden @min-[4.25rem]:inline">{timeText(item)}</span>
+      </span>
     </>
   )
-  const cls = `overflow-hidden rounded-2xl text-left text-on-pastel ${compact ? 'px-2.5 py-1' : 'px-3 py-2.5'} ${KIND_FILL[item.kind]} ${className}`
+  const cls = `@container flex flex-col overflow-hidden rounded-2xl text-left text-on-pastel ${compact ? 'px-2.5 py-1' : 'px-3 py-2.5'} ${KIND_FILL[item.kind]} ${className}`
   if (item.entryId === undefined) {
     return (
       <div className={cls} style={style}>
@@ -775,6 +787,7 @@ function MonthView({
               <span aria-hidden="true" className="hidden min-w-0 flex-col gap-1 md:flex">
                 {shown.map(it => (
                   <span
+                    translate="no"
                     key={it.key}
                     className={`truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium text-on-pastel ${KIND_FILL[it.kind]}`}
                   >

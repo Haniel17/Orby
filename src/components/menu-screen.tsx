@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   Activity,
@@ -8,7 +8,7 @@ import {
   Briefcase,
   CalendarDays,
   ListChecks,
-  Camera,
+  Check,
   ChevronRight,
   CreditCard,
   Download,
@@ -16,39 +16,31 @@ import {
   Gift,
   HandCoins,
   LineChart,
-  LogOut,
-  Monitor,
-  Moon,
   RotateCcw,
-  Sun,
-  Pencil,
-  Puzzle,
   ShieldCheck,
   Sparkle,
   Target,
-  UserRound,
   type LucideIcon,
 } from 'lucide-react'
-import { Avatar, flyIn } from '@/components/avatar'
+import { Avatar } from '@/components/avatar'
 import { ExportCsvButton } from '@/components/export-csv-button'
 import { BackupRow, DeleteAccountRow, LegalRow } from '@/components/privacy-rows'
 import { ScheduleEditor } from '@/components/schedule-editor'
-import { photoProblem } from '@/lib/photo'
-import { PhotoCropSheet } from '@/components/photo-crop-sheet'
 import { authClient } from '@/lib/auth-client'
-import { forgetThisDevice } from '@/lib/saved-state'
 import { AppLockRow } from '@/components/app-lock'
-import { moduleOn, type ModuleKey, type Theme } from '@/lib/sample-data'
+import { moduleOn, type ModuleKey } from '@/lib/sample-data'
 import { useOrby } from '@/lib/store'
+import { Select } from '@/components/select'
+import { isLanguage, LANGUAGES } from '@/lib/languages'
+import { LOOKS, THEMES } from '@/lib/themes'
 
-const NAME_MAX = 60
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 // A titled group of rows or controls, as in a phone's own settings.
-function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="min-w-0 scroll-mt-6">
-      <h2 id={`${id}-heading`} className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted uppercase">
+      <h2 id={`${id}-heading`} className="mb-2 px-1 text-sm font-semibold text-muted">
         {title}
       </h2>
       <div className="rounded-card bg-surface p-2">{children}</div>
@@ -57,7 +49,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 // A coloured icon tile, so each row can be found at a glance.
-function Tile({ Icon, tone }: { Icon: LucideIcon; tone: string }) {
+export function Tile({ Icon, tone }: { Icon: LucideIcon; tone: string }) {
   return (
     <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl text-on-pastel ${tone}`}>
       <Icon className="size-[1.125rem]" />
@@ -65,7 +57,19 @@ function Tile({ Icon, tone }: { Icon: LucideIcon; tone: string }) {
   )
 }
 
-function LinkRow({ href, Icon, tone, label, detail }: { href: string; Icon: LucideIcon; tone: string; label: string; detail: string }) {
+export function LinkRow({
+  href,
+  Icon,
+  tone,
+  label,
+  detail,
+}: {
+  href: string
+  Icon: LucideIcon
+  tone: string
+  label: string
+  detail: string
+}) {
   return (
     <Link
       href={href}
@@ -86,8 +90,18 @@ export function MenuScreen() {
   const limits = Object.keys(state.budgets).length
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">Settings</h1>
-      <ProfileHero />
+      <h1 className="text-3xl font-semibold tracking-tight text-text md:text-4xl">Settings</h1>
+      <Link
+        href="/profile"
+        className={`flex min-w-0 items-center gap-4 rounded-card bg-surface p-4 transition-colors hover:bg-surface-2 ${focusRing}`}
+      >
+        <Avatar size={56} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-semibold text-text">{state.profile.name || 'Your profile'}</span>
+          <span className="block truncate text-sm text-muted">Picture, name, sign out</span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />
+      </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           <Group id="money" title="Money">
@@ -112,9 +126,6 @@ export function MenuScreen() {
               label="Savings goals"
               detail={state.goals.length ? `${state.goals.length} on the go` : 'None yet'}
             />
-          </Group>
-          <Group id="play" title="Play">
-            <LinkRow href="/play" Icon={Puzzle} tone="bg-pastel-2" label="Trail" detail="Today’s puzzle and leaderboard" />
           </Group>
           <Group id="modules" title="Modules">
             <ModuleSwitches />
@@ -144,6 +155,9 @@ export function MenuScreen() {
           <Group id="appearance" title="Appearance">
             <AppearanceRow />
           </Group>
+          <Group id="language" title="Language">
+            <LanguageRow />
+          </Group>
           {moduleOn(state.modules, 'work') && (
             <Group id="work-schedule" title="Work schedule">
               <div className="flex flex-col gap-4 p-3">
@@ -161,10 +175,9 @@ export function MenuScreen() {
           <Group id="notifications" title="Notifications">
             <EmailRemindersRow />
           </Group>
-          <Group id="account" title="Account">
+          <Group id="account" title="Security and account">
             <AppLockRow Tile={Tile} />
             <AdminRow />
-            <AccountRow />
             <StartFreshRow />
             <DeleteAccountRow Tile={Tile} />
           </Group>
@@ -249,76 +262,67 @@ function EmailRemindersRow() {
   )
 }
 
-function AccountRow() {
-  const { data } = authClient.useSession()
-  const { saveNow } = useOrby()
-  const [busy, setBusy] = useState(false)
-  async function signOut() {
-    setBusy(true)
-    // The last change goes to the account before this device's copy is cleared.
-    await saveNow()
-    await authClient.signOut()
-    // This device's copy belongs to the account; the next person to sign in here starts from their own.
-    forgetThisDevice()
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the signed-out account's data from memory
-    window.location.assign('/sign-in')
-  }
-  return (
-    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
-      <Tile Icon={UserRound} tone="bg-pastel-4" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-text">Signed in</span>
-        <span className="block truncate text-sm text-muted">{data?.user.email ?? '…'}</span>
-      </span>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={signOut}
-        className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text disabled:opacity-60 ${focusRing}`}
-      >
-        <LogOut aria-hidden="true" className="size-4" />
-        {busy ? 'Signing out…' : 'Sign out'}
-      </button>
-    </div>
-  )
-}
-
-const LOOKS: { value: Theme; label: string; Icon: LucideIcon }[] = [
-  { value: 'system', label: 'System', Icon: Monitor },
-  { value: 'light', label: 'Light', Icon: Sun },
-  { value: 'dark', label: 'Dark', Icon: Moon },
-]
-
-// Light, dark, or the phone's own setting; saved with the account (ThemeSync applies it).
+// Every look as a small preview of itself, plus the phone's own light or dark; saved with the account (ThemeSync
+// applies it).
 function AppearanceRow() {
   const { state, setTheme } = useOrby()
   const current = state.theme ?? 'light'
   return (
-    <div className="flex flex-col gap-3 p-3">
-      <div className="flex items-center gap-3">
-        <Tile Icon={current === 'dark' ? Moon : Sun} tone="bg-pastel-3" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-text">Theme</span>
-          <span className="block text-sm text-muted">{current === 'system' ? 'Follows your device' : `Always ${current}`}</span>
-        </span>
-      </div>
-      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-pill bg-surface-2 p-1">
-        {LOOKS.map(({ value, label, Icon }) => (
+    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-3 p-3 min-[480px]:grid-cols-4">
+      {THEMES.map(theme => {
+        const on = current === theme
+        // System shows both of the looks it switches between.
+        const shown = theme === 'system' ? [LOOKS.light, LOOKS.dark] : [LOOKS[theme]]
+        return (
           <button
-            key={value}
+            key={theme}
             type="button"
             role="radio"
-            aria-checked={current === value}
-            onClick={() => setTheme(value)}
-            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-pill px-3 text-sm font-semibold transition-colors ${focusRing} ${
-              current === value ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'
-            }`}
+            aria-checked={on}
+            onClick={() => setTheme(theme)}
+            className={`flex min-w-0 flex-col gap-2 rounded-2xl p-1.5 text-left transition-colors hover:bg-surface-2 ${on ? 'bg-surface-2' : ''} ${focusRing}`}
           >
-            <Icon aria-hidden="true" className="size-4" />
-            {label}
+            <span
+              aria-hidden="true"
+              className={`flex aspect-[4/3] w-full overflow-hidden rounded-xl ring-1 ring-border ${on ? 'outline-2 outline-offset-2 outline-accent' : ''}`}
+            >
+              {shown.map(({ label, swatch: [bg, card, accent, one, two] }) => (
+                <span key={label} className="flex min-w-0 flex-1 flex-col justify-end gap-1.5 p-2" style={{ background: bg }}>
+                  <span className="h-1.5 w-1/2 rounded-full" style={{ background: accent }} />
+                  <span className="flex flex-1 gap-1.5">
+                    <span className="flex-1 rounded-md" style={{ background: one }} />
+                    <span className="flex-1 rounded-md" style={{ background: two }} />
+                  </span>
+                  <span className="h-1/3 rounded-md" style={{ background: card }} />
+                </span>
+              ))}
+            </span>
+            <span className="flex items-center justify-between gap-1 px-1 pb-0.5 text-sm font-semibold text-text">
+              {theme === 'system' ? 'System' : LOOKS[theme].label}
+              {on && <Check aria-hidden="true" className="size-4 shrink-0" />}
+            </span>
           </button>
-        ))}
-      </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// English, or Orby's main words in another language (LanguageSync shows them).
+function LanguageRow() {
+  const { state, setLanguage } = useOrby()
+  return (
+    <div className="flex flex-col gap-2 p-3">
+      <Select
+        value={state.language ?? 'en'}
+        options={[{ value: 'en', label: 'English' }, ...Object.entries(LANGUAGES).map(([value, label]) => ({ value, label }))]}
+        onChange={v => setLanguage(isLanguage(v) ? v : null)}
+        label="Language"
+        className={`w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-text ${focusRing}`}
+      />
+      <p className="px-1 text-sm text-muted">
+        Changes the main words, like pages, buttons and categories. The rest stays in English for now.
+      </p>
     </div>
   )
 }
@@ -349,179 +353,6 @@ function StartFreshRow() {
         Reset
       </button>
     </div>
-  )
-}
-
-function ProfileHero() {
-  const { state, setName, setPhoto } = useOrby()
-  const [editing, setEditing] = useState(false)
-  const [name, setNameText] = useState(state.profile.name)
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const [cropping, setCropping] = useState<Blob | string | null>(null) // a new file, or the current photo to re-adjust
-  const openTasks = state.tasks.filter(t => !t.done).length
-
-  function saveName(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const trimmed = name.trim()
-    if (trimmed === '' || trimmed.length > NAME_MAX) return setNameError(`Enter a name between 1 and ${NAME_MAX} characters.`)
-    setName(trimmed)
-    setNameText(trimmed)
-    setNameError(null)
-    setEditing(false)
-    setMsg({ tone: 'ok', text: 'Name saved.' })
-  }
-
-  function chooseFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = '' // so choosing the same file again still fires a change
-    if (!file) return
-    const problem = photoProblem(file)
-    if (problem) return setMsg({ tone: 'error', text: problem })
-    setMsg(null)
-    setCropping(file)
-  }
-
-  function saveCrop(dataUrl: string) {
-    setPhoto(dataUrl)
-    setCropping(null)
-    setMsg({ tone: 'ok', text: 'Picture updated.' })
-  }
-
-  // Grows out of the small picture that was tapped on Home, instead of the page just swapping.
-  const heroRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (heroRef.current) flyIn(heroRef.current)
-  }, [])
-
-  const stats = [
-    { label: 'Accounts', value: state.accounts.length },
-    { label: 'Goals', value: state.goals.length },
-    { label: 'Open tasks', value: openTasks },
-  ]
-
-  return (
-    <section aria-labelledby="profile-heading" className="relative overflow-hidden rounded-card bg-surface">
-      {/* The banner: two soft pastel blobs on the main pastel, behind the picture. */}
-      <div aria-hidden="true" className="relative h-28 overflow-hidden bg-pastel-2 md:h-36">
-        <div className="absolute -top-10 -right-8 size-44 rounded-full bg-pastel-1 opacity-80 blur-2xl" />
-        <div className="absolute -bottom-16 left-1/4 size-48 rounded-full bg-pastel-3 opacity-70 blur-2xl" />
-      </div>
-      <div className="px-5 pb-5 md:px-6">
-        <div className="-mt-16 flex items-end justify-between gap-3">
-          <div className="relative">
-            <div ref={heroRef} className="origin-top-left rounded-full p-1 ring-4 ring-surface">
-              <Avatar size={128} />
-            </div>
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className={`absolute right-0 bottom-0 grid size-9 place-items-center rounded-full bg-text text-bg shadow-md ring-4 ring-surface transition-transform active:scale-90 disabled:opacity-60 ${focusRing}`}
-            >
-              <Camera aria-hidden="true" className="size-4" />
-              <span className="sr-only">{state.profile.photo ? 'Change photo' : 'Add photo'}</span>
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={chooseFile}
-              className="hidden"
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-          </div>
-          {state.profile.photo && (
-            <span className="mb-1 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCropping(state.profile.photo ?? null)}
-                className={`min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
-              >
-                Adjust
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoto(undefined)
-                  setMsg({ tone: 'ok', text: 'Picture removed. Your initials show instead.' })
-                }}
-                className={`min-h-9 rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
-              >
-                Remove
-              </button>
-            </span>
-          )}
-          <PhotoCropSheet source={cropping} onSave={saveCrop} onClose={() => setCropping(null)} />
-        </div>
-
-        {editing ? (
-          <form noValidate onSubmit={saveName} className="mt-4 flex flex-col gap-2">
-            <label htmlFor="profile-name" className="text-sm font-medium text-text">
-              Your name
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="profile-name"
-                name="name"
-                autoComplete="name"
-                autoFocus
-                value={name}
-                maxLength={NAME_MAX}
-                onChange={e => setNameText(e.target.value)}
-                aria-invalid={nameError ? true : undefined}
-                aria-describedby={nameError ? 'profile-name-error' : undefined}
-                className={`min-w-0 flex-1 rounded-2xl bg-surface-2 px-4 py-3 text-base text-text ${focusRing}`}
-              />
-              <button type="submit" className={`min-h-11 rounded-pill bg-accent px-5 text-sm font-semibold text-on-accent ${focusRing}`}>
-                Save
-              </button>
-            </div>
-            {nameError && (
-              <p id="profile-name-error" role="alert" className="text-sm text-danger">
-                {nameError}
-              </p>
-            )}
-          </form>
-        ) : (
-          <div className="mt-3 flex items-center gap-2">
-            <h2 id="profile-heading" className="min-w-0 truncate text-2xl font-bold tracking-tight text-text">
-              {state.profile.name}
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setNameText(state.profile.name)
-                setEditing(true)
-                setMsg(null)
-              }}
-              className={`grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-text ${focusRing}`}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              <span className="sr-only">Change your name</span>
-            </button>
-          </div>
-        )}
-        {msg && (
-          <p
-            role={msg.tone === 'error' ? 'alert' : 'status'}
-            className={`mt-2 text-sm font-medium ${msg.tone === 'error' ? 'text-danger' : 'text-success'}`}
-          >
-            {msg.text}
-          </p>
-        )}
-
-        <dl className="mt-5 grid grid-cols-3 gap-2">
-          {stats.map(s => (
-            <div key={s.label} className="flex flex-col-reverse rounded-2xl bg-surface-2 px-3 py-3 text-center">
-              <dt className="text-xs text-muted">{s.label}</dt>
-              <dd className="text-xl font-bold text-text tabular-nums">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
   )
 }
 

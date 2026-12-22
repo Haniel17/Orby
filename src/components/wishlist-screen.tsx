@@ -25,9 +25,11 @@ const fieldClass = `w-full rounded-2xl bg-surface-2 px-4 py-3 text-base text-tex
 // Each priority keeps one pastel everywhere: the chips here and the dots on Home's note.
 export const PRIORITY_FILL: Record<WishPriority, string> = { 1: 'bg-pastel-1', 2: 'bg-pastel-2', 3: 'bg-muted' }
 const PRIORITIES: WishPriority[] = [1, 2, 3]
-// The summary tiles and each row's edge: the same three tones, in tile strength and edge strength.
+// The summary tiles: the same tones, in tile strength.
 const PRIORITY_TILE: Record<WishPriority, string> = { 1: 'bg-pastel-1', 2: 'bg-pastel-2', 3: 'bg-pastel-4' }
-const PRIORITY_EDGE: Record<WishPriority, string> = { 1: 'border-pastel-1', 2: 'border-pastel-2', 3: 'border-muted/60' }
+
+// On phones the form sits below the list, so editing brings it into view.
+const showForm = () => requestAnimationFrame(() => document.getElementById('wish-form')?.scrollIntoView({ block: 'nearest' }))
 
 export function WishlistScreen() {
   const { state } = useOrby()
@@ -37,6 +39,10 @@ export function WishlistScreen() {
   const [editing, setEditing] = useState<Wish | null>(null)
   const [showBought, setShowBought] = useState(false)
   const total = wishTotal(list)
+  const edit = (w: Wish) => {
+    setEditing(w)
+    showForm()
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -78,8 +84,9 @@ export function WishlistScreen() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
         <section
+          id="wish-form"
           aria-labelledby="wish-form-heading"
-          className="order-last rounded-card bg-surface p-5 md:p-6 lg:sticky lg:top-6 lg:order-none"
+          className="order-last scroll-mt-4 scroll-mb-28 rounded-card bg-surface p-5 md:p-6 lg:sticky lg:top-6 lg:order-none"
         >
           <h2 id="wish-form-heading" className="text-lg font-semibold text-text">
             {editing ? 'Edit wish' : 'Add a wish'}
@@ -116,7 +123,7 @@ export function WishlistScreen() {
                   </h3>
                   <ul className="mt-2 flex flex-col gap-2">
                     {group.map(w => (
-                      <WishRow key={w.id} wish={w} onEdit={() => setEditing(w)} editing={editing?.id === w.id} />
+                      <WishRow key={w.id} wish={w} onEdit={() => edit(w)} editing={editing?.id === w.id} />
                     ))}
                   </ul>
                 </div>
@@ -129,14 +136,14 @@ export function WishlistScreen() {
                 type="button"
                 aria-expanded={showBought}
                 onClick={() => setShowBought(s => !s)}
-                className={`min-h-11 rounded-pill px-2 text-sm font-semibold text-muted hover:text-text ${focusRing}`}
+                className={`-ml-2 min-h-11 rounded-pill px-2 text-sm font-semibold text-muted hover:text-text ${focusRing}`}
               >
                 {showBought ? 'Hide bought' : `Bought · ${bought.length}`}
               </button>
               <Reveal open={showBought}>
                 <ul className="flex flex-col gap-2 pt-2">
                   {bought.map(w => (
-                    <WishRow key={w.id} wish={w} onEdit={() => setEditing(w)} editing={editing?.id === w.id} />
+                    <WishRow key={w.id} wish={w} onEdit={() => edit(w)} editing={editing?.id === w.id} />
                   ))}
                 </ul>
               </Reveal>
@@ -152,9 +159,7 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
   const { toggleWishBought, removeWish } = useOrby()
   return (
     <li
-      className={`flex min-h-16 items-center gap-2.5 rounded-2xl border-l-4 bg-surface-2 py-2 pr-1.5 pl-3 transition-colors ${
-        wish.bought ? 'border-success/60' : PRIORITY_EDGE[wish.priority]
-      } ${editing ? 'ring-2 ring-text' : ''}`}
+      className={`flex min-h-16 items-center gap-2.5 rounded-2xl bg-surface-2 py-2 pr-1.5 pl-3 transition-colors ${editing ? 'ring-2 ring-text' : ''}`}
     >
       <button
         type="button"
@@ -170,7 +175,9 @@ function WishRow({ wish, onEdit, editing }: { wish: Wish; onEdit(): void; editin
         {wish.bought ? <RotateCcw aria-hidden="true" className="size-3.5" /> : <Check aria-hidden="true" className="size-4" />}
       </button>
       <div className="min-w-0 flex-1">
-        <p className={`text-base font-medium wrap-break-word ${wish.bought ? 'text-muted line-through' : 'text-text'}`}>{wish.name}</p>
+        <p translate="no" className={`text-base font-medium wrap-break-word ${wish.bought ? 'text-muted line-through' : 'text-text'}`}>
+          {wish.name}
+        </p>
         <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
           {wish.price !== undefined && <span className="font-semibold text-text">{formatINR(wish.price)}</span>}
           {wish.link && (
@@ -410,7 +417,9 @@ export function WishNote() {
                   aria-hidden="true"
                   className={`size-2.5 shrink-0 rounded-full ring-2 ring-on-pastel/25 ${PRIORITY_FILL[w.priority]}`}
                 />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{w.name}</span>
+                <span translate="no" className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {w.name}
+                </span>
                 <span className="sr-only">, {PRIORITY_LABEL[w.priority].toLowerCase()}</span>
                 {w.price !== undefined && <span className="shrink-0 text-sm font-semibold tabular-nums">{formatINR(w.price)}</span>}
               </li>

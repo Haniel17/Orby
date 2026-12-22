@@ -120,7 +120,7 @@ export function MarketClock() {
           return (
             <div key={m.id} className="relative pt-4 pb-1 first:pt-1">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="text-[0.6875rem] font-semibold tracking-[0.18em] text-muted uppercase">{LABEL[m.id]}</p>
+                <p className="text-sm font-semibold text-text">{LABEL[m.id]}</p>
                 <p className={`text-xs font-medium tabular-nums ${open ? 'text-text' : 'text-muted'}`}>
                   {live
                     ? st.open

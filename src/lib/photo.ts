@@ -58,3 +58,14 @@ export function croppedDataUrl(bitmap: ImageBitmap, frame: number, crop: Crop): 
   const webp = canvas.toDataURL('image/webp', 0.88)
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.88)
 }
+
+// Only a picture the app itself made: a base64 image data URL, never a link that could load from elsewhere.
+const PICTURE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/
+export const isPicture = (x: unknown): x is string => typeof x === 'string' && PICTURE.test(x)
+
+// How a person appears to others: first name and last initial, never the full name.
+export function shortName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return 'Someone'
+  return words.length > 1 ? `${words[0]} ${Array.from(words[words.length - 1])[0].toUpperCase()}.` : words[0]
+}

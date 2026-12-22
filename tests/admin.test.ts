@@ -85,6 +85,6 @@ describe('admin profiles', () => {
     expect(u.setUp).toBe(false)
     expect(u.modules).toEqual([])
     expect(u.name).toBe('No name')
-    expect(u.theme).toBe('Light') // light is the default look
+    expect(u.theme).toBe('Cream') // light is the default look
   })
 })

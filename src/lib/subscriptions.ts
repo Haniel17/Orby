@@ -25,6 +25,15 @@ export function checkSubscription(i: SubscriptionInput, accountIds: string[]): s
   return null
 }
 
+// The months before the first bill are behind us, so this pay period never asks for them as if they were late.
+const paidBefore = (next: string, accountId: string) =>
+  Object.fromEntries(
+    [1, 2].map(n => [
+      new Date(Date.UTC(Number(next.slice(0, 4)), Number(next.slice(5, 7)) - 1 - n, 1)).toISOString().slice(0, 7),
+      accountId,
+    ]),
+  )
+
 export function toSubscription(id: string, i: SubscriptionInput): FixedCommitment {
   return {
     id,
@@ -33,7 +42,7 @@ export function toSubscription(id: string, i: SubscriptionInput): FixedCommitmen
     amount: i.amount,
     dueDay: Number(i.nextBilling.slice(8, 10)),
     accountId: i.accountId,
-    paid: {},
+    paid: paidBefore(i.nextBilling, i.accountId),
     remindDays: i.remindDays,
   }
 }

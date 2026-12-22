@@ -121,7 +121,7 @@ export function InvestmentsScreen() {
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
       <InvestmentQuickAdd />
-      <section aria-labelledby="investments-heading" className="flex min-w-0 flex-col gap-5">
+      <section aria-labelledby="investments-heading" className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-8">
         <Headline summary={summary} view={view} onView={setView} />
         {view === 'growth' && <GrowthView tab={tab} series={series} range={range} onRange={setRange} asOf={asOf} />}
         {view === 'allocation' && <AllocationView summary={summary} asOf={asOf} />}
@@ -589,7 +589,8 @@ function HoldingRow({ h, usdInr }: { h: Holding; usdInr: number }) {
             {h.name}
           </span>
           <span className="block truncate text-xs text-muted tabular-nums">
-            {qtyFmt.format(h.quantity)} {h.quantity === 1 ? unit : `${unit}s`} · {fmt(h.price)}
+            {qtyFmt.format(h.quantity)} {h.quantity === 1 ? unit : `${unit}s`}
+            <span className="max-sm:hidden"> · {fmt(h.price)}</span>
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end text-right">
@@ -1181,7 +1182,7 @@ function GrowwStatus({ feed, onRefresh }: { feed: GrowwFeed; onRefresh(): void }
 function GrowwList({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <h3 className="mb-2 text-sm font-semibold text-muted">{title}</h3>
       <ul className="flex flex-col gap-2 text-sm">{children}</ul>
     </div>
   )

@@ -10,6 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
+    // Android: Share a bank message to Orby (app/share/route.ts). A POST, so the text is never in an address.
+    share_target: { action: '/share', method: 'post', enctype: 'multipart/form-data', params: { title: 'title', text: 'text' } },
     background_color: '#f6f1e5', // the phone's own launch screen is the cream the opening animation starts on
     theme_color: '#f6f1e5',
     icons: [

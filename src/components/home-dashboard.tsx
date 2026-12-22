@@ -166,7 +166,7 @@ export function HomeDashboard() {
           }
           graph={<Trend values={trend} />}
         >
-          <Amount paise={nw.total} />
+          <Amount paise={whole(nw.total)} />
         </Tile>
         <Tile
           href="/finance/budgets"
@@ -176,7 +176,7 @@ export function HomeDashboard() {
           sub={perDay > 0 ? `${formatINR(perDay)} a day until ${payday}` : `Until payday, ${payday}`}
           graph={<PeriodTrack total={periodDays} day={daily.length} />}
         >
-          <Amount paise={safe} />
+          <Amount paise={whole(safe)} />
         </Tile>
         <Tile
           href="/finance/analytics"
@@ -186,7 +186,7 @@ export function HomeDashboard() {
           sub={topCategory ? `Most on ${CATEGORY_LABEL[topCategory].toLowerCase()}` : 'Nothing spent yet'}
           graph={<DayBars values={daily} />}
         >
-          <Amount paise={spent} />
+          <Amount paise={whole(spent)} />
         </Tile>
         <Tile
           href="/finance/analytics"
@@ -198,7 +198,7 @@ export function HomeDashboard() {
         >
           <span className={kept < 0 ? 'text-danger' : undefined}>
             {kept < 0 ? '−' : ''}
-            <Amount paise={Math.abs(kept)} />
+            <Amount paise={whole(Math.abs(kept))} />
           </span>
         </Tile>
       </ul>
@@ -263,6 +263,9 @@ export function HomeDashboard() {
     </div>
   )
 }
+
+// Whole rupees, so a tile shows the full amount on a small phone; Finance has the paise.
+const whole = (paise: number) => Math.floor(paise / 100) * 100
 
 // One figure on a pastel card that opens the page behind it; it lifts a little under the pointer. The icon shows from
 // 640px, where the label has room beside it.
@@ -430,7 +433,7 @@ function FitnessCard({ today }: { today: string }) {
         title="Fitness"
         action={<CardLink href="/fitness">{all.length > 0 ? 'See progress' : 'Open'}</CardLink>}
       />
-      <div className="mt-3 grid flex-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-end lg:grid-cols-1 lg:content-between">
+      <div className="mt-3 grid flex-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-end lg:grid-cols-1 lg:content-between xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:content-stretch">
         <div className="flex min-w-0 flex-col gap-3">
           {latest ? (
             <div>
@@ -582,10 +585,10 @@ function HeaderIcons({ now, tasksOn }: { now: Date; tasksOn: boolean }) {
       >
         <Bell aria-hidden="true" className={`size-5 ${open ? 'bell-ring' : ''}`} />
         {list.length > 0 && (
-          <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-pastel-1 ring-2 ring-surface" />
+          <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-danger ring-2 ring-surface" />
         )}
       </button>
-      <Link href="/menu" aria-label="Open settings" onClick={e => flyFrom(e.currentTarget)} className={`rounded-full ${focusRing}`}>
+      <Link href="/profile" aria-label="Open your profile" onClick={e => flyFrom(e.currentTarget)} className={`rounded-full ${focusRing}`}>
         <Avatar size={44} />
       </Link>
       {shown && (
@@ -651,7 +654,9 @@ function ChecklistCard({ now }: { now: string }) {
                 >
                   {t.done && <Check className="size-3" strokeWidth={3} />}
                 </span>
-                <span className={`min-w-0 flex-1 truncate text-sm ${t.done ? 'text-muted line-through' : 'text-text'}`}>{t.title}</span>
+                <span translate="no" className={`min-w-0 flex-1 truncate text-sm ${t.done ? 'text-muted line-through' : 'text-text'}`}>
+                  {t.title}
+                </span>
                 {reminderStatus(t, now) === 'due' && (
                   <span className="shrink-0 rounded-pill bg-pastel-1 px-2 py-0.5 text-[0.6875rem] font-semibold text-on-pastel">
                     Reminder
@@ -690,7 +695,9 @@ function ComingUpCard({ today }: { today: Date }) {
           {coming.map(d => (
             <li key={`${d.kind}-${d.id}`} className="flex items-center justify-between gap-4 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-text">{d.name}</p>
+                <p translate="no" className="truncate text-sm font-medium text-text">
+                  {d.name}
+                </p>
                 <p className={`text-xs ${d.daysLeft < 0 ? 'font-semibold text-danger' : 'text-muted'}`}>{dueLabel(d.daysLeft)}</p>
               </div>
               <Amount paise={d.amount} className="shrink-0 text-sm font-semibold text-text" />

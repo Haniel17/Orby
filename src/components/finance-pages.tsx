@@ -94,7 +94,9 @@ export function AccountsScreen() {
                   >
                     <BankBadge bank={a.bank} kind={a.kind} className="size-10" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-text">{a.nickname}</p>
+                      <p translate="no" className="truncate text-sm font-semibold text-text">
+                        {a.nickname}
+                      </p>
                       <p className="text-xs text-muted">
                         {a.kind === 'cash'
                           ? 'Cash'

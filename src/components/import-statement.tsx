@@ -7,7 +7,9 @@ import { Amount } from '@/components/money'
 import { accountOptions, Select } from '@/components/select'
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories'
 import { localToday } from '@/lib/money'
-import { isDuplicate, readStatement, type StatementRow } from '@/lib/statement'
+import { isDuplicate, readStatement, type StatementResult, type StatementRow } from '@/lib/statement'
+import { takeSharedText } from '@/lib/shared-text'
+import { readMessages, type SmsRow } from '@/lib/sms'
 import { useOrby } from '@/lib/store'
 import { useLinger } from '@/lib/use-linger'
 
@@ -19,7 +21,7 @@ const short = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('
 const options = (type: StatementRow['type']) =>
   (type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map(c => ({ value: c, label: CATEGORY_LABEL[c] }))
 
-// Bottom sheet on phones, centred from 768px: pick the account, pick the CSV, check the rows, import.
+// Bottom sheet on phones, centred from 768px: pick the CSV or paste bank messages, check the rows, import.
 export function ImportStatementSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const shown = useLinger(open)
@@ -42,9 +44,10 @@ export function ImportStatementSheet({ open, onClose }: { open: boolean; onClose
 
 function ImportForm({ onDone }: { onDone: () => void }) {
   const { state, importTxns } = useOrby()
+  const messageRef = useRef<HTMLTextAreaElement>(null)
   const banks = state.accounts.filter(a => a.kind === 'bank')
   const [accountId, setAccountId] = useState(banks[0]?.id ?? state.accounts[0]?.id ?? '')
-  const [rows, setRows] = useState<StatementRow[] | null>(null)
+  const [rows, setRows] = useState<SmsRow[] | null>(null)
   const [chosen, setChosen] = useState<boolean[]>([])
   const [skipped, setSkipped] = useState(0)
   const [past, setPast] = useState(true)
@@ -53,6 +56,30 @@ function ImportForm({ onDone }: { onDone: () => void }) {
   const [done, setDone] = useState(0)
 
   const today = localToday().toISOString().slice(0, 10)
+  // A bank message names its own account; every other row belongs to the account picked above.
+  const homeOf = (r: SmsRow, picked = accountId) => (r.last4 && state.accounts.find(a => a.last4?.endsWith(r.last4!))?.id) || picked
+  const fresh = (rs: SmsRow[], picked = accountId) => rs.map(x => !isDuplicate(x, homeOf(x, picked), state.txns))
+  const show = (r: StatementResult) => {
+    setError(r.ok ? '' : r.error)
+    if (!r.ok) return
+    setRows(r.rows)
+    setSkipped(r.skipped)
+    setChosen(fresh(r.rows))
+    setLimit(PAGE)
+  }
+  // Messages arrive as money moves, so the balance here has usually not counted them yet; a statement is history.
+  const readText = (text: string) => {
+    setPast(false)
+    show(readMessages(text, today))
+  }
+  // Text shared from the phone's messages (Android) is read straight away.
+  useEffect(() => {
+    const text = takeSharedText()
+    if (!text || !messageRef.current) return
+    messageRef.current.value = text
+    readText(text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the sheet opens
+  }, [])
   const read = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -60,18 +87,13 @@ function ImportForm({ onDone }: { onDone: () => void }) {
     if (file.size > FILE_MAX) return setError('That file is over 5 MB. Export a shorter date range.')
     if (!/\.(csv|txt)$/i.test(file.name))
       return setError('Pick a CSV file. Most banks offer one beside the PDF when you download a statement.')
-    const r = readStatement(await file.text(), today)
-    if (!r.ok) return setError(r.error)
-    setError('')
-    setRows(r.rows)
-    setSkipped(r.skipped)
-    setChosen(r.rows.map(x => !isDuplicate(x, accountId, state.txns)))
-    setLimit(PAGE)
+    setPast(true)
+    show(readStatement(await file.text(), today))
   }
   // Another account changes which rows are already in Orby.
   const pickAccount = (id: string) => {
     setAccountId(id)
-    if (rows) setChosen(rows.map(x => !isDuplicate(x, id, state.txns)))
+    if (rows) setChosen(fresh(rows, id))
   }
   const setCategory = (i: number, c: string) =>
     setRows(rs => rs && rs.map((r, j) => (j === i ? { ...r, category: c as StatementRow['category'] } : r)))
@@ -79,7 +101,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
   if (state.accounts.length === 0)
     return (
       <Shell onDone={onDone}>
-        <p className="text-sm text-muted">First add the bank account this statement belongs to: its nickname and last 4 digits.</p>
+        <p className="text-sm text-muted">First add the bank account these belong to: its nickname and last 4 digits.</p>
         <Link
           href="/finance/accounts"
           onClick={onDone}
@@ -109,14 +131,21 @@ function ImportForm({ onDone }: { onDone: () => void }) {
     )
 
   const picked = rows ? rows.filter((_, i) => chosen[i]) : []
+  const save = () =>
+    setDone(
+      state.accounts.reduce((n, a) => {
+        const own = picked.filter(r => homeOf(r) === a.id)
+        return own.length ? n + importTxns(a.id, own, past) : n
+      }, 0),
+    )
   const out = picked.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0)
   const into = picked.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0)
-  const dupes = rows ? rows.filter(r => isDuplicate(r, accountId, state.txns)).length : 0
+  const dupes = rows ? fresh(rows).filter(isNew => !isNew).length : 0
 
   return (
     <Shell onDone={onDone}>
       <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Statement for
+        Account
         <Select value={accountId} options={accountOptions(state.accounts)} onChange={pickAccount} className={fieldClass} />
       </label>
 
@@ -130,6 +159,33 @@ function ImportForm({ onDone }: { onDone: () => void }) {
         </span>
         <input type="file" accept=".csv,text/csv,.txt" onChange={read} className="sr-only" />
       </label>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="bank-messages" className="text-sm font-medium">
+          Or paste messages from your bank
+        </label>
+        <textarea
+          id="bank-messages"
+          ref={messageRef}
+          rows={3}
+          autoComplete="off"
+          placeholder="Rs.250.00 debited from A/c XX1234 on 05-11-26 to SWIGGY…"
+          aria-describedby="bank-messages-hint"
+          className={`${fieldClass} resize-y`}
+        />
+        <div className="flex items-center justify-between gap-3">
+          <p id="bank-messages-hint" className="text-xs text-muted">
+            One or many, with a blank line between them. The messages aren&rsquo;t kept.
+          </p>
+          <button
+            type="button"
+            onClick={() => readText(messageRef.current?.value ?? '')}
+            className={`min-h-11 shrink-0 rounded-pill bg-surface-2 px-5 text-sm font-semibold ${focusRing}`}
+          >
+            Read
+          </button>
+        </div>
+      </div>
 
       <p role="alert" className="text-sm text-danger empty:hidden">
         {error}
@@ -146,7 +202,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
               Out <Amount paise={out} className="font-semibold text-text" /> · in{' '}
               <Amount paise={into} className="font-semibold text-success" />
               {dupes > 0 && ` · ${dupes} already in Orby, left unticked`}
-              {skipped > 0 && ` · ${skipped} ${skipped === 1 ? 'line' : 'lines'} without a date or amount skipped`}
+              {skipped > 0 && ` · ${skipped} ${skipped === 1 ? 'line' : 'lines'} skipped`}
             </p>
           </div>
 
@@ -200,11 +256,13 @@ function ImportForm({ onDone }: { onDone: () => void }) {
                   <div className="flex min-w-0 items-center justify-between gap-3">
                     <p className="text-xs text-muted">
                       {short(r.date)} · {r.type === 'income' ? 'in' : 'out'}
+                      {r.last4 && ` · ${state.accounts.find(a => a.id === homeOf(r))?.nickname}`}
                     </p>
                     <Select
                       value={r.category}
                       options={options(r.type)}
                       onChange={c => setCategory(i, c)}
+                      label={`Category for ${r.note || 'this entry'}`}
                       className={`w-36 shrink-0 rounded-pill bg-surface-2 px-3 py-1 text-xs font-medium text-text ${focusRing}`}
                     />
                   </div>
@@ -229,7 +287,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
             <button
               type="button"
               disabled={picked.length === 0}
-              onClick={() => setDone(importTxns(accountId, picked, past))}
+              onClick={save}
               className={`flex-1 rounded-pill bg-accent px-5 py-3 font-semibold text-on-accent disabled:opacity-40 ${focusRing}`}
             >
               Import {picked.length}
@@ -247,9 +305,9 @@ function Shell({ onDone, children }: { onDone: () => void; children: ReactNode }
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="import-title" className="text-xl font-semibold">
-            Import a statement
+            Import transactions
           </h2>
-          <p className="mt-0.5 text-sm text-muted">Download a CSV from your bank&rsquo;s app or net banking, then pick it here.</p>
+          <p className="mt-0.5 text-sm text-muted">From a CSV statement, or the messages your bank sends.</p>
         </div>
         <button
           type="button"

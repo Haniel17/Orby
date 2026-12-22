@@ -1,6 +1,9 @@
 import { db } from '@/lib/auth'
 import { signedInSession } from '@/lib/passkey'
+import { POINTS } from '@/lib/points'
+import { award, awardSave, beforeSave } from '@/lib/points-db'
 import { readState } from '@/lib/saved-state'
+import { trailDay } from '@/lib/trail'
 
 // A whole Orby state, photo included (2 MB picture ≈ 2.7 MB as text), stays well under this.
 const MAX_BYTES = 4_000_000
@@ -13,6 +16,8 @@ export async function GET(request: Request) {
   if (!session) return error
   const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id])
   const state = rows[0]?.state ?? null
+  // Opening Orby counts towards the leaderboard, for those who joined.
+  await award(session.user.id, [{ key: `open:${trailDay(Date.now())}`, kind: 'open', points: POINTS.open }])
   return Response.json(
     { state, revision: Number(rows[0]?.revision ?? 0), ...(state === null ? { name: session.user.name ?? '' } : {}) },
     { headers: NO_STORE },
@@ -33,6 +38,7 @@ export async function PUT(request: Request) {
   const read = readState(text)
   if (read.recovered) return Response.json({ error: 'Not valid Orby data.' }, { status: 400 })
   const json = JSON.stringify(read.state)
+  const before = await beforeSave(id)
 
   const { rows } =
     base === 0
@@ -46,7 +52,10 @@ export async function PUT(request: Request) {
            where "userId" = $1 and "revision" = $3 returning "revision"`,
           [id, json, base],
         )
-  if (rows[0]) return Response.json({ revision: Number(rows[0].revision) }, { headers: NO_STORE })
+  if (rows[0]) {
+    if (before) await awardSave(id, before, read.state)
+    return Response.json({ revision: Number(rows[0].revision) }, { headers: NO_STORE })
+  }
 
   const latest = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [id])
   return Response.json(

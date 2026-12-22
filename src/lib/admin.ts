@@ -1,3 +1,4 @@
+import { LOOKS, type Look } from './themes'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 // Server only. The admin page (components/admin-screen.tsx) is for the app's owner alone: the account whose email is
@@ -134,7 +135,7 @@ export function toAdminUser(r: Record<string, unknown>, now = Date.now()): Admin
     saves: n(r.revision),
     savedAt: iso(r.savedAt),
     sizeKb: Math.round(n(r.bytes) / 1024),
-    theme: r.theme === 'system' ? 'Follows device' : r.theme === 'dark' ? 'Dark' : 'Light',
+    theme: r.theme === 'system' ? 'Follows device' : (LOOKS[r.theme as Look]?.label ?? LOOKS.light.label),
     // Same rule as moduleOn in sample-data.ts: on unless turned off.
     modules:
       r.revision == null

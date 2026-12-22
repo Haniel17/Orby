@@ -103,7 +103,7 @@ export function ScheduleEditor() {
                 return (
                   <label
                     key={d}
-                    className={`grid aspect-square cursor-pointer place-items-center rounded-full text-xs font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+                    className={`mx-auto grid aspect-square w-full max-w-12 cursor-pointer place-items-center rounded-full text-xs font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
                       on ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted'
                     }`}
                   >

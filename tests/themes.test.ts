@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { LOOKS, type Look } from '@/lib/themes'
 
 const themesCss = readFileSync(fileURLToPath(new URL('../src/app/themes.css', import.meta.url)), 'utf8')
 const globalsCss = readFileSync(fileURLToPath(new URL('../src/app/globals.css', import.meta.url)), 'utf8')
@@ -131,6 +132,27 @@ describe('dark mode', () => {
     }
     for (const t of ['--danger', '--success', '--warning']) expect(contrast(k(t), k('--surface')), t).toBeGreaterThanOrEqual(4.5)
     expect(contrast(k('--on-accent'), k('--accent'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('the looks in Settings', () => {
+  const read = (sel: string) => {
+    const at = themesCss.indexOf(`${sel} {`)
+    const block = at < 0 ? '' : themesCss.slice(at, themesCss.indexOf('}', at))
+    return Object.fromEntries([...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(d => [d[1], d[2].trim()]))
+  }
+  it.each(Object.keys(LOOKS) as Look[])('%s matches its preview and stays readable', look => {
+    const { dark, swatch } = LOOKS[look]
+    const c: Record<string, string> = { ...read(':root'), ...(dark ? read(':root.theme-dark') : {}), ...read(`:root.look-${look}`) }
+    expect(['--bg', '--surface', '--accent', '--pastel-1', '--pastel-2'].map(t => c[t])).toEqual([...swatch])
+    const pairs: [string, string][] = [
+      ...['--bg', '--surface', '--surface-2'].flatMap(b => [['--text', b] as [string, string], ['--muted', b] as [string, string]]),
+      ...['--danger', '--success', '--warning'].map(t => [t, '--surface'] as [string, string]),
+      ...[1, 2, 3, 4].map(n => ['--on-pastel', `--pastel-${n}`] as [string, string]),
+      ['--on-accent', '--accent'],
+      ['--on-hero', '--hero'],
+    ]
+    for (const [ink, on] of pairs) expect(contrast(c[ink], c[on]), `${ink} on ${on}`).toBeGreaterThanOrEqual(4.5)
   })
 })
 

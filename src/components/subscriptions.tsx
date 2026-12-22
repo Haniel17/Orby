@@ -80,7 +80,9 @@ export function SubscriptionList() {
           {subs.map(c => (
             <li key={c.id} className="flex min-w-0 items-center gap-3 py-3.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-text">{c.name}</p>
+                <p translate="no" className="truncate text-sm font-semibold text-text">
+                  {c.name}
+                </p>
                 <p className="text-xs text-muted">
                   Bills on the {ordinal(c.dueDay)} · reminder {remindLabel(c.remindDays ?? DEFAULT_REMIND_DAYS).toLowerCase()}
                 </p>
@@ -126,8 +128,10 @@ export function RepeatSuggestions() {
       <ul className="mt-3 flex flex-col divide-y divide-border">
         {found.map(r => (
           <li key={r.key} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3.5">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-text">{r.name}</p>
+            <div className="min-w-48 flex-1">
+              <p translate="no" className="truncate text-sm font-semibold text-text">
+                {r.name}
+              </p>
               <p className="text-xs text-muted">
                 {formatINR(r.amount)} every month since {monthName(r.since)} · {r.times} payments
               </p>

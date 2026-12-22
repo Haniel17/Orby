@@ -132,7 +132,7 @@ export function LineChart({
           aria-label={ariaLabel}
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
-          className={`${tall ? 'h-56' : 'h-40'} w-full overflow-visible`}
+          className={`${tall ? 'h-56 lg:h-[24rem]' : 'h-40'} w-full overflow-visible`}
         >
           {[H / 3, (2 * H) / 3].map(y => (
             <line

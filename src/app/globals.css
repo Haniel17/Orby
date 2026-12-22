@@ -34,6 +34,8 @@
   --color-header-to: var(--header-to);
   --color-on-header: var(--on-header);
   --color-on-pastel: var(--on-pastel);
+  --color-hero: var(--hero);
+  --color-on-hero: var(--on-hero);
 }
 
 /* Radius utilities read the theme variables directly; a theme key of the same name would be self-referential. */
@@ -351,6 +353,18 @@ body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
   animation: market-glow 900ms ease-out;
 }
 
+/* Midnight's light from above, behind every page but Investments. */
+:root.look-midnight:not(.theme-market) body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(50rem 32rem at 85% -10%, rgb(61 85 214 / 0.38), transparent),
+    radial-gradient(40rem 30rem at 0% 100%, rgb(42 95 143 / 0.22), transparent);
+}
+
 /* Every form sheet (class "sheet" on its <dialog>): on phones it rises from the bottom edge and settles, and drops
    back down a little quicker when closed; from 768px the centred card fades and grows in. The dimmed page fades with
    it. Done with transitions from @starting-style, so opening and closing both animate with no script; display and
@@ -538,6 +552,17 @@ body:has(.lock-screen[data-lock='show']) [data-shell-nav] {
     --a-on-strong: #141414;
     --a-edge: rgb(255 255 255 / 0.06);
     --a-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.8);
+  }
+}
+/* The leaderboard's podium (leaderboard-screen.tsx): third, second, then first rises into place. */
+.podium-step {
+  transform-origin: bottom;
+  animation: podium-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 110ms) both;
+}
+@keyframes podium-rise {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
   }
 }
 .admin-panel {

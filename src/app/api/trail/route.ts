@@ -1,5 +1,8 @@
 import { db } from '@/lib/auth'
 import { signedInSession } from '@/lib/passkey'
+import { isPicture, shortName } from '@/lib/photo'
+import { POINTS } from '@/lib/points'
+import { award } from '@/lib/points-db'
 import { lastClue, makePuzzle, solves, trailDay } from '@/lib/trail'
 
 // Trail, the daily puzzle (lib/trail.ts). The server keeps the time: the clock starts when the person presses Start
@@ -30,15 +33,6 @@ function ensureTable() {
 
 const secret = () => process.env.BETTER_AUTH_SECRET ?? 'orby-trail'
 
-function shortName(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return 'Someone'
-  return words.length > 1 ? `${words[0]} ${Array.from(words[words.length - 1])[0].toUpperCase()}.` : words[0]
-}
-
-// shortcut: pictures ride inside the leaderboard reply (~30 KB each); serve them from a cached URL once the board is long.
-const PICTURE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/
-
 async function payload(userId: string, day: string) {
   const [mine, board] = await Promise.all([
     db.query(
@@ -67,8 +61,8 @@ async function payload(userId: string, day: string) {
       name: shortName(r.name ?? ''),
       ms: r.ms ?? null,
       me: r.id === userId,
-      // Only a picture the app itself made: a base64 image data URL, never a link that could load from elsewhere.
-      ...(typeof r.photo === 'string' && PICTURE.test(r.photo) ? { photo: r.photo } : {}),
+      // shortcut: pictures ride inside this reply (~30 KB each); serve them from a cached URL once the board is long.
+      ...(isPicture(r.photo) ? { photo: r.photo } : {}),
     })),
   }
 }
@@ -97,11 +91,13 @@ export async function POST(request: Request) {
 
   if (body?.action === 'finish' && typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day)) {
     if (!solves(makePuzzle(body.day, secret()), body.path)) return Response.json({ error: 'That line doesn’t solve it.' }, { status: 400 })
-    await db.query(
+    const solved = await db.query(
       `update "orby_trail" set "ms" = (extract(epoch from (now() - "startedAt")) * 1000)::integer
        where "userId" = $1 and "day" = $2 and "ms" is null`,
       [id, body.day],
     )
+    const day = trailDay(Date.now())
+    if (solved.rowCount && body.day === day) await award(id, [{ key: `trail:${day}`, kind: 'trail', points: POINTS.trail }])
     const done = await db.query(`select 1 from "orby_trail" where "userId" = $1 and "day" = $2`, [id, body.day])
     if (!done.rows[0]) return Response.json({ error: 'Start the puzzle first.' }, { status: 400 })
     return Response.json(await payload(id, body.day), { headers: NO_STORE })

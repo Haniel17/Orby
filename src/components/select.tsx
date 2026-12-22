@@ -21,6 +21,7 @@ export function Select({
   className = '',
   invalid,
   describedBy,
+  label,
 }: {
   id?: string
   value: string
@@ -30,6 +31,7 @@ export function Select({
   className?: string // the field's look, as for the form's text fields
   invalid?: boolean
   describedBy?: string
+  label?: string // its name for screen readers, where no visible label is tied to it
 }) {
   const listId = useId()
   const ownId = useId()
@@ -49,8 +51,12 @@ export function Select({
       const r = b.getBoundingClientRect()
       const below = window.innerHeight - r.bottom
       const up = below < 260 && r.top > below
-      l.style.left = `${r.left}px`
-      l.style.width = `${r.width}px`
+      // At least as wide as the field, and wider for long names, growing towards the side with more room.
+      const right = r.left + r.right > window.innerWidth
+      l.style.left = right ? 'auto' : `${r.left}px`
+      l.style.right = right ? `${document.documentElement.clientWidth - r.right}px` : 'auto'
+      l.style.minWidth = `${r.width}px`
+      l.style.maxWidth = `${Math.max(r.width, Math.min(384, (right ? r.right : window.innerWidth - r.left) - 16))}px`
       l.style.maxHeight = `${Math.max(160, Math.min(320, (up ? r.top : below) - 16))}px`
       l.style.top = up ? 'auto' : `${r.bottom + 6}px`
       l.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : 'auto'
@@ -99,6 +105,8 @@ export function Select({
         ref={button}
         id={buttonId}
         type="button"
+        role="combobox"
+        aria-label={label}
         popoverTarget={listId}
         aria-haspopup="listbox"
         aria-controls={listId}

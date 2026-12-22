@@ -87,13 +87,13 @@ export function BackupRow({ Tile }: { Tile: TileFn }) {
 
 export function LegalRow({ Tile }: { Tile: TileFn }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+    <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2.5">
       <Tile Icon={FileText} tone="bg-pastel-4" />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-48 flex-1">
         <span className="block font-semibold text-text">Privacy and terms</span>
         <span className="block text-sm text-muted">What Orby keeps, why, and your rights</span>
       </span>
-      <span className="flex shrink-0 gap-1">
+      <span className="flex shrink-0 gap-2 max-sm:ml-[3.25rem]">
         <Link href="/privacy" className={`${pill} bg-surface-2 text-text`}>
           Privacy
         </Link>

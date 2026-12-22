@@ -1,10 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AlertTriangle, X } from 'lucide-react'
+import Link from 'next/link'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { AlertTriangle, MessageSquareText, ScanLine, X } from 'lucide-react'
 import { accountOptions, Select } from '@/components/select'
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories'
 import { accountBalance, formatINR, localToday, parseRupees, wouldOverdraw } from '@/lib/money'
+import { readPhoto } from '@/lib/ocr'
+import { readReceipt } from '@/lib/receipt'
 import { useOrby } from '@/lib/store'
 import type { Category } from '@/lib/types'
 import { useLinger } from '@/lib/use-linger'
@@ -100,6 +103,32 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
     if (!accountTouched) setAccountId(lastAccountFor(c))
   }
 
+  const [scan, setScan] = useState('')
+  const [scanning, setScanning] = useState(false)
+  async function scanReceipt(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setScanning(true)
+    setScan('Reading the receipt on this device…')
+    try {
+      const found = readReceipt(await readPhoto(file, p => setScan(`Reading the receipt on this device… ${Math.round(p * 100)}%`)), today)
+      if (found.amount) setAmount(String(found.amount / 100))
+      if (found.date) setDate(found.date)
+      if (found.note) setNote(found.note)
+      if (found.category) pickCategory(found.category)
+      setErrors({})
+      setScan(
+        found.amount
+          ? 'Filled in from the receipt. Check it before you save.'
+          : 'Couldn’t find the total. Type it in, or try a sharper photo.',
+      )
+    } catch {
+      setScan('Couldn’t read that photo. Try another, or type the amount in.')
+    }
+    setScanning(false)
+  }
+
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const next: Partial<Record<FieldName, string>> = {}
@@ -154,6 +183,32 @@ function EntryForm({ kind, preset, onDone }: { kind: 'expense' | 'income'; prese
           <X aria-hidden="true" className="size-5" />
         </button>
       </div>
+
+      {kind === 'expense' && (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <label
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-pill bg-surface-2 px-3 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${scanning ? 'opacity-60' : 'cursor-pointer'}`}
+            >
+              <ScanLine aria-hidden="true" className="size-4 shrink-0" />
+              Scan receipt
+              <input type="file" accept="image/*" disabled={scanning} onChange={scanReceipt} className="sr-only" />
+            </label>
+            <Link
+              href="?add=import"
+              replace
+              scroll={false}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-pill bg-surface-2 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <MessageSquareText aria-hidden="true" className="size-4 shrink-0" />
+              Bank message
+            </Link>
+          </div>
+          <p role="status" className="text-sm text-muted empty:hidden">
+            {scan}
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="entry-amount" className="text-sm font-medium">

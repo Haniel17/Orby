@@ -1,5 +1,7 @@
 import { holdingValue, localToday } from './money'
 import type { Sale } from './investing'
+import type { Language } from './languages'
+import type { Theme } from './themes'
 import type { Weigh } from './fitness'
 import type { Wish } from './wishlist'
 import type { SplitBook } from './split'
@@ -19,9 +21,7 @@ import type {
   Transaction,
 } from './types'
 
-// Light or dark, or follow the phone or computer (missing = system).
-export type Theme = 'system' | 'light' | 'dark'
-export const THEMES: Theme[] = ['system', 'light', 'dark']
+export { THEMES, type Theme } from './themes'
 
 // Parts of the app a person can switch off. The newer ones are optional: missing means on, so older saves load unchanged.
 export type ModuleKey = 'debts' | 'investments' | 'work' | 'tasks' | 'planner' | 'goals' | 'fitness' | 'wishlist'
@@ -74,6 +74,7 @@ export interface OrbyState {
   modules: Modules
   lastAccountByCategory: Partial<Record<Category, string>>
   theme?: Theme
+  language?: Language // missing = English
 }
 
 const PAYDAY = 1
