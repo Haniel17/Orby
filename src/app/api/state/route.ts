@@ -14,10 +14,12 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 export async function GET(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
-  const { rows } = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id])
+  const [{ rows }] = await Promise.all([
+    db.query('select "state", "revision" from "orby_state" where "userId" = $1', [session.user.id]),
+    // Opening Orby counts towards the leaderboard, for those who joined.
+    award(session.user.id, [{ key: `open:${trailDay(Date.now())}`, kind: 'open', points: POINTS.open }]),
+  ])
   const state = rows[0]?.state ?? null
-  // Opening Orby counts towards the leaderboard, for those who joined.
-  await award(session.user.id, [{ key: `open:${trailDay(Date.now())}`, kind: 'open', points: POINTS.open }])
   return Response.json(
     { state, revision: Number(rows[0]?.revision ?? 0), ...(state === null ? { name: session.user.name ?? '' } : {}) },
     { headers: NO_STORE },
@@ -32,12 +34,13 @@ export async function PUT(request: Request) {
   if (!session) return error
   const id = session.user.id
   const base = Number(request.headers.get('X-Orby-Revision'))
-  if (!Number.isInteger(base) || base < 0) return Response.json({ error: 'Missing revision.' }, { status: 428 })
+  if (!Number.isSafeInteger(base) || base < 0) return Response.json({ error: 'Missing revision.' }, { status: 428 })
   const text = await request.text()
   if (text.length > MAX_BYTES) return Response.json({ error: 'Too large.' }, { status: 413 })
   const read = readState(text)
   if (read.recovered) return Response.json({ error: 'Not valid Orby data.' }, { status: 400 })
-  const json = JSON.stringify(read.state)
+  // Half an emoji (cut by a length limit) or a null character is refused by the database, and would block every later save.
+  const json = JSON.stringify(read.state, (_, v) => (typeof v === 'string' ? v.toWellFormed().replaceAll('\0', '') : v))
   const before = await beforeSave(id)
 
   const { rows } =
@@ -57,7 +60,13 @@ export async function PUT(request: Request) {
     return Response.json({ revision: Number(rows[0].revision) }, { headers: NO_STORE })
   }
 
-  const latest = await db.query('select "state", "revision" from "orby_state" where "userId" = $1', [id])
+  const latest = await db.query(`select "state", "revision", "state" = $2::jsonb as "same" from "orby_state" where "userId" = $1`, [
+    id,
+    json,
+  ])
+  // The same save sent again because its first answer never arrived: it is already in.
+  if (latest.rows[0]?.same && Number(latest.rows[0].revision) === base + 1)
+    return Response.json({ revision: base + 1 }, { headers: NO_STORE })
   return Response.json(
     { error: 'Changed on another device.', state: latest.rows[0]?.state ?? null, revision: Number(latest.rows[0]?.revision ?? 0) },
     { status: 409, headers: NO_STORE },

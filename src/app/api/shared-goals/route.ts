@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return refuse('Send JSON.', 415)
   const me = session.user.id
   const body = ((await request.json().catch(() => null)) ?? {}) as Body
-  const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 100) : '')
+  const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 100).toWellFormed().replaceAll('\0', '') : '') // what the database accepts
   await ensureSharedGoalTables()
 
   const mine = async () => Number((await db.query(`select count(*) from "orby_shared_member" where "userId" = $1`, [me])).rows[0].count)
@@ -79,25 +79,35 @@ export async function POST(request: Request) {
     }
     case 'join': {
       if ((await mine()) >= GOALS_MAX) return refuse(`You can be in ${GOALS_MAX} shared goals at a time.`)
-      const { rows } = await db.query(
-        `select g."id", (select count(*) from "orby_shared_member" m where m."goalId" = g."id")::int as "people"
-         from "orby_shared_goal" g where g."token" = $1`,
-        [text(body.token)],
-      )
-      if (!rows[0]) return refuse('This invite no longer works. Ask for a new link.', 404)
-      if (rows[0].people >= MEMBERS_MAX) return refuse('This goal is full.')
-      await db.query(`insert into "orby_shared_member" ("goalId", "userId", "name") values ($1, $2, $3) on conflict do nothing`, [
-        rows[0].id,
-        me,
-        shortName(session.user.name),
-      ])
-      return reply(me)
+      // The goal is held while its people are counted, so many joining at once can't go over the limit.
+      const client = await db.connect()
+      let problem: Response | undefined
+      try {
+        await client.query('begin')
+        const goal = (await client.query(`select "id" from "orby_shared_goal" where "token" = $1 for update`, [text(body.token)])).rows[0]
+        if (!goal) problem = refuse('This invite no longer works. Ask for a new link.', 404)
+        else {
+          const { rowCount } = await client.query(
+            `insert into "orby_shared_member" ("goalId", "userId", "name") select $1, $2, $3
+             where (select count(*) from "orby_shared_member" where "goalId" = $1 and "userId" <> $2) < ${MEMBERS_MAX}
+             on conflict ("goalId", "userId") do update set "name" = excluded."name"`,
+            [goal.id, me, shortName(session.user.name)],
+          )
+          if (!rowCount) problem = refuse('This goal is full.')
+        }
+        await client.query('commit')
+      } catch (e) {
+        await client.query('rollback').catch(() => {})
+        throw e
+      } finally {
+        client.release()
+      }
+      return problem ?? reply(me)
     }
     case 'create': {
       const input = { name: text(body.name), target: Number(body.target), due: text(body.due) || undefined }
       const problem = checkGoalInput(input, trailDay(Date.now()))
       if (problem) return refuse(problem.message)
-      if (input.due && Number.isNaN(Date.parse(input.due))) return refuse('Pick a real date.')
       if ((await mine()) >= GOALS_MAX) return refuse(`You can be in ${GOALS_MAX} shared goals at a time.`)
       const id = randomUUID()
       // One statement, so a goal is never left without its first member.

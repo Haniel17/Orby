@@ -8,7 +8,7 @@ import { Avatar } from '@/components/avatar'
 import { BankBadge } from '@/components/bank-badge'
 import { JoinCard } from '@/components/leaderboard-screen'
 import { Mark } from '@/components/mark'
-import { AppearanceRow, EmailRemindersRow, focusRing, LanguageRow, MODULES, Tile } from '@/components/menu-screen'
+import { EmailRemindersRow, focusRing, LanguageRow, MODULES, ThemePicker, Tile } from '@/components/menu-screen'
 import { PhotoCropSheet } from '@/components/photo-crop-sheet'
 import { ScheduleEditor } from '@/components/schedule-editor'
 import { Select } from '@/components/select'
@@ -119,7 +119,10 @@ function Setup({ leaving }: { leaving: boolean }) {
         </button>
       </header>
 
-      <div key={step} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
+      <div
+        key={step}
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]"
+      >
         <div
           className={`page-in ${back ? 'nav-back' : 'nav-forward'} mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 pt-4 pb-10 md:px-6 md:pt-8`}
         >
@@ -145,7 +148,7 @@ function Setup({ leaving }: { leaving: boolean }) {
           {step === 'look' && (
             <>
               <div className="rounded-card bg-surface p-2">
-                <AppearanceRow />
+                <ThemePicker />
               </div>
               <div className="rounded-card bg-surface p-2">
                 <LanguageRow />

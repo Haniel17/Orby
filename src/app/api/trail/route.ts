@@ -11,6 +11,7 @@ import { lastClue, makePuzzle, solves, trailDay } from '@/lib/trail'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 const BOARD_MAX = 200
+const PHOTOS = 20 // pictures ride in the reply (~30 KB each), so only the first few rows carry one
 
 // The table is created on first use, so a new database (or Preview branch) needs no manual step. Also in db/schema.sql.
 let ready: Promise<unknown> | null = null
@@ -40,11 +41,13 @@ async function payload(userId: string, day: string) {
       [userId, day],
     ),
     db.query(
-      `select u."id", u."name", t."ms", s."state"->'profile'->>'photo' as "photo" from "user" u
-       left join "orby_trail" t on t."userId" = u."id" and t."day" = $1
-       left join "orby_state" s on s."userId" = u."id"
-       order by t."ms" asc nulls last, u."createdAt" asc limit ${BOARD_MAX}`,
-      [day],
+      `select r.*, case when r."rank" <= ${PHOTOS} or r."id" = $2 then s."state"->'profile'->>'photo' end as "photo"
+       from (select u."id", u."name", t."ms",
+               (row_number() over (order by t."ms" asc nulls last, u."createdAt"))::int as "rank"
+             from "user" u left join "orby_trail" t on t."userId" = u."id" and t."day" = $1) r
+       left join "orby_state" s on s."userId" = r."id"
+       where r."rank" <= ${BOARD_MAX} or r."id" = $2 order by r."rank"`,
+      [day, userId],
     ),
   ])
   const row = mine.rows[0]
@@ -61,7 +64,6 @@ async function payload(userId: string, day: string) {
       name: shortName(r.name ?? ''),
       ms: r.ms ?? null,
       me: r.id === userId,
-      // shortcut: pictures ride inside this reply (~30 KB each); serve them from a cached URL once the board is long.
       ...(isPicture(r.photo) ? { photo: r.photo } : {}),
     })),
   }

@@ -126,7 +126,6 @@ export function HomeDashboard() {
             <h1 className="text-3xl font-semibold tracking-tight wrap-break-word text-text md:text-4xl">Hello, {firstName}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {/* On phones these two are in the menu beside the tab bar. */}
             <Link
               href="/finance?add=income"
               className={`hidden min-h-11 items-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-semibold text-text hover:bg-surface-2 md:inline-flex ${focusRing}`}
@@ -144,6 +143,24 @@ export function HomeDashboard() {
             <HeaderIcons now={now} tasksOn={on('tasks')} />
           </div>
         </header>
+
+        {/* The same two on phones, one tap from opening Orby. */}
+        <div className="grid grid-cols-2 gap-2.5 md:hidden">
+          <Link
+            href="/finance?add=expense"
+            className={`flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-pill bg-text px-3 text-sm font-semibold whitespace-nowrap text-bg transition-transform active:scale-[0.97] ${focusRing}`}
+          >
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+            Add expense
+          </Link>
+          <Link
+            href="/finance?add=income"
+            className={`flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-pill bg-surface px-3 text-sm font-semibold whitespace-nowrap text-text transition-transform active:scale-[0.97] ${focusRing}`}
+          >
+            <ArrowDownLeft aria-hidden="true" className="size-4" />
+            Add income
+          </Link>
+        </div>
 
         <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 md:gap-4">
           <Tile

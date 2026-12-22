@@ -1,10 +1,21 @@
 import { betterAuth } from 'better-auth'
 import { nextCookies } from 'better-auth/next-js'
 import { Pool } from 'pg'
+import { attachDatabasePool } from '@vercel/functions'
 import { mailReady, sendMail } from './mailer'
 
 // One pool per server instance; Neon's pooled address does the real connection sharing.
-export const db = new Pool({ connectionString: process.env.DATABASE_URL })
+// A query or connection that hangs fails in seconds, so the app can try again rather than wait on it.
+export const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 10,
+  idleTimeoutMillis: 5000,
+  connectionTimeoutMillis: 8000,
+  query_timeout: 15_000,
+})
+// A resting connection the database closes is replaced on the next query; unheard, this error would stop the server.
+db.on('error', e => console.error('db', e.message))
+attachDatabasePool(db) // closes resting connections before Vercel pauses the server
 
 export const auth = betterAuth({
   database: db,

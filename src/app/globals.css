@@ -461,6 +461,17 @@ body:has(.setup[data-setup='show']) [data-shell-nav] {
   }
 }
 
+/* iPhones give date and time boxes a width of their own, so they ran past their column, and centre what is in them. */
+input:is([type='date'], [type='time'], [type='datetime-local']) {
+  appearance: none;
+  min-width: 0;
+  min-height: 3rem;
+}
+input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: start;
+}
+
 /* Trail (components/trail-screen.tsx): the line's end breathes while drawing and the next number to reach is ringed;
    a finished board gives one happy bounce while its line brightens, then the result and leaderboard rise in, row by
    row. */

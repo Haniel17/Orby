@@ -213,7 +213,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className={`group/nav fixed inset-x-0 bottom-0 z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width,box-shadow] md:duration-300 ${ease} md:hover:w-60 md:hover:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)] md:hover:delay-100 md:has-[:focus-visible]:w-60 md:has-[:focus-visible]:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)]`}
+      className={`group/nav fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:inset-x-auto md:inset-y-0 md:left-0 md:flex md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-t-0 md:border-r md:bg-bg md:px-6 md:py-6 md:backdrop-blur-none md:transition-[width,box-shadow] md:duration-300 ${ease} md:hover:w-60 md:hover:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)] md:hover:delay-100 md:has-[:focus-visible]:w-60 md:has-[:focus-visible]:shadow-[18px_0_44px_-28px_rgb(0_0_0/0.4)]`}
     >
       <Link href="/home" aria-label="Orby home" className={`hidden items-center gap-1 rounded-full md:flex ${focusRing}`}>
         <span className="shrink-0">
@@ -222,8 +222,9 @@ export function AppNav() {
         <span className={`text-xl font-bold tracking-tight ${labelClass}`}>Orby</span>
       </Link>
       {/* Phone: a floating glass capsule of icon tabs, with a raised pill that slides to the open page, and a round
-          menu button beside it. */}
-      <div className="pointer-events-none flex items-center gap-3 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+          menu button beside it.  The nav stops short of the screen's edge: Safari colours its toolbar with whatever is
+          fixed there, and turned grey from the shadow. */}
+      <div className="pointer-events-none flex items-center gap-3 px-4 pt-2 md:hidden">
         <ul
           className={`${glass} pointer-events-auto relative isolate grid h-16 flex-1 rounded-pill p-1.5`}
           style={{ gridTemplateColumns: `repeat(${main.length}, minmax(0, 1fr))` }}

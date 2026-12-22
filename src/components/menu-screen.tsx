@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   Activity,
@@ -15,12 +15,14 @@ import {
   HandCoins,
   LineChart,
   Orbit,
+  Palette,
   Puzzle,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkle,
   Target,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { Avatar } from '@/components/avatar'
@@ -34,6 +36,7 @@ import { useOrby } from '@/lib/store'
 import { Select } from '@/components/select'
 import { isLanguage, LANGUAGES } from '@/lib/languages'
 import { LOOKS, THEMES } from '@/lib/themes'
+import { useLinger } from '@/lib/use-linger'
 
 export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
@@ -240,9 +243,63 @@ export function EmailRemindersRow() {
   )
 }
 
+// The look in use, and a button to all the others in a sheet, which changes along with the app as they are tapped.
+function AppearanceRow() {
+  const theme = useOrby().state.theme ?? 'light'
+  const [open, setOpen] = useState(false)
+  const shown = useLinger(open)
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (open && d && !d.open) d.showModal()
+    if (!open && d?.open) d.close()
+  }, [open])
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
+      <Tile Icon={Palette} tone="bg-pastel-2" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text">Theme</span>
+        <span className="block truncate text-sm text-muted">{theme === 'system' ? 'System' : LOOKS[theme].label}</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`inline-flex min-h-10 shrink-0 items-center rounded-pill bg-surface-2 px-4 text-sm font-semibold text-text ${focusRing}`}
+      >
+        All themes
+      </button>
+      <dialog
+        ref={ref}
+        onClose={() => setOpen(false)}
+        aria-labelledby="themes-title"
+        className="sheet inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 bg-surface p-0 text-text backdrop:bg-black/60 md:inset-0 md:m-auto md:h-fit md:max-w-xl md:rounded-card"
+      >
+        {shown && (
+          <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-center justify-between gap-3 p-3 pb-1">
+              <h2 id="themes-title" className="text-xl font-semibold">
+                Themes
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className={`grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 ${focusRing}`}
+              >
+                <X aria-hidden="true" className="size-5" />
+                <span className="sr-only">Close</span>
+              </button>
+            </div>
+            <ThemePicker />
+          </div>
+        )}
+      </dialog>
+    </div>
+  )
+}
+
 // Every look as a small preview of itself, plus the phone's own light or dark; saved with the account (ThemeSync
 // applies it).
-export function AppearanceRow() {
+export function ThemePicker() {
   const { state, setTheme } = useOrby()
   const current = state.theme ?? 'light'
   return (

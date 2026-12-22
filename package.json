@@ -11,19 +11,20 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.2.0",
-    "@simplewebauthn/server": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@vercel/analytics": "^2.0.1",
-    "better-auth": "^1.7.30",
-    "lucide-react": "^1.91.0",
-    "next": "16.5.1",
-    "nodemailer": "^10.6.7",
+    "@vercel/functions": "^4.0.7",
+    "better-auth": "^1.7.31",
+    "lucide-react": "^1.95.0",
+    "next": "16.5.3",
+    "nodemailer": "^10.6.10",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.5",
     "@tesseract.js-data/eng": "^1.0.0",
     "@types/node": "^24.19.5",
     "@types/nodemailer": "^8.0.2",
@@ -31,8 +32,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
-    "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.5",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

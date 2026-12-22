@@ -782,6 +782,7 @@ function readAccountCopy(body: { state?: unknown; revision?: unknown; name?: unk
 // A phone's connection can hang without failing, so an answer that takes too long counts as none (connect asks again).
 const ANSWER_MS = 8000
 const RETRY_MS = 10_000
+const SAVE_MS = 20_000
 async function fetchAccountState(): Promise<AccountState> {
   try {
     const res = await fetch('/api/state', { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MS) })
@@ -861,40 +862,50 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
   // Sends the waiting save now. Resolves when the account has answered (or could not be reached).
   // Saves go one at a time, so each one carries the revision the previous one returned.
   const queue = useRef<Promise<void>>(Promise.resolve())
+  // A save that got no answer may still have arrived. It is sent again as it was before anything newer, and the account
+  // recognises it, so the newer change is never mistaken for one from another device.
+  const unsure = useRef<string | null>(null)
   const send = useCallback(
     async (keepalive: boolean) => {
-      const body = pending.current
-      if (body === null || !synced.current) return
-      pending.current = null
-      try {
-        const res = await fetch('/api/state', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Orby-Revision': String(revision.current) },
-          body,
-          keepalive: keepalive && body.length < KEEPALIVE_MAX,
-        })
-        if (res.ok) {
-          revision.current = Number((await res.json()).revision) || revision.current
-          rememberRevision(revision.current)
-          if (pending.current === null) markUnsent(null)
-          else markUnsent(revision.current)
-          return setSyncError(false)
-        }
-        if (res.status === 409) {
-          // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
-          const latest = readAccountCopy(await res.json())
-          if (latest.kind === 'saved') {
-            markUnsent(null)
-            adopt(latest)
-            setReplaced(true)
-            return setSyncError(false)
+      while (synced.current) {
+        const body = unsure.current ?? pending.current
+        if (body === null) return
+        if (body === pending.current) pending.current = null
+        try {
+          const res = await fetch('/api/state', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'X-Orby-Revision': String(revision.current) },
+            body,
+            keepalive: keepalive && body.length < KEEPALIVE_MAX,
+            signal: AbortSignal.timeout(SAVE_MS),
+          })
+          // Signed out elsewhere or expired. The change stays on this device, marked unsent, and goes up after signing in.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leave the app entirely
+          if (res.status === 401) return window.location.assign('/sign-in')
+          if (res.status >= 500 || res.status === 429) throw new Error('busy')
+          const answer = await res.json()
+          unsure.current = null
+          if (res.ok) {
+            revision.current = Number(answer.revision) || revision.current
+            rememberRevision(revision.current)
+            markUnsent(pending.current === null ? null : revision.current)
+            setSyncError(false)
+            continue // anything that changed meanwhile goes next
           }
+          const newer = res.status === 409 ? readAccountCopy(answer) : null
+          if (newer?.kind !== 'saved') return setSyncError(true)
+          // Another device saved first. Its copy is shown, and the person is told this device's last change didn't apply.
+          pending.current = null
+          markUnsent(null)
+          adopt(newer)
+          setReplaced(true)
+          return setSyncError(false)
+        } catch {
+          // No answer: kept waiting, and tried again below until it gets through.
+          unsure.current = body
+          pending.current ??= body
+          return setSyncError(true)
         }
-        setSyncError(true)
-      } catch {
-        // Offline: keep it waiting, so the next change or the next visit to the tab sends it.
-        pending.current ??= body
-        setSyncError(true)
       }
     },
     [adopt],
@@ -907,6 +918,16 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
     },
     [send],
   )
+  useEffect(() => {
+    if (!syncError) return
+    const again = () => void push()
+    const id = setInterval(again, RETRY_MS)
+    addEventListener('online', again)
+    return () => {
+      clearInterval(id)
+      removeEventListener('online', again)
+    }
+  }, [syncError, push])
 
   // Read storage only after mount, so server and client render the same markup. The account's copy wins over this
   // device's; a new account starts from this device's data, which the save effect then copies up.

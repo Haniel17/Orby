@@ -1,3 +1,4 @@
+import { isIsoDate } from './schedule'
 import type { Budgets, Category, Goal, Transaction } from './types'
 
 export const GOAL_NAME_MAX = 40
@@ -35,7 +36,7 @@ export function checkGoalInput(i: GoalInput, today: string): GoalError | null {
   if (name === '') return { field: 'name', message: 'Name your goal, like "Trip to Goa".' }
   if (name.length > GOAL_NAME_MAX) return { field: 'name', message: `Keep it to ${GOAL_NAME_MAX} characters.` }
   if (!Number.isSafeInteger(i.target) || i.target <= 0) return { field: 'target', message: 'Enter how much you want to save.' }
-  if (i.due !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(i.due) || i.due <= today))
+  if (i.due !== undefined && (!isIsoDate(i.due) || i.due <= today))
     return { field: 'due', message: 'Pick a date after today, or leave it empty.' }
   return null
 }

@@ -193,3 +193,9 @@ describe('transaction search and CSV', () => {
     expect(csv).toContain(',-450.50,')
   })
 })
+
+it('a date that does not exist is refused, so the database never sees it', () => {
+  for (const due of ['2027-02-31', '9999-99-99'])
+    expect(checkGoalInput({ name: 'Goa', target: 100, due }, '2026-12-22')?.field).toBe('due')
+  expect(checkGoalInput({ name: 'Goa', target: 100, due: '2027-02-28' }, '2026-12-22')).toBeNull()
+})
