@@ -2,7 +2,7 @@
 
 Orby is a personal finance and planner app for Indian Gen Z users: accounts and spending, fixed monthly
 commitments and debts, a safe-to-spend figure for the period, a small investments view, and a day planner.
-All data stays in the browser's local storage on the device.
+Each person's data is saved to their account (Neon Postgres) and kept on the device too, so it opens offline.
 
 ## Scripts
 
@@ -11,8 +11,11 @@ All data stays in the browser's local storage on the device.
 - `npm start` serves the production build
 - `npm run lint` runs ESLint
 - `npm test` runs the Vitest suite
+- `npm run test:e2e` runs the browser tests in `e2e/` against the last `npm run build`. They need an empty Postgres on this
+  machine: `docker run --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orby postgres:17`
 - `npx tsc --noEmit` type-checks the project
 
 ## Stack
 
-Next.js (App Router) with React and TypeScript, styled with Tailwind CSS v4, tested with Vitest.
+Next.js (App Router) with React and TypeScript, styled with Tailwind CSS v4, tested with Vitest and
+Playwright. GitHub runs every check on each push (`.github/workflows/checks.yml`).
