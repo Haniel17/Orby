@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { badges, boardName, earned, levelOf, streaks, TASKS_A_DAY, weekStart } from '@/lib/points'
+import { badges, boardName, earned, levelOf, pointsToday, streaks, CAPS, weekStart } from '@/lib/points'
+import { EMPTY_ORBIT } from '@/lib/orbit'
 import { emptyState } from '@/lib/sample-data'
 import type { Task, Transaction } from '@/lib/types'
 
@@ -25,8 +26,43 @@ describe('earning points', () => {
     const next = { ...base, tasks: [task('a', true), task('b', true), task('old', true), task('new', true, DAY)] }
     const keys = earned(prev, next, DAY).map(a => a.key)
     expect(keys).toEqual([`open:${DAY}`, 'task:a', 'task:new'])
-    const many = Array.from({ length: 9 }, (_, i) => task(`t${i}`, true, DAY))
-    expect(kinds(earned(none, { ...base, tasks: many }, DAY)).filter(k => k === 'task')).toHaveLength(TASKS_A_DAY)
+    const many = Array.from({ length: 14 }, (_, i) => task(`t${i}`, true, DAY))
+    expect(kinds(earned(none, { ...base, tasks: many }, DAY)).filter(k => k === 'task')).toHaveLength(CAPS.task)
+  })
+  it('pays for plans, the Top 3, habits and looking after yourself, on the day itself', () => {
+    const orbit = {
+      ...EMPTY_ORBIT,
+      habits: [{ id: 'h', name: 'Walk' }],
+      days: {
+        [DAY]: {
+          water: 8,
+          sleep: 7,
+          mood: 3,
+          move: 29,
+          habits: ['h', 'gone'],
+          top: [
+            { text: 'Deck', done: true },
+            { text: '', done: true },
+          ],
+        },
+        '2026-12-21': { water: 8, habits: ['h'] },
+      },
+    }
+    const planner = [
+      { id: 'p', date: DAY, title: 'Yoga', kind: 'task' as const, done: true },
+      { id: 'q', date: '2026-12-21', title: 'Old', kind: 'task' as const, done: true },
+    ]
+    const state = { ...base, orbit, planner, tasks: [{ ...task('t', true), doneOn: DAY }] }
+    expect(earned(state, state, DAY).map(a => a.key)).toEqual([
+      `open:${DAY}`,
+      'task:t',
+      'plan:p',
+      `top:${DAY}:0`,
+      `habit:${DAY}:h`,
+      `care:${DAY}:water`,
+      `care:${DAY}:sleep`,
+    ])
+    expect(pointsToday(state, DAY)).toBe(35)
   })
   it('pays for a goal as it is reached and for last month kept in budget', () => {
     const g = { id: 'g', name: 'Goa', target: 100, saved: 40 }

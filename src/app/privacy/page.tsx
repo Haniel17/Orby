@@ -20,10 +20,11 @@ export default function PrivacyPage() {
             <strong>What you enter:</strong> accounts, transactions, budgets, bills, goals, tasks, plans, workouts and wishes.
           </li>
           <li>
-            <strong>Orbit:</strong> the water, sleep, movement, reading, mood, energy, habits, ideas and daily lines you choose to log. They
-            are only there to show you your own days; nobody else sees them, and you can switch Orbit off in Settings. If you use its
-            microphone button, your browser&apos;s own speech service (Google&apos;s in Chrome, Apple&apos;s in Safari) turns your voice
-            into text; Orby never receives the sound.
+            <strong>Orbit:</strong> the water, sleep, movement, reading, mood, energy, breathing, habits, books, countdowns, vision board
+            pictures, ideas and daily lines you choose to log. They are only there to show you your own days; nobody else sees them (if you
+            join the leaderboard, finishing them adds to your points, and only the points show), and you can switch Orbit off in Settings.
+            If you use its microphone button, your browser&apos;s own speech service (Google&apos;s in Chrome, Apple&apos;s in Safari) turns
+            your voice into text; Orby never receives the sound.
           </li>
           <li>
             <strong>Card and bank numbers are never stored.</strong> Only a nickname and the last 4 digits. Imported statements are masked
@@ -51,8 +52,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>Leaderboard:</strong> only if you join. Everyone who uses Orby can then see the name you pick, your points and level,
-            and your picture if you turn that on. Points come from using Orby, never from amounts of money. Leaving erases your name and
-            points there.
+            and your picture if you turn that on. Points come from using Orby (tasks, habits, water and the like), never from amounts of
+            money, and others cannot see what earned them. Leaving erases your name and points there.
           </li>
           <li>
             <strong>Shared goals:</strong> only if you start or join one. The people in a goal see your first name and last initial, and

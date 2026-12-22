@@ -4,6 +4,7 @@ import { ConsentGate } from '@/components/consent-gate'
 import { LowBalance } from '@/components/low-balance'
 import { AppNav } from '@/components/nav'
 import { OpeningSplash } from '@/components/opening-splash'
+import { PointsBurst } from '@/components/points-burst'
 import { RecoveryNotice } from '@/components/recovery-notice'
 import { SaveStatus } from '@/components/save-status'
 import { ThemeSync } from '@/components/theme-sync'
@@ -31,6 +32,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <LanguageSync />
                 {children}
                 <LowBalance />
+                <PointsBurst />
               </OrbyGate>
             </main>
           </div>

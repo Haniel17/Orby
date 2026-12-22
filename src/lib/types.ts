@@ -97,6 +97,7 @@ export interface Task {
   id: string
   title: string
   done: boolean
+  doneOn?: string // YYYY-MM-DD it was ticked
   createdAt: string // YYYY-MM-DD
   due?: string // YYYY-MM-DD
   remindAt?: string // YYYY-MM-DDTHH:MM

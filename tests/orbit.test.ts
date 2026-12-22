@@ -4,6 +4,7 @@ import {
   changeIdea,
   dayScore,
   daysSince,
+  daysToFinish,
   EMPTY_ORBIT,
   habitStreak,
   isOrbit,
@@ -11,6 +12,8 @@ import {
   mapSpots,
   nextMark,
   pathTo,
+  readTo,
+  shelfOf,
   slip,
   weekNumbers,
   type Idea,
@@ -33,6 +36,31 @@ const kids = (n: number, below = 0): Idea[] =>
     title: `K${i}`,
     kids: Array.from({ length: below }, (_, j) => ({ id: `k${i}-${j}`, title: 'g' })),
   }))
+
+describe('the shelf', () => {
+  const o: Orbit = { ...EMPTY_ORBIT, book: { title: 'Old one', goal: 20 }, shelf: [{ id: 'b', title: 'New', pages: 100, at: 10 }] }
+  it('keeps the book typed in before there was a shelf', () => {
+    expect(shelfOf(o).map(b => b.title)).toEqual(['Old one', 'New'])
+    const moved = readTo(o, 'first', 12, D)
+    expect(moved.book).toBeUndefined()
+    expect(shelfOf(moved).map(b => b.at)).toEqual([12, 10])
+    expect(isOrbit(moved)).toBe(true)
+  })
+  it('counts pages turned towards the day, stops at the last page and takes a slip back', () => {
+    let x = readTo(o, 'b', 140, D)
+    expect([shelfOf(x)[1].at, x.days[D].pages]).toEqual([100, 90])
+    x = readTo(x, 'b', 30, D)
+    expect([shelfOf(x)[1].at, x.days[D].pages]).toEqual([30, 20])
+    expect(daysToFinish(x, shelfOf(x)[1], TODAY)).toBe(4)
+    expect(daysToFinish(x, shelfOf(x)[0], TODAY)).toBeNull()
+  })
+  it('refuses pictures that are links and books with odd pages', () => {
+    expect(isOrbit({ ...EMPTY_ORBIT, pics: [{ id: 'p', src: 'https://x.in/a.jpg', text: '' }] })).toBe(false)
+    expect(isOrbit({ ...EMPTY_ORBIT, pics: [{ id: 'p', src: 'data:image/jpeg;base64,AAAA', text: '' }] })).toBe(true)
+    expect(isOrbit({ ...EMPTY_ORBIT, shelf: [{ id: 'b', title: 'x', at: -1 }] })).toBe(false)
+    expect(isOrbit({ ...EMPTY_ORBIT, ahead: [{ id: 'a', name: 'Goa', date: '2027-02-31' }] })).toBe(false)
+  })
+})
 
 describe('orbit', () => {
   it('counts never go below zero or past a day', () => {

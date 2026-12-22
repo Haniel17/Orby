@@ -20,7 +20,9 @@ import {
   Star,
   type LucideIcon,
 } from 'lucide-react'
+import { Garden, Tree } from '@/components/orbit-garden'
 import { AddBox, Field, RemoveButton, Tick, Tile, type Notify } from '@/components/orbit-parts'
+import { Countdowns, Library, VisionBoard } from '@/components/orbit-shelf'
 import { focusRing } from '@/components/plans-screens'
 import { Roll } from '@/components/roll'
 import { SayBox, useFiler, type Filed } from '@/components/say-box'
@@ -38,7 +40,6 @@ import {
   MOODS,
   MOVE_GOAL,
   nextMark,
-  PAGES_GOAL,
   SLEEP_GOAL,
   slip,
   WATER_GOAL,
@@ -77,12 +78,14 @@ export function OrbitToday({ now, today, notify }: { now: Date; today: Date; not
   return (
     <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       <Hero now={now} today={today} iso={iso} />
+      <Garden now={now} today={today} />
       <div className="dash-in grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
         <div className={column}>
           <ClearHead notify={notify} />
           <TopThree {...day} />
           {moduleOn(state.modules, 'planner') && <Plan now={now} {...day} />}
           <OneLine {...day} />
+          <Breathe {...day} />
         </div>
         <div className={column}>
           <Water {...day} />
@@ -90,13 +93,18 @@ export function OrbitToday({ now, today, notify }: { now: Date; today: Date; not
           <Move {...day} />
           <CheckIn {...day} />
           <Word {...day} />
+          <Countdowns today={today} notify={notify} />
         </div>
         <div className="flex min-w-0 flex-col gap-4 md:col-span-2 md:gap-5 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:items-start xl:col-span-1">
           <Habits {...day} />
           {moduleOn(state.modules, 'tasks') && <TheList {...day} />}
-          <Reading {...day} />
+          <Tree now={now} />
           <Since {...day} />
         </div>
+      </div>
+      <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-2">
+        <Library today={today} notify={notify} />
+        <VisionBoard notify={notify} />
       </div>
     </div>
   )
@@ -477,12 +485,20 @@ function Water({ d, log }: Day) {
           <path d={GLASS} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M22 26 L33 112" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="4" strokeLinecap="round" />
           {drops > 0 && (
-            <path
-              key={drops}
-              d="M60 -22 C66 -12 69 -8 69 -3 A9 9 0 0 1 51 -3 C51 -8 54 -12 60 -22 Z"
-              className="water-drop fill-current"
-              style={{ '--fall': `${level + 6}px`, transformOrigin: '60px -8px' } as CSSProperties}
-            />
+            // A jug tips in from the side and pours down to the new level.
+            <g key={drops}>
+              <rect x="57" y="-20" width="6" height={level + 24} rx="3" className="water-pour fill-current" />
+              <g className="water-jug">
+                <path d="M66 -46 H104 L99 -10 Q98 -5 93 -5 H77 Q72 -5 71 -10 Z" className="fill-current opacity-25" />
+                <path
+                  d="M104 -40 Q118 -38 114 -26 Q111 -16 101 -18 M60 -48 H104 L99 -10 Q98 -5 93 -5 H77 Q72 -5 71 -10 L67 -40 Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                />
+              </g>
+            </g>
           )}
         </svg>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-4">
@@ -805,56 +821,79 @@ function TheList({ iso, notify }: Day) {
   )
 }
 
-function Reading({ o, d, today, change, log, notify }: Day) {
-  const book = o.book
-  if (!book)
-    return (
-      <Tile id="read" title="Reading">
-        <div className="flex">
-          <AddBox
-            label="Add the book you are reading"
-            placeholder="What are you reading?"
-            onAdd={title => change(x => ({ ...x, book: { title, goal: PAGES_GOAL } }))}
-          />
-        </div>
-      </Tile>
-    )
-  const n = d.pages ?? 0
-  const week = Array.from({ length: 7 }, (_, i) => o.days[isoOf(addDays(mondayOf(today), i))]?.pages ?? 0).reduce((a, b) => a + b, 0)
+const BREATH = { in: 4, out: 6 } // seconds
+const MINUTES = [1, 3, 5, 10]
+function Breathe({ d, log }: Day) {
+  const [minutes, setMinutes] = useState(1)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [at, setAt] = useState(0) // seconds in
+  const flower = useRef<HTMLButtonElement>(null)
+  const finish = useRef(() => {})
+  useEffect(() => {
+    finish.current = () => {
+      setStartedAt(null)
+      // The points float up from the flower, since nobody is tapping by now.
+      const r = flower.current?.getBoundingClientRect()
+      if (r) dispatchEvent(new CustomEvent('orby:here', { detail: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }))
+      log(bump('breathe', minutes))
+    }
+  })
+  useEffect(() => {
+    if (startedAt === null) return
+    const id = setInterval(() => {
+      const s = (performance.now() - startedAt) / 1000
+      setAt(s)
+      if (s >= minutes * 60) finish.current()
+    }, 200)
+    return () => clearInterval(id)
+  }, [startedAt, minutes])
+  const on = startedAt !== null
+  const inward = on && at % (BREATH.in + BREATH.out) < BREATH.in
+  const left = Math.max(0, Math.ceil(minutes * 60 - at))
   return (
-    <Tile id="read" title="Reading" tone="bg-pastel-4 text-on-pastel">
-      <div className="flex items-center gap-2">
-        <Field
-          label="Book"
-          value={book.title}
-          placeholder="Book"
-          onSave={title => title && change(x => ({ ...x, book: { ...book, title } }))}
-          className="flex-1 truncate font-medium"
-        />
-        <button
-          type="button"
-          onClick={() => {
-            change(x => ({ ...x, book: undefined }))
-            notify(`Put away ${book.title}`, () => change(x => ({ ...x, book })))
-          }}
-          className={`h-9 shrink-0 rounded-pill bg-on-pastel/10 px-3 text-xs font-semibold ${focusRing}`}
+    <Tile id="breathe" title="Breathe" sub={d.breathe ? `${d.breathe} min today` : 'A minute is enough'} tone="bg-pastel-4 text-on-pastel">
+      <button
+        ref={flower}
+        type="button"
+        onClick={() => {
+          setAt(0)
+          setStartedAt(on ? null : performance.now())
+        }}
+        aria-label={on ? 'Stop breathing' : `Breathe for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
+        className={`relative mx-auto grid size-52 place-items-center rounded-full ${focusRing}`}
+      >
+        <span
+          aria-hidden="true"
+          className="breath absolute inset-0"
+          style={{ scale: !on ? 0.72 : inward ? 1 : 0.5, transitionDuration: `${!on ? 0.6 : inward ? BREATH.in : BREATH.out}s` }}
         >
-          Put away
-        </button>
-      </div>
-      <p className="mt-3 flex items-baseline gap-1.5" aria-live="polite">
-        <span className="text-5xl font-extrabold tracking-tighter">
-          <Roll value={n} />
+          {Array.from({ length: 8 }, (_, i) => (
+            <span key={i} className="breath-petal" style={{ '--a': `${i * 45}deg` } as CSSProperties} />
+          ))}
         </span>
-        <span className="font-medium opacity-75">/ {book.goal} pages</span>
-      </p>
-      <div className="my-3 h-2.5 overflow-hidden rounded-pill bg-on-pastel/15">
-        <span className="grow-bar block h-full rounded-pill bg-on-pastel" style={{ width: `${Math.min(1, n / book.goal) * 100}%` }} />
-      </div>
-      <p className="mb-4 text-sm opacity-75">
-        {n >= book.goal ? 'Goal met' : `${book.goal - n} to go`} · {week} this week
-      </p>
-      <Steps steps={[-5, -1, 1, 5]} unit="pages" onStep={by => log(bump('pages', by))} />
+        <span className="relative text-lg font-semibold" aria-live="polite">
+          {!on ? 'Begin' : inward ? 'Breathe in' : 'Breathe out'}
+        </span>
+      </button>
+      {on ? (
+        <p className="mt-4 grid h-11 place-items-center font-semibold tabular-nums">
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+        </p>
+      ) : (
+        <div role="group" aria-label="Minutes" className="mt-4 grid grid-cols-4 gap-2">
+          {MINUTES.map(m => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={m === minutes}
+              onClick={() => setMinutes(m)}
+              className={`h-11 rounded-pill text-sm font-semibold transition-colors ${focusRing} ${m === minutes ? 'bg-on-pastel text-pastel-4' : 'bg-on-pastel/10'}`}
+            >
+              {m} min
+            </button>
+          ))}
+        </div>
+      )}
     </Tile>
   )
 }

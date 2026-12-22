@@ -50,10 +50,10 @@ describe('task reducer actions', () => {
   it('adds, toggles, edits and removes a task', () => {
     let s = orbyStoreReducer(base, { type: 'addTask', id: 't1', today: '2026-12-13', entry: { title: ' Buy milk ' } })!
     expect(s.tasks).toEqual([{ id: 't1', title: 'Buy milk', done: false, createdAt: '2026-12-13' }])
-    s = orbyStoreReducer(s, { type: 'toggleTask', id: 't1' })!
+    s = orbyStoreReducer(s, { type: 'toggleTask', id: 't1', today: '2026-12-14' })!
     expect(s.tasks[0].done).toBe(true)
     s = orbyStoreReducer(s, { type: 'updateTask', id: 't1', entry: { title: 'Buy oat milk', remindAt: '2026-12-14T08:00' } })!
-    expect(s.tasks[0]).toMatchObject({ title: 'Buy oat milk', remindAt: '2026-12-14T08:00', done: true })
+    expect(s.tasks[0]).toMatchObject({ title: 'Buy oat milk', remindAt: '2026-12-14T08:00', done: true, doneOn: '2026-12-14' })
     s = orbyStoreReducer(s, { type: 'removeTask', id: 't1' })!
     expect(s.tasks).toEqual([])
   })

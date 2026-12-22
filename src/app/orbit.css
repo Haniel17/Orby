@@ -70,7 +70,7 @@
   opacity: 0.6;
 }
 
-/* The glass: the level rises on a spring, two waves drift across it, and a drop falls in with each glass. */
+/* The glass: the level rises on a spring, two waves drift across it, and a jug tips in to pour each glass. */
 .water-level {
   transition: transform 900ms var(--spring);
 }
@@ -82,23 +82,45 @@
     transform: translateX(-60px);
   }
 }
-.water-drop {
-  animation: water-drop 520ms cubic-bezier(0.5, 0, 0.9, 0.5) both;
+.water-jug {
+  transform-origin: 62px -44px;
+  animation: water-jug 1300ms ease-in-out both;
 }
-@keyframes water-drop {
-  from {
-    transform: translateY(-34px) scaleY(0.7);
+@keyframes water-jug {
+  0% {
     opacity: 0;
+    transform: translate(14px, -10px);
   }
-  25% {
+  20%,
+  72% {
     opacity: 1;
+    transform: rotate(-52deg);
   }
-  90% {
-    opacity: 1;
-  }
-  to {
-    transform: translateY(var(--fall)) scaleY(1.15);
+  100% {
     opacity: 0;
+    transform: translate(14px, -10px);
+  }
+}
+.water-pour {
+  transform-origin: 60px -20px;
+  opacity: 0;
+  animation: water-pour 1300ms ease-in-out both;
+}
+@keyframes water-pour {
+  0%,
+  20% {
+    opacity: 0.55;
+    transform: scaleY(0);
+  }
+  36%,
+  66% {
+    opacity: 0.55;
+    transform: scaleY(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
   }
 }
 .grow-bar {
@@ -273,4 +295,382 @@
   60% {
     rotate: 7deg;
   }
+}
+
+/* Points floating up from what was just finished (points-burst.tsx). */
+.points-burst {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  background: none;
+  pointer-events: none;
+  z-index: 70;
+}
+.points-count {
+  position: absolute;
+  translate: -50% -130%;
+  padding: 0.25rem 0.85rem;
+  border-radius: 999px;
+  background: var(--pastel-3);
+  color: var(--on-pastel);
+  font-size: 1.125rem;
+  font-weight: 800;
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  animation: points-up 1400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes points-up {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.5);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.12);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-58px) scale(1);
+  }
+}
+.points-petal {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 999px;
+  background: var(--pastel-1);
+  animation: points-petal 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.points-petal:nth-child(even) {
+  background: var(--pastel-2);
+}
+@keyframes points-petal {
+  from {
+    transform: rotate(var(--a)) translateY(0) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-46px) scale(1);
+  }
+}
+
+/* The garden (orbit-garden.tsx). A painted scene, so its colours are its own in every theme; the hour picks the set and
+   everything glides from one to the next. */
+.garden {
+  --garden-ink: #17233a;
+  --garden-paper: #ffffff;
+  --garden-chip: rgb(255 255 255 / 0.62);
+  --far: #a9cfd9;
+  --mid: #8ccb94;
+  --near: #5aa86c;
+  --lake: #9ad3ec;
+  --pine: #4c9170;
+  --cloud: #ffffff;
+  color: var(--garden-ink);
+  transition: color 900ms;
+}
+.garden[data-sky='dawn'] {
+  --far: #c9a6b8;
+  --mid: #93b28c;
+  --near: #64966a;
+  --lake: #f1bfae;
+  --pine: #587f6d;
+  --cloud: #ffe3d6;
+}
+.garden[data-sky='dusk'],
+.garden[data-sky='night'] {
+  --garden-ink: #ffffff;
+  --garden-paper: #1d1a3c;
+  --garden-chip: rgb(20 16 50 / 0.5);
+}
+.garden[data-sky='dusk'] {
+  --far: #7a5488;
+  --mid: #55567a;
+  --near: #3b4a5e;
+  --lake: #c77f98;
+  --pine: #40406a;
+  --cloud: #e6a1a8;
+}
+.garden[data-sky='night'] {
+  --far: #2f3569;
+  --mid: #25375a;
+  --near: #1c3046;
+  --lake: #3d4a8c;
+  --pine: #1b2a4c;
+  --cloud: #3b4279;
+}
+.garden-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -20;
+  opacity: 0;
+  transition: opacity 1400ms ease-in-out;
+}
+.garden-sky[data-on='true'] {
+  opacity: 1;
+}
+.garden-dawn {
+  background: linear-gradient(#b9b6e0, #f8c0b4 45%, #ffdfae 72%);
+}
+.garden-day {
+  background: linear-gradient(#7cc3f0, #c4e6f7 60%, #eaf6ee 80%);
+}
+.garden-dusk {
+  background: linear-gradient(#43326f, #9a4f85 45%, #f0957e 75%);
+}
+.garden-night {
+  background: linear-gradient(#0f1238, #262a63 55%, #494889 80%);
+}
+.garden-far {
+  fill: var(--far);
+}
+.garden-mid {
+  fill: var(--mid);
+}
+.garden-near {
+  fill: var(--near);
+}
+.garden-lake {
+  fill: var(--lake);
+}
+.garden-pine {
+  fill: var(--pine);
+}
+.garden-cloud {
+  fill: var(--cloud);
+  opacity: 0.85;
+  animation: garden-drift 26s ease-in-out calc(var(--i) * -7s) infinite alternate;
+}
+.garden-far,
+.garden-mid,
+.garden-near,
+.garden-lake,
+.garden-pine,
+.garden-cloud {
+  transition: fill 1400ms ease-in-out;
+}
+@keyframes garden-drift {
+  from {
+    transform: translateX(-26px);
+  }
+  to {
+    transform: translateX(34px);
+  }
+}
+.garden-sun,
+.garden-moon,
+.garden-balloon {
+  transition:
+    transform 1600ms cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 900ms;
+}
+.garden-sun {
+  transform: translate(640px, 84px);
+}
+[data-sky='dawn'] > svg .garden-sun {
+  transform: translate(560px, 178px);
+}
+[data-sky='dusk'] > svg .garden-sun {
+  transform: translate(745px, 178px);
+}
+[data-sky='night'] > svg .garden-sun {
+  transform: translate(800px, 320px);
+  opacity: 0;
+}
+.garden-moon {
+  transform: translate(520px, 300px);
+  opacity: 0;
+}
+[data-sky='night'] > svg .garden-moon {
+  transform: translate(640px, 74px);
+  opacity: 1;
+}
+.garden-balloon {
+  transform: translate(745px, 118px);
+}
+.garden:not([data-sky='day']) .garden-balloon {
+  transform: translate(790px, 30px) scale(0.7);
+  opacity: 0;
+}
+.garden-stars,
+.garden-lanterns,
+.garden-lamp {
+  opacity: 0;
+  transition: opacity 1400ms;
+}
+[data-sky='night'] > svg :is(.garden-stars, .garden-lanterns, .garden-lamp),
+[data-sky='dusk'] > svg .garden-lamp {
+  opacity: 1;
+}
+[data-sky='dusk'] > svg .garden-stars {
+  opacity: 0.4;
+}
+.garden-star {
+  animation: garden-star 3.4s ease-in-out calc(var(--i) * -0.4s) infinite;
+}
+@keyframes garden-star {
+  50% {
+    opacity: 0.25;
+  }
+}
+.garden-window {
+  fill: #fdf0d2;
+  transition: fill 1400ms;
+}
+:is([data-sky='night'], [data-sky='dusk']) > svg .garden-window {
+  fill: #ffd257;
+}
+.garden-shine {
+  opacity: 0.5;
+  animation: garden-star 5s ease-in-out infinite;
+}
+.garden-boat {
+  animation: garden-boat 9s ease-in-out infinite alternate;
+}
+@keyframes garden-boat {
+  from {
+    transform: translateX(-24px) rotate(-2deg);
+  }
+  to {
+    transform: translateX(40px) rotate(2deg);
+  }
+}
+.garden-float {
+  animation: garden-float 6s ease-in-out calc(var(--i, 0) * -1.3s) infinite alternate;
+}
+@keyframes garden-float {
+  to {
+    transform: translate(9px, -13px);
+  }
+}
+.flower:focus-visible .flower-svg {
+  outline: 2px solid var(--garden-ink);
+  outline-offset: -4px;
+  border-radius: 1rem;
+}
+.flower-sway {
+  transform-origin: 0 4px;
+  animation: flower-sway 5s ease-in-out calc(var(--i) * -0.9s) infinite alternate;
+}
+@keyframes flower-sway {
+  from {
+    transform: rotate(-2.4deg);
+  }
+  to {
+    transform: rotate(2.4deg);
+  }
+}
+.flower-bud,
+.flower-bloom {
+  transition:
+    scale 700ms var(--spring),
+    rotate 900ms var(--spring);
+}
+.flower-bloom[data-open='false'] {
+  scale: 0;
+  rotate: -90deg;
+}
+.flower-bud[data-open='true'] {
+  scale: 0;
+}
+.flower:hover .flower-bud[data-open='false'] {
+  scale: 1.25;
+}
+
+/* The tree. */
+.tree-size {
+  transition: transform 1200ms var(--spring);
+}
+.tree-leaf {
+  transition: fill 900ms;
+}
+.tree-shake {
+  transform-origin: 0 6px;
+  animation: tree-shake 700ms ease-in-out;
+}
+@keyframes tree-shake {
+  25% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+  75% {
+    transform: rotate(-1deg);
+  }
+}
+.tree-petal {
+  animation: tree-petal 2600ms ease-in calc(var(--i) * 70ms) both;
+}
+@keyframes tree-petal {
+  from {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  12% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+/* Breathing: petals open over the in-breath and fold over the out-breath. */
+.breath {
+  transition: scale 4s ease-in-out;
+}
+.breath-petal {
+  position: absolute;
+  inset: 22%;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--on-pastel) 9%, transparent);
+  transform: rotate(var(--a)) translateY(-38%);
+}
+
+/* Books: a cover lifts off the shelf, a spine slides up from it. */
+.book-cover {
+  box-shadow:
+    inset 5px 0 0 rgb(0 0 0 / 0.1),
+    0 8px 18px -10px rgb(0 0 0 / 0.5);
+  transform-origin: left bottom;
+  transition: transform 460ms var(--spring);
+}
+.group:hover > .book-cover {
+  transform: translateY(-6px) rotate(-1.5deg);
+}
+.book-spine {
+  box-shadow: inset 4px 0 0 rgb(0 0 0 / 0.08);
+  transition: transform 420ms var(--spring);
+}
+.book-spine:hover {
+  transform: translateY(-6px);
+}
+.book-page {
+  animation: book-page 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: right center;
+}
+@media (width >= 48rem) {
+  @keyframes book-page {
+    from {
+      transform: perspective(1400px) rotateY(80deg);
+    }
+  }
+}
+.pic {
+  animation: lit 620ms var(--spring);
 }

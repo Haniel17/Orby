@@ -59,6 +59,26 @@ export function croppedDataUrl(bitmap: ImageBitmap, frame: number, crop: Crop): 
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.88)
 }
 
+// A picture for the vision board, at most `side` px on its longer edge and `limit` characters as text.
+export async function smallPicture(file: Blob, side: number, limit: number): Promise<string> {
+  const bitmap = await createImageBitmap(file)
+  const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * k))
+  canvas.height = Math.max(1, Math.round(bitmap.height * k))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('No canvas support')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  for (const quality of [0.8, 0.6, 0.4]) {
+    const url = canvas.toDataURL('image/jpeg', quality)
+    if (url.length <= limit) return url
+  }
+  throw new Error('Too detailed')
+}
+
 // Only a picture the app itself made: a base64 image data URL, never a link that could load from elsewhere.
 const PICTURE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/
 export const isPicture = (x: unknown): x is string => typeof x === 'string' && PICTURE.test(x)

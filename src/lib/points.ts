@@ -1,4 +1,5 @@
 import { budgetLines } from './goals'
+import { EMPTY_ORBIT, MOVE_GOAL, PAGES_GOAL, WATER_GOAL } from './orbit'
 import type { OrbyState } from './sample-data'
 import type { Goal, Task } from './types'
 
@@ -6,22 +7,25 @@ import type { Goal, Task } from './types'
 // server (points-db.ts) from what was saved. Only things done today count, each kind has a daily cap, and every award
 // has a key that can be earned once, so ticking a task off and on again pays nothing.
 
-export type PointKind = 'open' | 'money' | 'task' | 'weigh' | 'trail' | 'goal' | 'budget' | 'streak'
+export type PointKind = 'open' | 'money' | 'task' | 'habit' | 'care' | 'weigh' | 'trail' | 'goal' | 'budget' | 'streak'
 export interface Award {
   key: string
   kind: PointKind
   points: number
 }
 
-export const POINTS = { open: 5, money: 10, task: 5, weigh: 10, trail: 15, goal: 50, budget: 50 } as const
-export const TASKS_A_DAY = 5
+export const POINTS = { open: 5, money: 10, task: 5, habit: 5, care: 5, weigh: 10, trail: 15, goal: 50, budget: 50 } as const
+// The most of each kind that pays in a day; the others can only be earned once a day anyway.
+export const CAPS = { task: 10, habit: 6, care: 7, goal: 1 } as const
 // Days in a row, and the bonus each one brings.
 export const STREAKS: Record<number, number> = { 3: 10, 7: 30, 14: 50, 30: 100, 60: 200, 100: 300, 365: 1000 }
 
 export const WAYS: { kind: Exclude<PointKind, 'streak'>; label: string; detail: string; href: string }[] = [
   { kind: 'open', label: 'Open Orby', detail: 'Once a day', href: '/home' },
   { kind: 'money', label: 'Log today’s money', detail: 'Any expense or income dated today', href: '/finance?add=expense' },
-  { kind: 'task', label: 'Finish a task', detail: `Up to ${TASKS_A_DAY} a day`, href: '/tasks' },
+  { kind: 'task', label: 'Finish something', detail: `Tasks, plans and your Top 3, up to ${CAPS.task} a day`, href: '/tasks' },
+  { kind: 'habit', label: 'Keep a habit', detail: `Up to ${CAPS.habit} a day`, href: '/orbit' },
+  { kind: 'care', label: 'Look after yourself', detail: 'Water, sleep, movement, reading, check-in, one line, breathing', href: '/orbit' },
   { kind: 'weigh', label: 'Log your weight', detail: 'Once a day', href: '/fitness' },
   { kind: 'trail', label: 'Solve today’s Trail', detail: 'The daily puzzle', href: '/play' },
   { kind: 'goal', label: 'Reach a savings goal', detail: 'One a day at most', href: '/finance/goals' },
@@ -39,10 +43,33 @@ export function earned(prev: { tasks: Task[]; goals: Goal[] }, next: OrbyState, 
   if (next.weights?.some(w => w.date === day)) out.push({ key: `weigh:${day}`, kind: 'weigh', points: POINTS.weigh })
 
   const before = new Map(prev.tasks.map(t => [t.id, t.done]))
-  next.tasks
-    .filter(t => t.done && (before.get(t.id) === false || (!before.has(t.id) && t.createdAt === day)))
-    .slice(0, TASKS_A_DAY)
-    .forEach(t => out.push({ key: `task:${t.id}`, kind: 'task', points: POINTS.task }))
+  const log = (next.orbit ?? EMPTY_ORBIT).days[day] ?? {}
+  const pay = (kind: 'task' | 'habit' | 'care', keys: string[]) =>
+    keys.slice(0, CAPS[kind]).forEach(key => out.push({ key, kind, points: POINTS[kind] }))
+  pay('task', [
+    ...next.tasks
+      .filter(t => t.done && (t.doneOn === day || before.get(t.id) === false || (!before.has(t.id) && t.createdAt === day)))
+      .map(t => `task:${t.id}`),
+    ...next.planner.filter(p => p.done && p.date === day).map(p => `plan:${p.id}`),
+    ...(log.top ?? []).flatMap((t, i) => (t.done && t.text ? [`top:${day}:${i}`] : [])),
+  ])
+  pay(
+    'habit',
+    (next.orbit?.habits ?? []).filter(h => log.habits?.includes(h.id)).map(h => `habit:${day}:${h.id}`),
+  )
+  const care = {
+    water: (log.water ?? 0) >= WATER_GOAL,
+    sleep: (log.sleep ?? 0) > 0,
+    move: (log.move ?? 0) >= MOVE_GOAL,
+    read: (log.pages ?? 0) >= PAGES_GOAL,
+    check: Boolean(log.mood && log.energy),
+    line: Boolean(log.line?.trim()),
+    breathe: (log.breathe ?? 0) > 0,
+  }
+  pay(
+    'care',
+    Object.entries(care).flatMap(([k, done]) => (done ? [`care:${day}:${k}`] : [])),
+  )
 
   const short = new Set(prev.goals.filter(g => g.saved < g.target).map(g => g.id))
   const reached = next.goals.find(g => g.saved >= g.target && short.has(g.id))
@@ -56,6 +83,10 @@ export function earned(prev: { tasks: Task[]; goals: Goal[] }, next: OrbyState, 
     out.push({ key: `budget:${month}`, kind: 'budget', points: POINTS.budget })
   return out
 }
+
+// Today's points as far as this device can tell, before the server has counted them. A month in budget may have paid earlier.
+export const pointsToday = (state: OrbyState, day: string) =>
+  earned(state, state, day).reduce((a, x) => a + (x.kind === 'budget' ? 0 : x.points), 0)
 
 const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
 
@@ -105,6 +136,8 @@ export function badges(count: Partial<Record<PointKind, number>>, bestStreak: nu
     b('month', 'Unstoppable', '30 days in a row', bestStreak, 30),
     b('money', 'Money minded', 'Money logged on 30 days', count.money, 30),
     b('task', 'Task machine', '50 tasks finished', count.task, 50),
+    b('habit', 'Green thumb', '50 habits kept', count.habit, 50),
+    b('care', 'Well kept', '50 good things for yourself', count.care, 50),
     b('weigh', 'Scale regular', '20 weigh-ins', count.weigh, 20),
     b('trail', 'Trailblazer', '10 Trails solved', count.trail, 10),
     b('goal', 'Goal getter', 'A savings goal reached', count.goal, 1),

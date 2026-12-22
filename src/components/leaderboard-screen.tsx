@@ -7,7 +7,9 @@ import {
   ArrowRight,
   Check,
   Flame,
+  Flower2,
   Gauge,
+  HeartPulse,
   ListChecks,
   Lock,
   Pencil,
@@ -20,7 +22,8 @@ import {
 } from 'lucide-react'
 import type { LeaderboardPayload } from '@/app/api/leaderboard/route'
 import { initials } from '@/components/avatar'
-import { BOARD_NAME_MAX, levelOf, POINTS, STREAKS, TASKS_A_DAY, WAYS } from '@/lib/points'
+import { callBoard } from '@/lib/board'
+import { BOARD_NAME_MAX, CAPS, levelOf, POINTS, STREAKS, WAYS } from '@/lib/points'
 import { useOrby } from '@/lib/store'
 
 // The points leaderboard (lib/points.ts has the rules, api/leaderboard counts them): this week's race or all time, how
@@ -42,22 +45,14 @@ const ICON: Record<string, LucideIcon> = {
   open: Sun,
   money: Wallet,
   task: ListChecks,
+  habit: Flower2,
+  care: HeartPulse,
   weigh: Activity,
   trail: Puzzle,
   goal: Target,
   budget: Gauge,
   week: Flame,
   month: Flame,
-}
-
-async function call(body?: object): Promise<LeaderboardPayload> {
-  const res = await fetch('/api/leaderboard', {
-    cache: 'no-store',
-    ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  }).catch(() => null)
-  const reply = await res?.json().catch(() => null)
-  if (!res?.ok || !reply) throw new Error(reply?.error ?? 'Could not reach the leaderboard. Check your connection and try again.')
-  return reply
 }
 
 export function LeaderboardScreen() {
@@ -73,7 +68,7 @@ export function LeaderboardScreen() {
     const load = async () => {
       try {
         await saveNow()
-        const next = await call()
+        const next = await callBoard()
         if (!live) return
         setData(next)
         setError('')
@@ -369,7 +364,7 @@ function JoinCard({
     setBusy(true)
     setError('')
     try {
-      onDone(await call(body))
+      onDone(await callBoard(body))
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -471,7 +466,7 @@ function Ways({ me }: { me: Me | null }) {
         {WAYS.map(w => {
           const Icon = ICON[w.kind]
           const got = me?.today[w.kind] ?? 0
-          const done = w.kind === 'task' ? got >= POINTS.task * TASKS_A_DAY : got > 0
+          const done = got >= POINTS[w.kind] * (w.kind in CAPS ? CAPS[w.kind as keyof typeof CAPS] : 1)
           return (
             <li key={w.kind}>
               <Link

@@ -112,7 +112,7 @@ export type OrbyAction =
   | { type: 'setName'; name: string }
   | { type: 'addTask'; id: string; today: string; entry: TaskInput }
   | { type: 'updateTask'; id: string; entry: TaskInput }
-  | { type: 'toggleTask'; id: string }
+  | { type: 'toggleTask'; id: string; today: string }
   | { type: 'removeTask'; id: string }
   | { type: 'addPurchase'; id: string; today: string; entry: PurchaseInput; fromSales?: number }
   | { type: 'sellHolding'; id: string; today: string; entry: SaleInput }
@@ -331,12 +331,15 @@ export function orbyReducer(state: OrbyState, action: OrbyAction): OrbyState {
       const t = state.tasks.find(x => x.id === action.id)
       if (!t || checkTaskInput(action.entry)) return state
       // Rebuilt from the input so a cleared date or reminder really goes; done and createdAt are kept.
-      const next = { ...toTask(t.id, action.entry, t.createdAt), done: t.done }
+      const next = { ...toTask(t.id, action.entry, t.createdAt), done: t.done, doneOn: t.doneOn }
       return { ...state, tasks: state.tasks.map(x => (x.id === t.id ? next : x)) }
     }
     case 'toggleTask':
       if (!state.tasks.some(x => x.id === action.id)) return state
-      return { ...state, tasks: state.tasks.map(x => (x.id === action.id ? { ...x, done: !x.done } : x)) }
+      return {
+        ...state,
+        tasks: state.tasks.map(x => (x.id === action.id ? { ...x, done: !x.done, doneOn: x.done ? undefined : action.today } : x)),
+      }
     case 'removeTask':
       if (!state.tasks.some(x => x.id === action.id)) return state
       return { ...state, tasks: state.tasks.filter(x => x.id !== action.id) }
@@ -1078,7 +1081,7 @@ export function OrbyProvider({ children }: { children: ReactNode }) {
               return id
             },
             updateTask: (id, i) => dispatch({ type: 'updateTask', id, entry: i }),
-            toggleTask: id => dispatch({ type: 'toggleTask', id }),
+            toggleTask: id => dispatch({ type: 'toggleTask', id, today: todayISO() }),
             removeTask: id => dispatch({ type: 'removeTask', id }),
             addPurchase: (i, fromSales) => dispatch({ type: 'addPurchase', id: newId(), today: todayISO(), entry: i, fromSales }),
             sellHolding: i => dispatch({ type: 'sellHolding', id: newId(), today: todayISO(), entry: i }),

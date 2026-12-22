@@ -1,4 +1,5 @@
 import { isIsoDate } from './schedule'
+import { isPicture } from './photo'
 import { addDays, isoOf } from './planner'
 import { moduleOn, type OrbyState } from './sample-data'
 
@@ -9,6 +10,7 @@ export interface DayLog {
   sleep?: number // hours, in halves
   move?: number // minutes
   pages?: number
+  breathe?: number // minutes
   mood?: number // 1-5
   energy?: number // 1-5
   line?: string // one line about the day
@@ -20,13 +22,25 @@ export interface Idea {
   title: string
   kids?: Idea[]
 }
+export interface Book {
+  id: string
+  title: string
+  by?: string
+  pages?: number // unknown until typed in
+  at: number // page reached
+  note?: string
+  done?: string // the day it was finished
+}
 export interface Orbit {
   days: Record<string, DayLog>
   habits: { id: string; name: string }[]
   since: { id: string; name: string; from: string; best: number }[] // days without something
   ideas: Idea[]
   focus?: string // the middle of the map
-  book?: { title: string; goal: number }
+  book?: { title: string; goal: number } // before the shelf; read through shelfOf
+  shelf?: Book[]
+  pics?: { id: string; src: string; text: string }[] // the vision board
+  ahead?: { id: string; name: string; date: string }[] // days to something
   word?: { year: number; text: string; goal?: string; step?: string; done?: boolean }
   wheel?: number[] // one 1-10 score per AREAS
 }
@@ -44,7 +58,11 @@ export const LINE_MAX = 280
 export const HABITS_MAX = 12
 export const IDEAS_MAX = 8 // around the middle; branches below them are not limited this tightly
 const NODES_MAX = 400
-const LIMITS = { water: 30, sleep: 24, move: 1440, pages: 2000 }
+const LIMITS = { water: 30, sleep: 24, move: 1440, pages: 2000, breathe: 600 }
+export const BOOKS_MAX = 300
+export const PAGES_MAX = 9999
+export const PICS_MAX = 6
+export const PIC_CHARS = 130_000 // a picture as text; every save carries the board, so it stays small
 
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -83,6 +101,23 @@ export function isOrbit(x: unknown): x is Orbit {
     opt(x.focus, v => text(v)) &&
     opt(x.book, b => isObj(b) && text(b.title) && between(b.goal, 1, 2000)) &&
     opt(x.word, w => isObj(w) && between(w.year, 2000, 3000) && text(w.text) && opt(w.goal, v => text(v)) && opt(w.step, v => text(v))) &&
+    opt(x.shelf, v =>
+      list(
+        v,
+        b =>
+          isObj(b) &&
+          text(b.id) &&
+          text(b.title) &&
+          opt(b.by, t => text(t)) &&
+          opt(b.pages, n => between(n, 1, PAGES_MAX)) &&
+          between(b.at, 0, PAGES_MAX) &&
+          opt(b.note, t => text(t, 2000)) &&
+          opt(b.done, isIsoDate),
+        BOOKS_MAX,
+      ),
+    ) &&
+    opt(x.pics, v => list(v, p => isObj(p) && text(p.id) && text(p.text) && text(p.src, PIC_CHARS) && isPicture(p.src), PICS_MAX)) &&
+    opt(x.ahead, v => list(v, a => isObj(a) && text(a.id) && text(a.name) && isIsoDate(a.date), HABITS_MAX)) &&
     opt(x.wheel, w => list(w, v => between(v, 1, 10), AREAS.length) && (w as number[]).length === AREAS.length)
   )
 }
@@ -99,6 +134,28 @@ export const bump =
   (d: DayLog): DayLog => ({
     [key]: Math.min(LIMITS[key], Math.max(0, (d[key] ?? 0) + by)),
   })
+
+// Every book, with the one typed in before there was a shelf.
+export const shelfOf = (o: Orbit): Book[] => [...(o.book ? [{ id: 'first', title: o.book.title, at: 0 }] : []), ...(o.shelf ?? [])]
+export const changeShelf = (o: Orbit, change: (books: Book[]) => Book[]): Orbit => ({ ...o, book: undefined, shelf: change(shelfOf(o)) })
+// Moves a book to a page; the pages turned count towards that day, and going back takes them off again.
+export function readTo(o: Orbit, id: string, page: number, date: string): Orbit {
+  const book = shelfOf(o).find(b => b.id === id)
+  if (!book) return o
+  const at = Math.min(book.pages ?? PAGES_MAX, Math.max(0, Math.round(page)))
+  const moved = changeShelf(o, bs => bs.map(b => (b.id === id ? { ...b, at } : b)))
+  return logDay(moved, date, bump('pages', at - book.at))
+}
+// Days until the last page at the pace of the past two weeks (or the daily goal, with nothing read yet).
+export function daysToFinish(o: Orbit, book: Book, today: Date): number | null {
+  if (!book.pages || book.at >= book.pages) return null
+  const read = Array.from({ length: 14 }, (_, i) => o.days[isoOf(addDays(today, -i))]?.pages ?? 0).filter(Boolean)
+  const pace = read.length ? read.reduce((a, b) => a + b, 0) / read.length : PAGES_GOAL
+  return Math.ceil((book.pages - book.at) / pace)
+}
+
+export type Sky = 'dawn' | 'day' | 'dusk' | 'night'
+export const skyAt = (hour: number): Sky => (hour < 5 ? 'night' : hour < 8 ? 'dawn' : hour < 17 ? 'day' : hour < 20 ? 'dusk' : 'night')
 
 export interface Part {
   key: 'top' | 'plan' | 'habits' | 'water' | 'sleep' | 'move' | 'read' | 'check' | 'line'
@@ -121,7 +178,7 @@ export function dayParts(state: OrbyState, date: string): Part[] {
     { key: 'water', label: 'Water', value: share(d.water ?? 0, WATER_GOAL) },
     { key: 'sleep', label: 'Sleep', value: share(d.sleep ?? 0, SLEEP_GOAL) },
     { key: 'move', label: 'Movement', value: share(d.move ?? 0, MOVE_GOAL) },
-    ...(o.book ? [{ key: 'read', label: 'Reading', value: share(d.pages ?? 0, o.book.goal) } as const] : []),
+    ...(shelfOf(o).some(b => !b.done) ? [{ key: 'read', label: 'Reading', value: share(d.pages ?? 0, PAGES_GOAL) } as const] : []),
     { key: 'check', label: 'Check-in', value: (d.mood ? 0.5 : 0) + (d.energy ? 0.5 : 0) },
     { key: 'line', label: 'One line', value: d.line?.trim() ? 1 : 0 },
   ]

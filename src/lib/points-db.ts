@@ -1,5 +1,5 @@
 import { db } from '@/lib/auth'
-import { earned, STREAKS, streaks, TASKS_A_DAY, type Award } from '@/lib/points'
+import { CAPS, earned, STREAKS, streaks, type Award } from '@/lib/points'
 import type { OrbyState } from '@/lib/sample-data'
 import { trailDay } from '@/lib/trail'
 import type { Goal, Task } from '@/lib/types'
@@ -55,14 +55,15 @@ export const awardSave = (userId: string, prev: { tasks: Task[]; goals: Goal[] }
 async function give(userId: string, awards: Award[]) {
   await ensurePointsTables()
   const day = trailDay(Date.now())
-  // The caps hold across saves too: what today already has is counted first.
+  // The caps hold across saves too: what is already paid is dropped first, then what today already has is counted.
   const { rows } = await db.query(
-    `select count(*) filter (where "kind" = 'task')::int as "tasks", count(*) filter (where "kind" = 'goal')::int as "goals"
-     from "orby_points" where "userId" = $1 and "day" = $2`,
-    [userId, day],
+    `select "key", "kind", "day" = $2 as "today" from "orby_points" where "userId" = $1 and ("day" = $2 or "key" = any($3::text[]))`,
+    [userId, day, awards.map(a => a.key)],
   )
-  const left: Partial<Record<Award['kind'], number>> = { task: TASKS_A_DAY - rows[0].tasks, goal: 1 - rows[0].goals }
-  const allowed = awards.filter(a => left[a.kind] === undefined || left[a.kind]!-- > 0)
+  const left: Partial<Record<Award['kind'], number>> = { ...CAPS }
+  for (const r of rows as { kind: Award['kind']; today: boolean }[]) if (r.today && left[r.kind] !== undefined) left[r.kind]!--
+  const paid = new Set(rows.map(r => r.key))
+  const allowed = awards.filter(a => !paid.has(a.key) && (left[a.kind] === undefined || left[a.kind]!-- > 0))
   const fresh = await insert(userId, day, allowed)
   if (!fresh.includes(`open:${day}`)) return
   // First visit of the day: a streak that just reached a milestone earns its bonus.

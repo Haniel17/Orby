@@ -1,13 +1,13 @@
 // The version of the Privacy Policy and Terms a person agreed to. Change it when either page changes in a way people
 // must agree to again: everyone is asked once more on their next open (components/consent-gate.tsx).
-export const CONSENT_VERSION = '2026-12-22.2'
+export const CONSENT_VERSION = '2026-12-22.3'
 export const POLICY_DATE = '22 December 2026'
 
 // Notice under the DPDP Act 2023: what is collected, why, and the person's rights, said where consent is asked.
 export const CONSENT_POINTS = [
-  'Orby keeps your name, email and what you enter (money, tasks, plans, and in Orbit your sleep, mood, habits and notes) to run the app for you, on every device you sign in on.',
+  'Orby keeps your name, email and what you enter (money, tasks, plans, and in Orbit your sleep, mood, habits, books, pictures and notes) to run the app for you, on every device you sign in on.',
   'Card and account numbers are never stored: only the last 4 digits.',
-  'Other people never see your accounts or spending. The daily puzzle’s board shows your first name, last initial and picture. If you choose to join, the leaderboard shows the name you pick and your points, and a shared goal shows its members what you put in.',
+  'Other people never see your accounts or spending. The daily puzzle’s board shows your first name, last initial and picture. If you choose to join, the leaderboard shows the name you pick and your points, which finishing tasks, habits and other things you log adds to, and a shared goal shows its members what you put in.',
   'Nothing is sold or shown to advertisers. Usage stats are anonymous and use no cookies.',
   'You can download all your data, correct it, or delete your account at any time in Settings.',
 ]

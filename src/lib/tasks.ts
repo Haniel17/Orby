@@ -45,6 +45,7 @@ export function isTask(x: unknown): x is Task {
     typeof t.title === 'string' &&
     typeof t.done === 'boolean' &&
     isIsoDate(t.createdAt) &&
+    (t.doneOn === undefined || isIsoDate(t.doneOn)) &&
     (t.due === undefined || isIsoDate(t.due)) &&
     (t.remindAt === undefined || isLocalDateTime(t.remindAt))
   )
