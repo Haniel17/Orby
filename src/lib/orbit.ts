@@ -165,6 +165,15 @@ export const setTop =
     top: TOP.map((_, k) => ({ ...(d.top?.[k] ?? { text: '', done: false }), ...(k === i ? patch : {}) })),
   })
 
+// Where icon `i` of `count` stands on Home's dial when place `at` (which may be a fraction) is at the top: across and
+// down from the middle on a ring of radius 1, and `near` 1 at the top falling to 0 one place away.
+export function dialSpot(i: number, at: number, count: number) {
+  const off = (((i - at) % count) + count) % count
+  const away = off > count / 2 ? off - count : off
+  const angle = (away / count) * 2 * Math.PI
+  return { x: Math.sin(angle), y: -Math.cos(angle), near: Math.max(0, 1 - Math.abs(away)) }
+}
+
 export interface Part {
   key: 'top' | 'plan' | 'habits' | 'water' | 'sleep' | 'move' | 'read' | 'check' | 'line'
   label: string

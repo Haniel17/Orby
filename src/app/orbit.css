@@ -18,6 +18,9 @@
 }
 .roll-digit {
   height: 1.15em;
+  /* Room for the digit's own edges, which tight letter spacing would otherwise cut off. */
+  padding-inline: 0.08em;
+  margin-inline: -0.08em;
   overflow: hidden;
   mask-image: linear-gradient(transparent, #000 14% 86%, transparent);
 }
@@ -68,6 +71,118 @@
 .strike[data-done='true'] {
   background-size: 100% 1.5px;
   opacity: 0.6;
+}
+
+/* Home's dial (orbit-dial.tsx): icons on a ring round a disc that opens the one at the top. The script sets where each
+   icon stands (--x, --y, --near) and how far the ring has flown out when Home opens (--out). */
+.dial-box {
+  container-type: inline-size;
+  margin-inline: -1rem;
+  overflow-x: clip;
+}
+.dial {
+  --size: min(100cqi, 28rem);
+  --icon: 3rem;
+  --ring: calc(var(--size) / 2 - 2.1rem);
+  position: relative;
+  width: 100%;
+  height: var(--size);
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+.dial:active {
+  cursor: grabbing;
+}
+.dial-disc,
+.dial-spot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.dial-disc {
+  --disc: calc(var(--size) - 10.5rem);
+  width: var(--disc);
+  height: var(--disc);
+  margin: calc(var(--disc) / -2);
+  isolation: isolate;
+  border-radius: 50%;
+  transition: background-color 420ms;
+}
+/* Round as well, or its square corners would take the taps meant for the icons. */
+.dial-open {
+  display: flex;
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  animation: dial-open 460ms var(--spring);
+}
+.dial-number {
+  font-size: min(3.75rem, 14cqi);
+  line-height: 1.1;
+}
+.dial-rank {
+  font-size: min(4.5rem, 18cqi);
+}
+@keyframes dial-open {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+.dial-spot {
+  width: 4.5rem;
+  margin: -2.05rem -2.25rem;
+  display: grid;
+  justify-items: center;
+  opacity: var(--out, 0);
+  transform: translate(calc(var(--x, 0) * var(--ring) * var(--out, 0)), calc(var(--y, 0) * var(--ring) * var(--out, 0)));
+}
+.dial-icon {
+  position: relative;
+  display: grid;
+  width: var(--icon);
+  height: var(--icon);
+  place-items: center;
+  border-radius: 50%;
+  transform: scale(calc(0.9 + var(--near, 0) * var(--grow, 0.25)));
+}
+.dial-spot button:active .dial-icon {
+  scale: 0.9;
+}
+.dial-name {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 0.875rem;
+  white-space: nowrap;
+  opacity: calc(1 - var(--near, 0));
+}
+@media (min-width: 48rem) {
+  .dial-box {
+    margin-inline: 0;
+  }
+}
+/* The smallest phones: icons without names, so the middle keeps its room. */
+@container (max-width: 21.9rem) {
+  .dial {
+    --icon: 2.75rem;
+    --grow: 0.1;
+    --ring: calc(var(--size) / 2 - 1.75rem);
+  }
+  .dial-disc {
+    --disc: calc(var(--size) - 7.6rem);
+  }
+  .dial-spot {
+    width: var(--icon);
+    margin: calc(var(--icon) / -2);
+  }
+  .dial-name {
+    display: none;
+  }
 }
 
 /* The glass: the level rises on a spring, two waves drift across it, and a jug tips in to pour each glass. */

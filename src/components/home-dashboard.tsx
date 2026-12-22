@@ -20,8 +20,7 @@ import {
 } from 'lucide-react'
 import { Avatar, flyFrom } from '@/components/avatar'
 import { OrbitMap } from '@/components/orbit-map'
-import { useDay } from '@/components/orbit-parts'
-import { Water } from '@/components/orbit-water'
+import { OrbitDial } from '@/components/orbit-dial'
 import { useUndoToast } from '@/components/undo-toast'
 import { CategoryBars, type BarItem } from '@/components/bars'
 import { smoothPath } from '@/components/line-chart'
@@ -69,7 +68,7 @@ function greeting(hour: number): string {
   return 'Good evening'
 }
 
-// The overview, top to bottom: the money in four tiles, water beside the wishlist, the idea map, then the checklist
+// The overview, top to bottom: the money in four tiles, the dial of things to do beside the wishlist, the idea map, then the checklist
 // and what is due. Everything else has its own page. With Orbit off in Settings the day comes from the planner.
 export function HomeDashboard() {
   const { state } = useOrby()
@@ -96,7 +95,6 @@ export function HomeDashboard() {
   const payday = utc({ day: 'numeric', month: 'short' }).format(nextPayday(today, state.payday))
   const on = (k: ModuleKey) => moduleOn(state.modules, k)
   const orbit = on('orbit')
-  const { d, log } = useDay(today, notify)
 
   // This pay period's spending and its biggest category, and this month's income against spending.
   const from = isoOf(new Date(periodStart(today, state.payday)))
@@ -191,8 +189,10 @@ export function HomeDashboard() {
         </ul>
 
         {(orbit || on('wishlist')) && (
-          <div className="grid grid-cols-1 gap-4 md:auto-cols-[minmax(0,1fr)] md:grid-flow-col md:grid-cols-none md:gap-5 [&>*:only-child_a]:rotate-0">
-            {orbit && <Water d={d} log={log} />}
+          <div
+            className={`grid grid-cols-1 gap-4 md:gap-5 lg:items-center [&>*:only-child_a]:rotate-0 ${orbit && on('wishlist') ? 'lg:grid-cols-2 lg:[&>section+section]:h-auto' : ''}`}
+          >
+            {orbit && <OrbitDial now={now} today={today} notify={notify} />}
             {on('wishlist') && <WishNote />}
           </div>
         )}

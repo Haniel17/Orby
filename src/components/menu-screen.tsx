@@ -338,7 +338,7 @@ const MODULES: { key: ModuleKey; label: string; hint: string; Icon: LucideIcon; 
   { key: 'goals', label: 'Savings goals', hint: 'Goals and shared goals in Finance', Icon: Target, tone: 'bg-pastel-1' },
   { key: 'fitness', label: 'Fitness', hint: 'Your weight, its graph and your goal', Icon: Activity, tone: 'bg-pastel-3' },
   { key: 'wishlist', label: 'Wishlist', hint: 'Things you want to buy, on Home and its own page', Icon: Gift, tone: 'bg-pastel-1' },
-  { key: 'orbit', label: 'Orbit', hint: 'Water and the map on Home, and the Orbit page', Icon: Orbit, tone: 'bg-pastel-2' },
+  { key: 'orbit', label: 'Orbit', hint: 'The dial and map on Home, and the Orbit page', Icon: Orbit, tone: 'bg-pastel-2' },
   { key: 'debts', label: 'Debts', hint: 'Counts debts in net worth and Coming up', Icon: HandCoins, tone: 'bg-pastel-1' },
   {
     key: 'investments',

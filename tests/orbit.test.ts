@@ -5,6 +5,7 @@ import {
   dayScore,
   daysSince,
   daysToFinish,
+  dialSpot,
   EMPTY_ORBIT,
   habitStreak,
   isOrbit,
@@ -149,5 +150,21 @@ describe('setTop', () => {
       { text: 'Third', done: false },
     ])
     expect(isOrbit(logDay(EMPTY_ORBIT, D, () => d))).toBe(true)
+  })
+})
+
+describe('dialSpot', () => {
+  it('puts the chosen icon at the top, however many turns the dial has made', () => {
+    for (const at of [3, 14, -8]) {
+      const s = dialSpot(3, at, 11)
+      expect(s).toMatchObject({ y: -1, near: 1 })
+      expect(s.x).toBeCloseTo(0)
+    }
+  })
+  it('stands the neighbours either side, wrapping past the ends', () => {
+    const [left, right] = [dialSpot(10, 0, 11), dialSpot(1, 0, 11)]
+    expect([left.near, right.near]).toEqual([0, 0])
+    expect(right.x).toBeGreaterThan(0)
+    expect(left.x).toBeCloseTo(-right.x)
   })
 })
