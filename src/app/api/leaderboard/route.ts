@@ -2,8 +2,7 @@ import { db } from '@/lib/auth'
 import { signedInSession } from '@/lib/passkey'
 import { isPicture, shortName } from '@/lib/photo'
 import { badges, boardName, levelOf, POINTS, streaks, weekStart, type PointKind } from '@/lib/points'
-import { award, awardSave, ensurePointsTables, openDays } from '@/lib/points-db'
-import { ensurePrivacyTables } from '@/lib/privacy'
+import { award, awardSave, openDays } from '@/lib/points-db'
 import { readState } from '@/lib/saved-state'
 import { trailDay } from '@/lib/trail'
 
@@ -73,12 +72,9 @@ async function payload(user: { id: string; name: string }) {
 }
 export type LeaderboardPayload = Awaited<ReturnType<typeof payload>>
 
-const ready = () => Promise.all([ensurePointsTables(), ensurePrivacyTables()])
-
 export async function GET(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
-  await ready()
   return Response.json(await payload(session.user), { headers: NO_STORE })
 }
 
@@ -89,7 +85,6 @@ export async function POST(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return Response.json({ error: 'Send JSON.' }, { status: 415 })
   const id = session.user.id
   const body = (await request.json().catch(() => null)) as { action?: unknown; name?: unknown; showPhoto?: unknown } | null
-  await ready()
 
   if (body?.action === 'join') {
     const name = boardName(body.name)

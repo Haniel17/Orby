@@ -1,0 +1,22 @@
+-- The database as it was when changes began to be tracked. The live one already had these tables, so each is made only
+-- if missing. Later files are written by `npm run db:change`.
+create table if not exists "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" boolean not null, "image" text, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null);
+create table if not exists "session" ("id" text not null primary key, "expiresAt" timestamptz not null, "token" text not null unique, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz not null, "ipAddress" text, "userAgent" text, "userId" text not null references "user" ("id") on delete cascade);
+create table if not exists "account" ("id" text not null primary key, "accountId" text not null, "providerId" text not null, "userId" text not null references "user" ("id") on delete cascade, "accessToken" text, "refreshToken" text, "idToken" text, "accessTokenExpiresAt" timestamptz, "refreshTokenExpiresAt" timestamptz, "scope" text, "password" text, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz not null);
+create table if not exists "verification" ("id" text not null primary key, "identifier" text not null, "value" text not null, "expiresAt" timestamptz not null, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null);
+create table if not exists "rateLimit" ("id" text not null primary key, "key" text not null unique, "count" integer not null, "lastRequest" bigint not null);
+create index if not exists "session_userId_idx" on "session" ("userId");
+create index if not exists "account_userId_idx" on "account" ("userId");
+create index if not exists "verification_identifier_idx" on "verification" ("identifier");
+create table if not exists "orby_state" ("userId" text not null primary key references "user" ("id") on delete cascade, "state" jsonb not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null, "revision" bigint not null default 1);
+create table if not exists "orby_trail" ("userId" text not null references "user" ("id") on delete cascade, "day" date not null, "startedAt" timestamptz not null default now(), "ms" integer, primary key ("userId", "day"));
+create table if not exists "orby_admin_passkey" ("id" text not null primary key, "userId" text not null references "user" ("id") on delete cascade, "rpId" text not null, "publicKey" bytea not null, "counter" bigint not null default 0, "transports" text[], "createdAt" timestamptz not null default now());
+create table if not exists "orby_email_sent" ("userId" text not null references "user" ("id") on delete cascade, "key" text not null, "sentAt" timestamptz not null default now(), primary key ("userId", "key"));
+create table if not exists "orby_consent" ("userId" text not null primary key references "user" ("id") on delete cascade, "version" text not null, "acceptedAt" timestamptz not null default now());
+create table if not exists "orby_deletion" ("userId" text not null primary key references "user" ("id") on delete cascade, "requestedAt" timestamptz not null default now());
+create table if not exists "orby_leader" ("userId" text not null primary key references "user" ("id") on delete cascade, "name" text not null, "showPhoto" boolean not null default false, "joinedAt" timestamptz not null default now());
+create table if not exists "orby_points" ("userId" text not null references "orby_leader" ("userId") on delete cascade, "key" text not null, "kind" text not null, "points" integer not null, "day" date not null, primary key ("userId", "key"));
+create index if not exists "orby_points_day_idx" on "orby_points" ("day");
+create table if not exists "orby_shared_goal" ("id" text not null primary key, "name" text not null, "target" bigint not null, "due" date, "token" text not null unique, "createdAt" timestamptz not null default now());
+create table if not exists "orby_shared_member" ("goalId" text not null references "orby_shared_goal" ("id") on delete cascade, "userId" text not null references "user" ("id") on delete cascade, "name" text not null, "saved" bigint not null default 0, "joinedAt" timestamptz not null default now(), primary key ("goalId", "userId"));
+create index if not exists "orby_shared_member_userId_idx" on "orby_shared_member" ("userId");

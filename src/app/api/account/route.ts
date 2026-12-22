@@ -1,7 +1,7 @@
 import { db } from '@/lib/auth'
 import { CONSENT_VERSION } from '@/lib/consent'
 import { signedInSession } from '@/lib/passkey'
-import { DELETE_AFTER_DAYS, ensurePrivacyTables } from '@/lib/privacy'
+import { DELETE_AFTER_DAYS } from '@/lib/privacy'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
@@ -9,7 +9,6 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 export async function GET(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
-  await ensurePrivacyTables()
   const { rows } = await db.query(
     `select (select "version" from "orby_consent" where "userId" = $1) as "consent",
        (select "requestedAt" + make_interval(days => $2) from "orby_deletion" where "userId" = $1) as "deleteAt"`,
@@ -27,7 +26,6 @@ export async function POST(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return Response.json({ error: 'Send JSON.' }, { status: 415 })
   const id = session.user.id
   const body = (await request.json().catch(() => null)) as { action?: unknown; version?: unknown } | null
-  await ensurePrivacyTables()
   switch (body?.action) {
     case 'consent':
       if (body.version !== CONSENT_VERSION) return Response.json({ error: 'Out of date. Reload Orby.' }, { status: 409 })

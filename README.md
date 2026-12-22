@@ -15,6 +15,17 @@ Each person's data is saved to their account (Neon Postgres) and kept on the dev
   machine: `docker run --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orby postgres:17`
 - `npx tsc --noEmit` type-checks the project
 
+## Changing the database
+
+`db/schema.ts` says what the database looks like and `db/migrations/` holds every change to it, in order. To change it:
+
+1. Edit `db/schema.ts`.
+2. Run `npm run db:change -- --name what-changed` and read the new file in `db/migrations/`. Never edit one already released.
+3. Commit both. The production release applies the change just before the new version goes live; Preview builds never do.
+
+The old version keeps running until then, so only add things in one release. Remove or rename in a later one, once
+nothing uses the old name.
+
 ## Error alerts
 
 Errors go to Sentry when `NEXT_PUBLIC_SENTRY_DSN` is set; without it nothing is sent. `SENTRY_ORG`, `SENTRY_PROJECT` and

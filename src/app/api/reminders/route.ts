@@ -12,24 +12,6 @@ import { readState } from '@/lib/saved-state'
 const DAILY_CAP = 20 // per person, so one long list cannot use up the Gmail allowance for everyone
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
-// Created on first use, like api/trail does. Also in db/schema.sql.
-let ready: Promise<unknown> | null = null
-function ensureTable() {
-  ready ??= db
-    .query(
-      `create table if not exists "orby_email_sent" (
-        "userId" text not null references "user" ("id") on delete cascade,
-        "key" text not null,
-        "sentAt" timestamptz not null default now(),
-        primary key ("userId", "key"))`,
-    )
-    .catch(e => {
-      ready = null
-      throw e
-    })
-  return ready
-}
-
 function fromSchedule(request: Request) {
   const secret = process.env.CRON_SECRET
   const given = Buffer.from(request.headers.get('authorization') ?? '')
@@ -42,7 +24,6 @@ export async function GET(request: Request) {
   // Erasing accounts whose 7 days are up runs whether or not email is set up.
   const erased = await purgeDeletedAccounts().catch(e => (report('purge', e), 0))
   if (!mailReady()) return Response.json({ status: 'off', reason: 'Gmail is not set up.', erased }, { headers: NO_STORE })
-  await ensureTable()
   const site = process.env.BETTER_AUTH_URL ?? new URL(request.url).origin
   const now = new Date()
 

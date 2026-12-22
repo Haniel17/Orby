@@ -24,6 +24,8 @@ jobs:
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run lint
       - run: npm test
+      # db/schema.ts and db/migrations must agree: a change without its file would never reach the live database.
+      - run: npx drizzle-kit generate && test -z "$(git status --porcelain db)"
 
   browser:
     name: Browser tests

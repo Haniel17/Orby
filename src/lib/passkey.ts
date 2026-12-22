@@ -32,29 +32,7 @@ export function site(request: Request) {
 }
 
 // Every person's device passkeys. The table kept its first name (from the admin page) because live data is in it.
-// Created on first use; also in db/schema.sql.
-let ready: Promise<unknown> | null = null
-export function ensurePasskeyTable() {
-  ready ??= db
-    .query(
-      `create table if not exists "orby_admin_passkey" (
-        "id" text not null primary key,
-        "userId" text not null references "user" ("id") on delete cascade,
-        "rpId" text not null,
-        "publicKey" bytea not null,
-        "counter" bigint not null default 0,
-        "transports" text[],
-        "createdAt" timestamptz not null default now())`,
-    )
-    .catch(e => {
-      ready = null
-      throw e
-    })
-  return ready
-}
-
 export async function passkeys(userId: string, rpId: string) {
-  await ensurePasskeyTable()
   const { rows } = await db.query(
     'select "id", "publicKey", "counter", "transports" from "orby_admin_passkey" where "userId" = $1 and "rpId" = $2',
     [userId, rpId],

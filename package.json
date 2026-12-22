@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/ocr-files.mjs && next dev",
-    "build": "node scripts/ocr-files.mjs && next build",
+    "build": "node scripts/ocr-files.mjs && next build && node scripts/migrate.mjs",
     "start": "next start",
     "lint": "eslint",
+    "db:change": "drizzle-kit generate",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
@@ -34,6 +35,8 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",

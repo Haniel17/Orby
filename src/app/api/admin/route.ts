@@ -1,6 +1,6 @@
 import { auth, db } from '@/lib/auth'
 import { isOwner, sign, toAdminUser, verify } from '@/lib/admin'
-import { NO_STORE, cookieHeader, ensurePasskeyTable, passkeyStep, passkeys, readCookie, site } from '@/lib/passkey'
+import { NO_STORE, cookieHeader, passkeyStep, passkeys, readCookie, site } from '@/lib/passkey'
 
 // The owner's admin page (components/admin-screen.tsx). Anyone else gets 404, as if it did not exist. Even the owner
 // sees people only after Face ID / Touch ID: a passkey on their device, checked
@@ -10,26 +10,6 @@ const UNLOCK_MS = 10 * 60_000
 const UNLOCK = 'orby_admin'
 const CHALLENGE = 'orby_admin_challenge'
 const PATH = '/api/admin'
-
-// The trail table is read by the people query below; created on first use, like api/trail does.
-let ready: Promise<unknown> | null = null
-function ensureTables() {
-  ready ??= Promise.all([
-    ensurePasskeyTable(),
-    db.query(
-      `create table if not exists "orby_trail" (
-        "userId" text not null references "user" ("id") on delete cascade,
-        "day" date not null,
-        "startedAt" timestamptz not null default now(),
-        "ms" integer,
-        primary key ("userId", "day"))`,
-    ),
-  ]).catch(e => {
-    ready = null
-    throw e
-  })
-  return ready
-}
 
 const notFound = () => Response.json({ error: 'Not found.' }, { status: 404, headers: NO_STORE })
 
@@ -72,7 +52,6 @@ export async function GET(request: Request) {
     const keys = await passkeys(me.user.id, site(request).rpID)
     return Response.json({ unlocked: false, hasPasskey: keys.length > 0 }, { headers: NO_STORE })
   }
-  await ensureTables()
   const { rows } = await db.query(USERS)
   const now = Date.now()
   return Response.json({ unlocked: true, me: me.user.id, users: rows.map(r => toAdminUser(r, now)) }, { headers: NO_STORE })

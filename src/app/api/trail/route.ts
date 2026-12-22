@@ -13,25 +13,6 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const BOARD_MAX = 200
 const PHOTOS = 20 // pictures ride in the reply (~30 KB each), so only the first few rows carry one
 
-// The table is created on first use, so a new database (or Preview branch) needs no manual step. Also in db/schema.sql.
-let ready: Promise<unknown> | null = null
-function ensureTable() {
-  ready ??= db
-    .query(
-      `create table if not exists "orby_trail" (
-        "userId" text not null references "user" ("id") on delete cascade,
-        "day" date not null,
-        "startedAt" timestamptz not null default now(),
-        "ms" integer,
-        primary key ("userId", "day"))`,
-    )
-    .catch(e => {
-      ready = null
-      throw e
-    })
-  return ready
-}
-
 const secret = () => process.env.BETTER_AUTH_SECRET ?? 'orby-trail'
 
 async function payload(userId: string, day: string) {
@@ -73,7 +54,6 @@ export async function GET(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
   const id = session.user.id
-  await ensureTable()
   // ?mine: only whether this person has started or solved today's, for the card on Home.
   if (new URL(request.url).searchParams.has('mine')) {
     const day = trailDay(Date.now())
@@ -88,7 +68,6 @@ export async function POST(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
   const id = session.user.id
-  await ensureTable()
   const body = await request.json().catch(() => null)
 
   if (body?.action === 'start') {

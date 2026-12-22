@@ -3,7 +3,7 @@ import { db } from '@/lib/auth'
 import { checkGoalInput } from '@/lib/goals'
 import { signedInSession } from '@/lib/passkey'
 import { shortName } from '@/lib/photo'
-import { dropEmptySharedGoals, ensureSharedGoalTables } from '@/lib/shared-goals'
+import { dropEmptySharedGoals } from '@/lib/shared-goals'
 import { trailDay } from '@/lib/trail'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -39,7 +39,6 @@ const refuse = (error: string, status = 400) => Response.json({ error }, { statu
 export async function GET(request: Request) {
   const { session, error } = await signedInSession(request)
   if (!session) return error
-  await ensureSharedGoalTables()
   return reply(session.user.id)
 }
 
@@ -63,7 +62,6 @@ export async function POST(request: Request) {
   const me = session.user.id
   const body = ((await request.json().catch(() => null)) ?? {}) as Body
   const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 100).toWellFormed().replaceAll('\0', '') : '') // what the database accepts
-  await ensureSharedGoalTables()
 
   const mine = async () => Number((await db.query(`select count(*) from "orby_shared_member" where "userId" = $1`, [me])).rows[0].count)
 

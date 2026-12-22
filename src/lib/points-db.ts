@@ -6,31 +6,7 @@ import { trailDay } from '@/lib/trail'
 import type { Goal, Task } from '@/lib/types'
 
 // Server only. The leaderboard's two tables: who joined, and every point they earned. Nothing is written about anyone
-// who has not joined, and leaving erases both. Created on first use; also in db/schema.sql.
-let ready: Promise<unknown> | null = null
-export function ensurePointsTables() {
-  ready ??= db
-    .query(
-      `create table if not exists "orby_leader" (
-        "userId" text not null primary key references "user" ("id") on delete cascade,
-        "name" text not null,
-        "showPhoto" boolean not null default false,
-        "joinedAt" timestamptz not null default now());
-      create table if not exists "orby_points" (
-        "userId" text not null references "orby_leader" ("userId") on delete cascade,
-        "key" text not null,
-        "kind" text not null,
-        "points" integer not null,
-        "day" date not null,
-        primary key ("userId", "key"));
-      create index if not exists "orby_points_day_idx" on "orby_points" ("day")`,
-    )
-    .catch(e => {
-      ready = null
-      throw e
-    })
-  return ready
-}
+// who has not joined, and leaving erases both.
 
 // Points never get in the way of saving or opening: a failure is logged and the request carries on.
 const quietly = <T>(work: Promise<T>) => work.catch(e => (report('points', e), null))
@@ -38,13 +14,11 @@ const quietly = <T>(work: Promise<T>) => work.catch(e => (report('points', e), n
 // The tasks and goals a save is about to replace; null for anyone who has not joined, who earns nothing.
 export const beforeSave = (userId: string) =>
   quietly(
-    ensurePointsTables()
-      .then(() =>
-        db.query(
-          `select s."state"->'tasks' as "tasks", s."state"->'goals' as "goals"
-           from "orby_leader" l left join "orby_state" s on s."userId" = l."userId" where l."userId" = $1`,
-          [userId],
-        ),
+    db
+      .query(
+        `select s."state"->'tasks' as "tasks", s."state"->'goals' as "goals"
+         from "orby_leader" l left join "orby_state" s on s."userId" = l."userId" where l."userId" = $1`,
+        [userId],
       )
       .then(({ rows }) => (rows[0] ? { tasks: (rows[0].tasks ?? []) as Task[], goals: (rows[0].goals ?? []) as Goal[] } : null)),
   )
@@ -54,7 +28,6 @@ export const awardSave = (userId: string, prev: { tasks: Task[]; goals: Goal[] }
   award(userId, earned(prev, next, trailDay(Date.now())))
 
 async function give(userId: string, awards: Award[]) {
-  await ensurePointsTables()
   const day = trailDay(Date.now())
   // The caps hold across saves too: what is already paid is dropped first, then what today already has is counted.
   const { rows } = await db.query(
